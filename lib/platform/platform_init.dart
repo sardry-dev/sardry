@@ -207,21 +207,27 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   }
 
   void _openRoomFromNotification(String roomId) {
+    unawaited(_openRoomFromNotificationAsync(roomId));
+  }
+
+  Future<void> _openRoomFromNotificationAsync(String roomId) async {
     unawaited(_desktop?.showWindow());
-    final room = _client.getRoomById(RoomId(roomId));
-    if (room == null) return;
+    final client = _client;
+    // 起動直後はルーム一覧の読み込みが終わっていないことがあるため待つ。
+    final room = await resolveNotificationRoom(client, roomId);
+    if (room == null || !mounted) return;
     // ルームを含むスペース（参加済みのもの）を探す。DM はホーム。
     String? spaceId;
     if (!room.isDirectChat) {
       for (final parent in room.spaceParents) {
         final id = parent.roomId;
         if (id != null &&
-            _client.getRoomById(RoomId(id))?.membership == Membership.join) {
+            client.getRoomById(RoomId(id))?.membership == Membership.join) {
           spaceId = id;
           break;
         }
       }
-      spaceId ??= _client.rooms
+      spaceId ??= client.rooms
           .where(
             (r) => r.isSpace && r.spaceChildren.any((c) => c.roomId == roomId),
           )
