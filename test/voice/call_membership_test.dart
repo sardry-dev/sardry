@@ -4,6 +4,9 @@
 // - spec/unit/matrixrtc/mocks.ts（sessionMembershipTemplate / rtcMembershipTemplate）
 // - spec/unit/matrixrtc/CallMembership.spec.ts（membershipTemplate）
 // - v34.0.0 spec/unit/matrixrtc/CallMembership.spec.ts（CallMembershipDataLegacy）
+//
+// matrix-js-sdk は Apache License 2.0。Copyright 2023-2026 The Matrix.org Foundation C.I.C.
+// ライセンス全文は LICENSES/Apache-2.0.txt、帰属表示は NOTICE を参照。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sardry/features/voice/rtc/call_membership.dart';

@@ -1,4 +1,11 @@
 // MatrixRTC のメンバーシップの生成・比較・ID 計算。
+//
+// Portions of this file are derived from matrix-js-sdk
+// (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+// Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
+// Copyright 2025-2026 The Matrix.org Foundation C.I.C.
+// Modified for Sardry: ported from TypeScript to Dart and adapted.
+// See NOTICE for full third-party attribution.
 
 import 'call_membership_json.dart';
 import 'call_membership_models.dart';
