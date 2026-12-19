@@ -110,12 +110,16 @@ export 'controller/voice_screen_share_controller.dart'
         desktopCaptureSourceTypes;
 
 /// リモート音声トラックの音量適用関数（テスト差し替え用）。
+///
+/// [volume] には知覚音量から変換済みのリニア振幅倍率（0.0〜2.0）が渡される。
 typedef RemoteAudioVolumeApplier = Future<void> Function(
   double volume,
   rtc.MediaStreamTrack track,
 );
 
 /// リモート音声トラックのノイズ除去適用関数（テスト差し替え用）。
+///
+/// [volume] には知覚音量から変換済みのリニア振幅倍率（0.0〜2.0）が渡される。
 typedef RemoteAudioNoiseSuppressionApplier = Future<bool> Function(
   bool enabled,
   rtc.MediaStreamTrack track, {

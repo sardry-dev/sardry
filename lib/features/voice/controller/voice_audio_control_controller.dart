@@ -80,8 +80,12 @@ class VoiceAudioControlController {
   final Future<void> Function() _applyOwnKeyIndex;
   final void Function() _syncTrackSubscriptions;
   final void Function() _rebuildParticipants;
+
+  /// ネイティブへ変換済みのリニア振幅倍率（0.0〜2.0）を適用するコールバック。
   final Future<void> Function(double volume, rtc.MediaStreamTrack track)
   _applyRemoteVolume;
+
+  /// ネイティブへノイズ除去と変換済みのリニア振幅倍率（0.0〜2.0）を適用するコールバック。
   final Future<bool> Function(
     bool enabled,
     rtc.MediaStreamTrack track, {
@@ -164,6 +168,7 @@ class VoiceAudioControlController {
     double volume,
   ) async {
     final v = clampParticipantVolume(volume);
+    final gain = participantVolumeToLinearGain(v);
     final key = '$userId|$deviceId';
     _audioPreferences.setParticipantVolume(key, v);
     if (!_deafened) {
@@ -175,7 +180,7 @@ class VoiceAudioControlController {
             final t = pub.track;
             if (t == null) continue;
             try {
-              await _applyRemoteVolume(v, t.mediaStreamTrack);
+              await _applyRemoteVolume(gain, t.mediaStreamTrack);
             } on Object {
               // 非対応のプラットフォーム。
             }
@@ -313,7 +318,10 @@ class VoiceAudioControlController {
           final v =
               _audioPreferences.streamAudioVolume(streamId) ??
               kDefaultParticipantVolume;
-          await _applyRemoteVolume(v, track.mediaStreamTrack);
+          await _applyRemoteVolume(
+            participantVolumeToLinearGain(v),
+            track.mediaStreamTrack,
+          );
         }
         return;
       }
@@ -338,24 +346,26 @@ class VoiceAudioControlController {
     }
   }
 
+  /// リモートマイク音声へノイズ除去と知覚音量 [volume]（0.0〜2.0）を適用する。
   Future<void> applyRemoteMicAudioProcessing(
     rtc.MediaStreamTrack mediaTrack, {
     required double? volume,
     required bool noiseSuppression,
   }) async {
     final effectiveVolume = volume ?? kDefaultParticipantVolume;
+    final gain = participantVolumeToLinearGain(effectiveVolume);
     try {
       await _applyRemoteNoiseSuppression(
         noiseSuppression,
         mediaTrack,
-        volume: effectiveVolume,
+        volume: gain,
       );
     } on Object {
       // 非対応または破棄済み。
     }
     if (!noiseSuppression && volume != null) {
       try {
-        await _applyRemoteVolume(volume, mediaTrack);
+        await _applyRemoteVolume(gain, mediaTrack);
       } on Object {
         // 非対応または破棄済み。
       }

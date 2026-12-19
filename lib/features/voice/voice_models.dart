@@ -25,6 +25,20 @@ double clampParticipantVolume(double volume) => volume.isNaN
     ? kDefaultParticipantVolume
     : volume.clamp(kMinParticipantVolume, kMaxParticipantVolume).toDouble();
 
+/// 参加者・配信の知覚音量（0.0〜2.0、1.0 = 100%）を、WebRTC / RNNoise に渡す
+/// リニア振幅倍率（0.0〜2.0）へ変換する。
+///
+/// 減衰域（0.0〜1.0）は人間の聴覚特性に合わせた 3 乗カーブ（PulseAudio / PipeWire
+/// の cubic mapping と同様、50% ≒ -18 dB）を用い、ブースト域（1.0〜2.0）は
+/// ネイティブ上限（2.0 倍 = +6 dB）へそのまま線形接続する。
+double participantVolumeToLinearGain(double volume) {
+  final v = clampParticipantVolume(volume);
+  if (v <= kDefaultParticipantVolume) {
+    return v * v * v;
+  }
+  return v;
+}
+
 /// LiveKit の ConnectionQuality を UI 用に写したもの。
 enum VoiceQuality { unknown, poor, good, excellent }
 
