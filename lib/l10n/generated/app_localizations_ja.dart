@@ -1599,6 +1599,14 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get voiceScreenShareBitrateAutoAction => 'おまかせ';
+
+  @override
+  String voiceScreenShareBitrateAutoTooltip(int value) {
+    return '解像度・フレームレート・コーデックに合わせた推奨値（$value kbps）に設定します';
+  }
+
+  @override
   String get voiceScreenShareAudioTitle => 'システム音声を共有';
 
   @override

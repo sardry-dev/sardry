@@ -2947,6 +2947,18 @@ abstract class AppLocalizations {
   /// **'{value} kbps'**
   String voiceScreenShareBitrateValue(int value);
 
+  /// No description provided for @voiceScreenShareBitrateAutoAction.
+  ///
+  /// In ja, this message translates to:
+  /// **'おまかせ'**
+  String get voiceScreenShareBitrateAutoAction;
+
+  /// 画面共有のビットレートおまかせボタンのツールチップ
+  ///
+  /// In ja, this message translates to:
+  /// **'解像度・フレームレート・コーデックに合わせた推奨値（{value} kbps）に設定します'**
+  String voiceScreenShareBitrateAutoTooltip(int value);
+
   /// No description provided for @voiceScreenShareAudioTitle.
   ///
   /// In ja, this message translates to:

@@ -1057,6 +1057,16 @@
       }
     }
   },
+  "voiceScreenShareBitrateAutoAction": "おまかせ",
+  "voiceScreenShareBitrateAutoTooltip": "解像度・フレームレート・コーデックに合わせた推奨値（{value} kbps）に設定します",
+  "@voiceScreenShareBitrateAutoTooltip": {
+    "description": "画面共有のビットレートおまかせボタンのツールチップ",
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
   "voiceScreenShareAudioTitle": "システム音声を共有",
   "voiceScreenShareAudioSub": "PC で再生している音も一緒に配信します",
   "voiceScreenShareCursorTitle": "カーソルを表示",
