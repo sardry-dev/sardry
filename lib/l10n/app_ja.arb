@@ -938,7 +938,7 @@
   "voiceResetGain": "0.0 dB にリセット",
   "voiceMicGainUnsupported": "※ マイク入力ゲインは現在 Linux / Windows のみ対応しています",
   "voiceCameraSettingsTitle": "カメラ設定",
-  "voiceCameraSettingsDescription": "カメラ配信に使用するカメラと初期の向きを設定します。",
+  "voiceCameraSettingsDescription": "カメラ配信に使用するカメラと画質を設定します。",
   "voiceCameraBackTitle": "リアカメラ",
   "voiceCameraBackSub": "背面カメラでの配信を有効にする",
   "voiceCameraFrontTitle": "フロントカメラ",
@@ -947,6 +947,34 @@
   "voiceCameraFacingBack": "リア",
   "voiceCameraFacingFront": "フロント",
   "voiceCameraAllDisabledHint": "すべてのカメラが無効のため配信できません",
+  "voiceCameraQualitySectionTitle": "配信画質",
+  "voiceCameraNetworkWifi": "Wi-Fi",
+  "voiceCameraNetworkMobile": "モバイル回線",
+  "voiceCameraResolutionTitle": "解像度",
+  "voiceCameraResolution480": "480p",
+  "voiceCameraResolution720": "720p",
+  "voiceCameraResolution1080": "1080p",
+  "voiceCameraFpsTitle": "フレームレート",
+  "voiceCameraFpsValue": "{value} fps",
+  "@voiceCameraFpsValue": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceCameraBitrateTitle": "ビットレート",
+  "voiceCameraBitrateValue": "{value} kbps",
+  "@voiceCameraBitrateValue": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceCameraWifiHint": "Wi-Fi 接続時の配信に適用されます",
+  "voiceCameraMobileHint": "モバイル回線（4G / 5G 等）での配信に適用されます",
+  "voiceCameraQualityApplyNote": "接続中の回線（Wi-Fi / モバイル）に応じて自動切替され、ビットレートとフレームレート（引き下げ）は配信中も即時反映されます。解像度やフレームレートの引き上げは次回カメラ開始時から有効になります。",
   "voiceCameraBackgroundNote": "バックグラウンド遷移時はカメラを自動停止し、音声通話のみ継続します。",
   "voiceErrorCameraDisabled": "設定でカメラが無効になっています",
   "voiceErrorCameraPermissionDenied": "カメラの権限が許可されていません",

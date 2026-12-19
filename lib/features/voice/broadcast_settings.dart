@@ -6,6 +6,7 @@
 
 import 'dart:convert';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +15,192 @@ import '../../core/logging.dart';
 import 'voice_models.dart';
 
 part 'broadcast_settings.freezed.dart';
+
+/// カメラ配信の解像度。
+///
+/// UI 向けのラベルは l10n 側で用意するため、ここには文言を持たない。
+enum CameraResolution {
+  /// 854x480。
+  p480,
+
+  /// 1280x720。
+  p720,
+
+  /// 1920x1080。
+  p1080;
+
+  /// キャプチャ解像度（幅）。
+  int get width => switch (this) {
+    CameraResolution.p480 => 854,
+    CameraResolution.p720 => 1280,
+    CameraResolution.p1080 => 1920,
+  };
+
+  /// キャプチャ解像度（高さ）。
+  int get height => switch (this) {
+    CameraResolution.p480 => 480,
+    CameraResolution.p720 => 720,
+    CameraResolution.p1080 => 1080,
+  };
+
+  /// LiveKit の [lk.VideoDimensions] 表現。
+  lk.VideoDimensions get dimensions => lk.VideoDimensions(width, height);
+}
+
+/// カメラ配信の回線種別（モバイルでの Wi-Fi / モバイル回線切替用）。
+enum CameraNetworkType { wifi, mobile }
+
+/// `connectivity_plus` の結果からカメラ配信用の回線種別を判定する。
+///
+/// Wi-Fi / 有線を含む場合は（VPN やモバイル回線併用でも）Wi-Fi 扱いとし、
+/// それを含まずモバイル回線を含む場合にモバイル回線扱いとする。
+/// 一時的な切断（`none` や空リスト）など判別不能な場合は null を返す。
+CameraNetworkType? tryClassifyCameraNetwork(List<ConnectivityResult> results) {
+  if (results.contains(ConnectivityResult.wifi) ||
+      results.contains(ConnectivityResult.ethernet)) {
+    return CameraNetworkType.wifi;
+  }
+  if (results.contains(ConnectivityResult.mobile)) {
+    return CameraNetworkType.mobile;
+  }
+  return null;
+}
+
+/// `connectivity_plus` の結果からカメラ配信用の回線種別を判定する（不明時は Wi-Fi）。
+CameraNetworkType classifyCameraNetwork(List<ConnectivityResult> results) =>
+    tryClassifyCameraNetwork(results) ?? CameraNetworkType.wifi;
+
+/// カメラ配信のフレームレートの最小値。
+const int kMinCameraFps = 15;
+
+/// カメラ配信のフレームレートの既定値。
+const int kDefaultCameraFps = 30;
+
+/// カメラ配信のフレームレートの最大値。
+const int kMaxCameraFps = 60;
+
+/// Wi-Fi 時のカメラ配信ビットレートの最小値（kbps）。
+const int kMinCameraWifiBitrateKbps = 500;
+
+/// Wi-Fi 時のカメラ配信ビットレートの既定値（kbps）。
+const int kDefaultCameraWifiBitrateKbps = 3000;
+
+/// モバイル回線時のカメラ配信ビットレートの最小値（kbps）。
+const int kMinCameraMobileBitrateKbps = 300;
+
+/// モバイル回線時のカメラ配信ビットレートの既定値（kbps）。
+const int kDefaultCameraMobileBitrateKbps = 1200;
+
+/// カメラ配信ビットレートの最大値（kbps）。
+const int kMaxCameraBitrateKbps = 10000;
+
+/// 指定回線におけるカメラ配信ビットレートの最小値（kbps）。
+int minCameraBitrateKbps(CameraNetworkType network) => switch (network) {
+  CameraNetworkType.wifi => kMinCameraWifiBitrateKbps,
+  CameraNetworkType.mobile => kMinCameraMobileBitrateKbps,
+};
+
+/// カメラ配信のフレームレートを許容範囲（15〜60 fps）に丸める。
+int clampCameraFps(int fps) => fps.clamp(kMinCameraFps, kMaxCameraFps).toInt();
+
+/// カメラ配信のビットレートを回線ごとの許容範囲に丸める。
+int clampCameraBitrateKbps(int kbps, {required CameraNetworkType network}) =>
+    kbps.clamp(minCameraBitrateKbps(network), kMaxCameraBitrateKbps).toInt();
+
+/// 回線種別ごとのカメラ配信画質設定（解像度・フレームレート・ビットレート）。
+@immutable
+class CameraQualityProfile {
+  const CameraQualityProfile({
+    this.resolution = CameraResolution.p720,
+    this.fps = kDefaultCameraFps,
+    this.bitrateKbps = kDefaultCameraWifiBitrateKbps,
+  });
+
+  final CameraResolution resolution;
+  final int fps;
+  final int bitrateKbps;
+
+  CameraQualityProfile copyWith({
+    CameraResolution? resolution,
+    int? fps,
+    int? bitrateKbps,
+    required CameraNetworkType network,
+  }) => CameraQualityProfile(
+    resolution: resolution ?? this.resolution,
+    fps: clampCameraFps(fps ?? this.fps),
+    bitrateKbps: clampCameraBitrateKbps(
+      bitrateKbps ?? this.bitrateKbps,
+      network: network,
+    ),
+  );
+
+  CameraQualityProfile clamped(CameraNetworkType network) =>
+      CameraQualityProfile(
+        resolution: resolution,
+        fps: clampCameraFps(fps),
+        bitrateKbps: clampCameraBitrateKbps(bitrateKbps, network: network),
+      );
+
+  Map<String, Object?> toJson() => {
+    'resolution': resolution.name,
+    'fps': fps,
+    'bitrateKbps': bitrateKbps,
+  };
+
+  factory CameraQualityProfile.fromJson(
+    Map<String, Object?> json, {
+    required CameraNetworkType network,
+    required CameraQualityProfile defaults,
+  }) {
+    T? field<T>(String key) {
+      final v = json[key];
+      if (v == null || v is T) return v as T?;
+      log('voice').fine('カメラ画質設定の $key の型が不正なため既定値を使います: ${v.runtimeType}');
+      return null;
+    }
+
+    return CameraQualityProfile(
+      resolution: CameraResolution.values.firstWhere(
+        (r) => r.name == json['resolution'],
+        orElse: () => defaults.resolution,
+      ),
+      fps: clampCameraFps(field<int>('fps') ?? defaults.fps),
+      bitrateKbps: clampCameraBitrateKbps(
+        field<int>('bitrateKbps') ?? defaults.bitrateKbps,
+        network: network,
+      ),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CameraQualityProfile &&
+      other.resolution == resolution &&
+      other.fps == fps &&
+      other.bitrateKbps == bitrateKbps;
+
+  @override
+  int get hashCode => Object.hash(resolution, fps, bitrateKbps);
+
+  @override
+  String toString() =>
+      'CameraQualityProfile(resolution: $resolution, fps: $fps, '
+      'bitrateKbps: $bitrateKbps)';
+}
+
+/// Wi-Fi 時の既定カメラ画質。
+const CameraQualityProfile kDefaultCameraWifiQuality = CameraQualityProfile(
+  resolution: CameraResolution.p720,
+  fps: kDefaultCameraFps,
+  bitrateKbps: kDefaultCameraWifiBitrateKbps,
+);
+
+/// モバイル回線時の既定カメラ画質。
+const CameraQualityProfile kDefaultCameraMobileQuality = CameraQualityProfile(
+  resolution: CameraResolution.p720,
+  fps: kDefaultCameraFps,
+  bitrateKbps: kDefaultCameraMobileBitrateKbps,
+);
 
 /// 画面共有の解像度。
 ///
@@ -130,6 +317,8 @@ class BroadcastSettings with _$BroadcastSettings {
     this.backCameraEnabled = true,
     this.frontCameraEnabled = true,
     this.defaultCameraFacing = VoiceCameraFacing.back,
+    this.cameraWifiQuality = kDefaultCameraWifiQuality,
+    this.cameraMobileQuality = kDefaultCameraMobileQuality,
     this.screenShareResolution = ScreenShareResolution.p1080,
     this.screenShareFps = kDefaultScreenShareFps,
     this.screenShareBitrateKbps = kDefaultScreenShareBitrateKbps,
@@ -146,6 +335,12 @@ class BroadcastSettings with _$BroadcastSettings {
 
   /// カメラ配信開始時の初期カメラ向き。
   final VoiceCameraFacing defaultCameraFacing;
+
+  /// Wi-Fi 接続時のカメラ配信画質。
+  final CameraQualityProfile cameraWifiQuality;
+
+  /// モバイル回線接続時のカメラ配信画質。
+  final CameraQualityProfile cameraMobileQuality;
 
   /// 画面共有の送信解像度。
   final ScreenShareResolution screenShareResolution;
@@ -185,10 +380,28 @@ class BroadcastSettings with _$BroadcastSettings {
     return null;
   }
 
+  /// 回線種別に対応するカメラ画質設定を返す。
+  CameraQualityProfile cameraQualityFor(CameraNetworkType network) =>
+      switch (network) {
+        CameraNetworkType.wifi => cameraWifiQuality,
+        CameraNetworkType.mobile => cameraMobileQuality,
+      };
+
+  /// 指定回線のカメラ画質設定を更新したコピーを返す。
+  BroadcastSettings withCameraQuality(
+    CameraNetworkType network,
+    CameraQualityProfile profile,
+  ) => switch (network) {
+    CameraNetworkType.wifi => copyWith(cameraWifiQuality: profile),
+    CameraNetworkType.mobile => copyWith(cameraMobileQuality: profile),
+  };
+
   BroadcastSettings copyWith({
     bool? backCameraEnabled,
     bool? frontCameraEnabled,
     VoiceCameraFacing? defaultCameraFacing,
+    CameraQualityProfile? cameraWifiQuality,
+    CameraQualityProfile? cameraMobileQuality,
     ScreenShareResolution? screenShareResolution,
     int? screenShareFps,
     int? screenShareBitrateKbps,
@@ -207,6 +420,11 @@ class BroadcastSettings with _$BroadcastSettings {
       backCameraEnabled: back,
       frontCameraEnabled: front,
       defaultCameraFacing: facing,
+      cameraWifiQuality: (cameraWifiQuality ?? this.cameraWifiQuality).clamped(
+        CameraNetworkType.wifi,
+      ),
+      cameraMobileQuality: (cameraMobileQuality ?? this.cameraMobileQuality)
+          .clamped(CameraNetworkType.mobile),
       screenShareResolution:
           screenShareResolution ?? this.screenShareResolution,
       screenShareFps: clampScreenShareFps(
@@ -244,6 +462,8 @@ class BroadcastSettings with _$BroadcastSettings {
     'backCameraEnabled': backCameraEnabled,
     'frontCameraEnabled': frontCameraEnabled,
     'defaultCameraFacing': defaultCameraFacing.name,
+    'cameraWifiQuality': cameraWifiQuality.toJson(),
+    'cameraMobileQuality': cameraMobileQuality.toJson(),
     'screenShareResolution': screenShareResolution.name,
     'screenShareFps': screenShareFps,
     'screenShareBitrateKbps': screenShareBitrateKbps,
@@ -262,6 +482,24 @@ class BroadcastSettings with _$BroadcastSettings {
       return null;
     }
 
+    CameraQualityProfile qualityField(
+      String key,
+      CameraNetworkType network,
+      CameraQualityProfile defaults,
+    ) {
+      final v = json[key];
+      if (v == null) return defaults;
+      if (v is! Map) {
+        log('voice').fine('配信設定の $key の型が不正なため既定値を使います: ${v.runtimeType}');
+        return defaults;
+      }
+      return CameraQualityProfile.fromJson(
+        v.cast<String, Object?>(),
+        network: network,
+        defaults: defaults,
+      );
+    }
+
     final backCameraEnabled =
         field<bool>('backCameraEnabled') ?? d.backCameraEnabled;
     final frontCameraEnabled =
@@ -278,6 +516,16 @@ class BroadcastSettings with _$BroadcastSettings {
       backCameraEnabled: backCameraEnabled,
       frontCameraEnabled: frontCameraEnabled,
       defaultCameraFacing: defaultCameraFacing,
+      cameraWifiQuality: qualityField(
+        'cameraWifiQuality',
+        CameraNetworkType.wifi,
+        d.cameraWifiQuality,
+      ),
+      cameraMobileQuality: qualityField(
+        'cameraMobileQuality',
+        CameraNetworkType.mobile,
+        d.cameraMobileQuality,
+      ),
       screenShareResolution: ScreenShareResolution.values.firstWhere(
         (r) => r.name == json['screenShareResolution'],
         orElse: () => d.screenShareResolution,
@@ -468,6 +716,51 @@ lk.VideoPublishOptions buildScreenSharePublishOptions(
   ),
   degradationPreference: lk.DegradationPreference.maintainResolution,
 );
+
+/// [BroadcastSettings] からカメラのキャプチャオプションを組み立てる。
+///
+/// Android の flutter-webrtc は `frameRate: {'max': ...}`（Map 形式）の解析に
+/// 不具合があるため、[lk.CameraCaptureOptions.maxFrameRate] は指定せず、
+/// [lk.VideoParameters.encoding] の `maxFramerate`（数値）経由で渡す。
+lk.CameraCaptureOptions buildCameraCaptureOptions(
+  BroadcastSettings settings, {
+  required VoiceCameraFacing facing,
+  CameraNetworkType network = CameraNetworkType.wifi,
+}) {
+  final quality = settings.cameraQualityFor(network);
+  final fps = clampCameraFps(quality.fps);
+  final bitrate =
+      clampCameraBitrateKbps(quality.bitrateKbps, network: network) * 1000;
+  return lk.CameraCaptureOptions(
+    cameraPosition: facing == VoiceCameraFacing.front
+        ? lk.CameraPosition.front
+        : lk.CameraPosition.back,
+    params: lk.VideoParameters(
+      dimensions: quality.resolution.dimensions,
+      encoding: lk.VideoEncoding(maxBitrate: bitrate, maxFramerate: fps),
+    ),
+  );
+}
+
+/// [BroadcastSettings] からカメラの配信オプションを組み立てる。
+///
+/// シムキャストを無効にして 1 本のストリームへ指定ビットレートを割り当て、
+/// 帯域低下時は解像度とフレームレートのバランスを取る `balanced` を指定する。
+lk.VideoPublishOptions buildCameraPublishOptions(
+  BroadcastSettings settings, {
+  CameraNetworkType network = CameraNetworkType.wifi,
+}) {
+  final quality = settings.cameraQualityFor(network);
+  return lk.VideoPublishOptions(
+    simulcast: false,
+    videoEncoding: lk.VideoEncoding(
+      maxBitrate:
+          clampCameraBitrateKbps(quality.bitrateKbps, network: network) * 1000,
+      maxFramerate: clampCameraFps(quality.fps),
+    ),
+    degradationPreference: lk.DegradationPreference.balanced,
+  );
+}
 
 /// [BroadcastSettings] を shared_preferences に保存する。
 class BroadcastSettingsStore {

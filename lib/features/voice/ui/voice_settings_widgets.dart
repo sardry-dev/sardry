@@ -146,6 +146,42 @@ class ScreenShareResolutionChips extends StatelessWidget {
   }
 }
 
+/// カメラ配信の解像度選択肢（480p / 720p / 1080p）のチップ一覧。
+///
+/// テスト用キーは `'$keyPrefix.resolution.${r.name}'`。
+class CameraResolutionChips extends StatelessWidget {
+  const CameraResolutionChips({
+    super.key,
+    required this.keyPrefix,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String keyPrefix;
+  final CameraResolution value;
+  final ValueChanged<CameraResolution> onChanged;
+
+  static String labelOf(AppLocalizations l10n, CameraResolution resolution) =>
+      switch (resolution) {
+        CameraResolution.p480 => l10n.voiceCameraResolution480,
+        CameraResolution.p720 => l10n.voiceCameraResolution720,
+        CameraResolution.p1080 => l10n.voiceCameraResolution1080,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return VoiceChoiceChips<CameraResolution>(
+      keyPrefix: '$keyPrefix.resolution',
+      values: CameraResolution.values,
+      value: value,
+      labelOf: (r) => labelOf(l10n, r),
+      keyOf: (r) => r.name,
+      onChanged: onChanged,
+    );
+  }
+}
+
 /// 画面共有のフレームレート選択肢（5 / 30 / 60 fps）のチップ一覧。
 ///
 /// ピッカーと設定画面で共用する。
@@ -203,7 +239,7 @@ class ScreenShareCodecChips extends StatelessWidget {
   );
 }
 
-/// 画面共有のビットレート設定の見出し＋スライダー。
+/// 画面共有・カメラの数値設定の見出し＋スライダー。
 ///
 /// ピッカーと設定画面で共用し、刻み幅やフォーマットのズレを防ぐ。
 class ScreenShareSettingSlider extends StatelessWidget {

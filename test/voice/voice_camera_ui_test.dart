@@ -361,6 +361,107 @@ void main() {
         isFalse,
       );
     });
+
+    testWidgets('Wi-Fi / モバイル回線タブを切り替えて各回線の画質を独立して変更できる', (tester) async {
+      final container = await pumpCameraSettings(
+        tester,
+        initial: const BroadcastSettings(),
+      );
+
+      // 初期状態は Wi-Fi タブ。
+      expect(find.text(l10n.voiceCameraWifiHint), findsOneWidget);
+      expect(find.text(l10n.voiceCameraBitrateValue(3000)), findsOneWidget);
+
+      // Wi-Fi の解像度を 1080p に変更する。
+      final p1080 = find.byKey(const Key('cameraSettings.resolution.p1080'));
+      await tester.scrollUntilVisible(
+        p1080,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(p1080);
+      await tester.pumpAndSettle();
+
+      var current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraWifiQuality.resolution, CameraResolution.p1080);
+      expect(current.cameraMobileQuality.resolution, CameraResolution.p720);
+
+      // モバイル回線タブへ切り替える。
+      final mobileTab = find.byKey(
+        const Key('cameraSettings.networkTab.mobile'),
+      );
+      await tester.tap(mobileTab);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.voiceCameraMobileHint), findsOneWidget);
+      expect(find.text(l10n.voiceCameraBitrateValue(1200)), findsOneWidget);
+
+      // モバイル回線の解像度を 480p に変更する。
+      final p480 = find.byKey(const Key('cameraSettings.resolution.p480'));
+      await tester.tap(p480);
+      await tester.pumpAndSettle();
+
+      current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraMobileQuality.resolution, CameraResolution.p480);
+      expect(current.cameraWifiQuality.resolution, CameraResolution.p1080);
+    });
+
+    testWidgets('狭幅画面でも回線タブごとの FPS・ビットレートスライダーの下限と操作が機能する', (tester) async {
+      final container = await pumpCameraSettings(
+        tester,
+        initial: const BroadcastSettings(),
+      );
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.pumpAndSettle();
+
+      // Wi-Fi タブのビットレートスライダーは下限 500 kbps。
+      final bitrateFinder = find.byKey(
+        const Key('cameraSettings.bitrateSlider'),
+      );
+      await tester.scrollUntilVisible(
+        bitrateFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final wifiSlider = tester.widget<Slider>(bitrateFinder);
+      expect(wifiSlider.min, kMinCameraWifiBitrateKbps.toDouble());
+      expect(wifiSlider.max, kMaxCameraBitrateKbps.toDouble());
+      wifiSlider.onChangeEnd?.call(5000);
+      await tester.pumpAndSettle();
+
+      var current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraWifiQuality.bitrateKbps, 5000);
+      expect(
+        current.cameraMobileQuality.bitrateKbps,
+        kDefaultCameraMobileBitrateKbps,
+      );
+
+      // モバイル回線タブへ切り替えると下限 300 kbps になり、独立して更新できる。
+      final mobileTab = find.byKey(
+        const Key('cameraSettings.networkTab.mobile'),
+      );
+      await tester.scrollUntilVisible(
+        mobileTab,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(mobileTab);
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        bitrateFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final mobileSlider = tester.widget<Slider>(bitrateFinder);
+      expect(mobileSlider.min, kMinCameraMobileBitrateKbps.toDouble());
+      mobileSlider.onChangeEnd?.call(400);
+      await tester.pumpAndSettle();
+
+      current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraMobileQuality.bitrateKbps, 400);
+      expect(current.cameraWifiQuality.bitrateKbps, 5000);
+    });
   });
 
   group('VoiceChannelView カメラボタン', () {

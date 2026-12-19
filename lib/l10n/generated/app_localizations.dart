@@ -2476,7 +2476,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceCameraSettingsDescription.
   ///
   /// In ja, this message translates to:
-  /// **'カメラ配信に使用するカメラと初期の向きを設定します。'**
+  /// **'カメラ配信に使用するカメラと画質を設定します。'**
   String get voiceCameraSettingsDescription;
 
   /// No description provided for @voiceCameraBackTitle.
@@ -2526,6 +2526,90 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'すべてのカメラが無効のため配信できません'**
   String get voiceCameraAllDisabledHint;
+
+  /// No description provided for @voiceCameraQualitySectionTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信画質'**
+  String get voiceCameraQualitySectionTitle;
+
+  /// No description provided for @voiceCameraNetworkWifi.
+  ///
+  /// In ja, this message translates to:
+  /// **'Wi-Fi'**
+  String get voiceCameraNetworkWifi;
+
+  /// No description provided for @voiceCameraNetworkMobile.
+  ///
+  /// In ja, this message translates to:
+  /// **'モバイル回線'**
+  String get voiceCameraNetworkMobile;
+
+  /// No description provided for @voiceCameraResolutionTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'解像度'**
+  String get voiceCameraResolutionTitle;
+
+  /// No description provided for @voiceCameraResolution480.
+  ///
+  /// In ja, this message translates to:
+  /// **'480p'**
+  String get voiceCameraResolution480;
+
+  /// No description provided for @voiceCameraResolution720.
+  ///
+  /// In ja, this message translates to:
+  /// **'720p'**
+  String get voiceCameraResolution720;
+
+  /// No description provided for @voiceCameraResolution1080.
+  ///
+  /// In ja, this message translates to:
+  /// **'1080p'**
+  String get voiceCameraResolution1080;
+
+  /// No description provided for @voiceCameraFpsTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'フレームレート'**
+  String get voiceCameraFpsTitle;
+
+  /// No description provided for @voiceCameraFpsValue.
+  ///
+  /// In ja, this message translates to:
+  /// **'{value} fps'**
+  String voiceCameraFpsValue(int value);
+
+  /// No description provided for @voiceCameraBitrateTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ビットレート'**
+  String get voiceCameraBitrateTitle;
+
+  /// No description provided for @voiceCameraBitrateValue.
+  ///
+  /// In ja, this message translates to:
+  /// **'{value} kbps'**
+  String voiceCameraBitrateValue(int value);
+
+  /// No description provided for @voiceCameraWifiHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'Wi-Fi 接続時の配信に適用されます'**
+  String get voiceCameraWifiHint;
+
+  /// No description provided for @voiceCameraMobileHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'モバイル回線（4G / 5G 等）での配信に適用されます'**
+  String get voiceCameraMobileHint;
+
+  /// No description provided for @voiceCameraQualityApplyNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'接続中の回線（Wi-Fi / モバイル）に応じて自動切替され、ビットレートとフレームレート（引き下げ）は配信中も即時反映されます。解像度やフレームレートの引き上げは次回カメラ開始時から有効になります。'**
+  String get voiceCameraQualityApplyNote;
 
   /// No description provided for @voiceCameraBackgroundNote.
   ///

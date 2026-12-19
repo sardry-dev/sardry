@@ -1346,7 +1346,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceCameraSettingsTitle => 'カメラ設定';
 
   @override
-  String get voiceCameraSettingsDescription => 'カメラ配信に使用するカメラと初期の向きを設定します。';
+  String get voiceCameraSettingsDescription => 'カメラ配信に使用するカメラと画質を設定します。';
 
   @override
   String get voiceCameraBackTitle => 'リアカメラ';
@@ -1371,6 +1371,53 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceCameraAllDisabledHint => 'すべてのカメラが無効のため配信できません';
+
+  @override
+  String get voiceCameraQualitySectionTitle => '配信画質';
+
+  @override
+  String get voiceCameraNetworkWifi => 'Wi-Fi';
+
+  @override
+  String get voiceCameraNetworkMobile => 'モバイル回線';
+
+  @override
+  String get voiceCameraResolutionTitle => '解像度';
+
+  @override
+  String get voiceCameraResolution480 => '480p';
+
+  @override
+  String get voiceCameraResolution720 => '720p';
+
+  @override
+  String get voiceCameraResolution1080 => '1080p';
+
+  @override
+  String get voiceCameraFpsTitle => 'フレームレート';
+
+  @override
+  String voiceCameraFpsValue(int value) {
+    return '$value fps';
+  }
+
+  @override
+  String get voiceCameraBitrateTitle => 'ビットレート';
+
+  @override
+  String voiceCameraBitrateValue(int value) {
+    return '$value kbps';
+  }
+
+  @override
+  String get voiceCameraWifiHint => 'Wi-Fi 接続時の配信に適用されます';
+
+  @override
+  String get voiceCameraMobileHint => 'モバイル回線（4G / 5G 等）での配信に適用されます';
+
+  @override
+  String get voiceCameraQualityApplyNote =>
+      '接続中の回線（Wi-Fi / モバイル）に応じて自動切替され、ビットレートとフレームレート（引き下げ）は配信中も即時反映されます。解像度やフレームレートの引き上げは次回カメラ開始時から有効になります。';
 
   @override
   String get voiceCameraBackgroundNote => 'バックグラウンド遷移時はカメラを自動停止し、音声通話のみ継続します。';

@@ -42,6 +42,8 @@ class VoiceSettingsController {
     required void Function() rebuildParticipants,
     required VoiceCameraFacing? Function() activeOrStartingCameraFacing,
     required Future<void> Function(bool enabled) setCameraEnabled,
+    required bool Function() cameraActive,
+    required Future<void> Function(BroadcastSettings) applyCameraEncoding,
     required bool Function() screenShareSharing,
     required Future<void> Function(BroadcastSettings) applyScreenShareEncoding,
   }) : _settings = settings,
@@ -63,6 +65,8 @@ class VoiceSettingsController {
        _rebuildParticipants = rebuildParticipants,
        _activeOrStartingCameraFacing = activeOrStartingCameraFacing,
        _setCameraEnabled = setCameraEnabled,
+       _cameraActive = cameraActive,
+       _applyCameraEncoding = applyCameraEncoding,
        _screenShareSharing = screenShareSharing,
        _applyScreenShareEncoding = applyScreenShareEncoding;
 
@@ -85,6 +89,8 @@ class VoiceSettingsController {
   final void Function() _rebuildParticipants;
   final VoiceCameraFacing? Function() _activeOrStartingCameraFacing;
   final Future<void> Function(bool enabled) _setCameraEnabled;
+  final bool Function() _cameraActive;
+  final Future<void> Function(BroadcastSettings) _applyCameraEncoding;
   final bool Function() _screenShareSharing;
   final Future<void> Function(BroadcastSettings) _applyScreenShareEncoding;
 
@@ -225,6 +231,17 @@ class VoiceSettingsController {
           log('voice').warning('カメラの自動停止に失敗しました', e, s);
         }),
       );
+    }
+    // カメラ配信中に画質設定（FPS・ビットレート）が変わったら、現在の回線に
+    // 対応する送信エンコーディングへ即時反映する（解像度と FPS の引き上げは次回開始時）。
+    if (_cameraActive() &&
+        (prev.cameraWifiQuality.fps != next.cameraWifiQuality.fps ||
+            prev.cameraWifiQuality.bitrateKbps !=
+                next.cameraWifiQuality.bitrateKbps ||
+            prev.cameraMobileQuality.fps != next.cameraMobileQuality.fps ||
+            prev.cameraMobileQuality.bitrateKbps !=
+                next.cameraMobileQuality.bitrateKbps)) {
+      await _applyCameraEncoding(next);
     }
     // 画面共有中にフレームレート・ビットレートが変わったら、次回の開始を待たずに
     // 送信エンコーディングへ即時反映する。ただしネイティブのキャプチャ FPS は
