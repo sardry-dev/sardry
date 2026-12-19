@@ -225,17 +225,54 @@ Future<RoomId> joinChannel(Client client, ChannelEntry ch) async {
   );
 }
 
+/// スペース階層 API の 1 ページあたりの取得件数。
+const spaceHierarchyPageLimit = 200;
+
+/// 無限ページングを避けるための最大ページ数。
+const spaceHierarchyMaxPages = 50;
+
+/// スペース階層 API を `next_batch` で最後までページングし、ルーム ID ごとの
+/// 情報を返す。同じルームが複数ページに含まれても最初の 1 件だけを採用する。
+///
+/// サーバーが同じトークンを返した場合やページ数が [maxPages] に達した場合は、
+/// 取得済みの結果を返して打ち切る。
+Future<Map<String, SpaceRoomInfo>> fetchSpaceHierarchy(
+  Client client,
+  String spaceId, {
+  int limit = spaceHierarchyPageLimit,
+  int maxPages = spaceHierarchyMaxPages,
+}) async {
+  final rooms = <String, SpaceRoomInfo>{};
+  final seenTokens = <String>{};
+  String? from;
+  for (var page = 0; page < maxPages; page++) {
+    final res = await client.getSpaceHierarchy(
+      RoomId(spaceId),
+      maxDepth: 2,
+      limit: limit,
+      from: from,
+    );
+    for (final r in res.rooms) {
+      rooms.putIfAbsent(r.roomId, () => hierarchyChunkToInfo(r));
+    }
+    final next = res.nextBatch;
+    if (next == null || next.isEmpty) return rooms;
+    if (!seenTokens.add(next)) {
+      log('spaces').warning('スペース $spaceId の階層ページングで同じトークンが返されたため中断します');
+      return rooms;
+    }
+    from = next;
+  }
+  log('spaces').warning('スペース $spaceId の階層ページングが上限 $maxPages ページに達したため中断します');
+  return rooms;
+}
+
 /// スペース階層 API で、まだ参加していない子ルームの情報を取得する。
 final spaceHierarchyProvider = FutureProvider.autoDispose
     .family<Map<String, SpaceRoomInfo>, String>((ref, spaceId) async {
       final client = ref.watch(clientProvider);
       try {
-        final res = await client.getSpaceHierarchy(
-          RoomId(spaceId),
-          maxDepth: 2,
-          limit: 200,
-        );
-        return {for (final r in res.rooms) r.roomId: hierarchyChunkToInfo(r)};
+        return await fetchSpaceHierarchy(client, spaceId);
       } catch (_) {
         return const {};
       }
