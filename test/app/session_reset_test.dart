@@ -317,7 +317,9 @@ void main() {
   testWidgets(
     'リモートログアウト時にルートが閉じられ、再ログイン時に新しい VoiceController へ AudioSettings が再適用される',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'general_settings.v1': '{"autoWatchVideoStreams":true}',
+      });
       final loginCtrl = StreamController<LoginState>();
       addTearDown(loginCtrl.close);
 
@@ -340,10 +342,16 @@ void main() {
           final v = MockVoiceController();
           var currentSettings = const AudioSettings();
           var currentBroadcast = const BroadcastSettings();
+          var currentAutoWatch = false;
           when(() => v.state).thenReturn(const VoiceCallState());
           when(() => v.stateStream).thenAnswer((_) => const Stream.empty());
           when(() => v.settings).thenAnswer((_) => currentSettings);
           when(() => v.broadcastSettings).thenAnswer((_) => currentBroadcast);
+          when(() => v.autoWatchVideoStreams)
+              .thenAnswer((_) => currentAutoWatch);
+          when(() => v.setAutoWatchVideoStreams(any())).thenAnswer((inv) {
+            currentAutoWatch = inv.positionalArguments.first as bool;
+          });
           when(() => v.updateSettings(any())).thenAnswer((inv) async {
             currentSettings = inv.positionalArguments.first as AudioSettings;
           });
@@ -398,6 +406,7 @@ void main() {
       verify(() => voices.last.updateSettings(customSettings)).called(1);
       verify(() => voices.last.updateBroadcastSettings(customBroadcast))
           .called(1);
+      verify(() => voices.last.setAutoWatchVideoStreams(true)).called(1);
     },
   );
 }

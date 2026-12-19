@@ -116,4 +116,56 @@ void main() {
       ImageAutoLoadMode.wifiOnly,
     );
   });
+
+  testWidgets('広い画面でボイスチャット映像配信の自動再生スイッチを切り替え・永続化できる', (tester) async {
+    final container = await pumpSettings(tester);
+
+    expect(find.text(l10n.settingsGeneralVoiceTitle), findsOneWidget);
+    expect(
+      find.text(l10n.settingsGeneralAutoWatchVideoStreams),
+      findsOneWidget,
+    );
+    expect(
+      container.read(generalSettingsProvider).value?.autoWatchVideoStreams,
+      isFalse,
+    );
+
+    final toggle = find.byKey(const Key('settings.autoWatchVideoStreams'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.autoWatchVideoStreams,
+      isTrue,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('general_settings.v1'),
+      contains('"autoWatchVideoStreams":true'),
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.autoWatchVideoStreams,
+      isFalse,
+    );
+  });
+
+  testWidgets('狭い画面でも「一般」サブページから映像配信の自動再生スイッチを切り替えられる', (tester) async {
+    final container = await pumpSettings(tester, size: const Size(500, 700));
+
+    await tester.tap(find.text(l10n.settingsSectionGeneral));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('settings.autoWatchVideoStreams'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.autoWatchVideoStreams,
+      isTrue,
+    );
+  });
 }

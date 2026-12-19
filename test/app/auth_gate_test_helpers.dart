@@ -80,6 +80,7 @@ MockVoiceController mockVoice() {
   when(() => voice.stateStream).thenAnswer((_) => const Stream.empty());
   when(() => voice.settings).thenReturn(const AudioSettings());
   when(() => voice.broadcastSettings).thenReturn(const BroadcastSettings());
+  when(() => voice.autoWatchVideoStreams).thenReturn(false);
   when(() => voice.updateSettings(any())).thenAnswer((_) async {});
   when(() => voice.updateBroadcastSettings(any())).thenAnswer((_) async {});
   when(() => voice.dispose()).thenAnswer((_) async {});

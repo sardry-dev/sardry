@@ -51,4 +51,121 @@ void main() {
       expect(controller.watchedStreamIds, {'a|screenShare'});
     });
   });
+
+  group('VoiceTrackSubscriptionController 自動視聴ベースライン', () {
+    test('ベースライン未確立（参加完了前）の間は autoWatch: true でも自動視聴しない', () {
+      final controller = createController();
+      controller.recordActiveStreams({'a|screenShare'}, autoWatch: true);
+      expect(controller.watchedStreamIds, isEmpty);
+    });
+
+    test('参加前から存在する配信（seedStreamBaseline）は自動視聴せず、新規配信のみ自動視聴する', () {
+      final controller = createController();
+      controller.seedStreamBaseline({'existing|screenShare'});
+
+      controller.recordActiveStreams({'existing|screenShare'}, autoWatch: true);
+      expect(controller.watchedStreamIds, isEmpty);
+
+      controller.recordActiveStreams({
+        'existing|screenShare',
+        'new|camera',
+      }, autoWatch: true);
+      expect(controller.watchedStreamIds, {'new|camera'});
+    });
+
+    test('autoWatch: false では新規配信を自動視聴せず、途中から true にしても既存配信は開かない', () {
+      final controller = createController();
+      controller.seedStreamBaseline(const []);
+
+      controller.recordActiveStreams({'a|screenShare'}, autoWatch: false);
+      expect(controller.watchedStreamIds, isEmpty);
+
+      // 設定を ON に切り替えても既に開始済みの a|screenShare は開かない。
+      controller.recordActiveStreams({'a|screenShare'}, autoWatch: true);
+      expect(controller.watchedStreamIds, isEmpty);
+
+      // 切替後に新しく開始された配信は自動視聴する。
+      controller.recordActiveStreams({
+        'a|screenShare',
+        'b|camera',
+      }, autoWatch: true);
+      expect(controller.watchedStreamIds, {'b|camera'});
+    });
+
+    test('手動で視聴停止した配信は同一配信中に再視聴されないが、終了後に再開始されたら再び自動視聴する', () {
+      final controller = createController();
+      controller.seedStreamBaseline(const []);
+
+      controller.recordActiveStreams({'a|screenShare'}, autoWatch: true);
+      expect(controller.watchedStreamIds, {'a|screenShare'});
+
+      controller.removeLocalWatch('a|screenShare');
+      controller.recordActiveStreams({'a|screenShare'}, autoWatch: true);
+      expect(controller.watchedStreamIds, isEmpty);
+
+      // 配信が一度終了するとベースラインからも外れる。
+      controller.pruneToActive(const {});
+      controller.recordActiveStreams(const {}, autoWatch: true);
+
+      // 同じ配信者が再開始したら再び自動視聴する。
+      controller.recordActiveStreams({'a|screenShare'}, autoWatch: true);
+      expect(controller.watchedStreamIds, {'a|screenShare'});
+    });
+
+    test('migrateWatchedIds は認識済みベースラインも移行し、参加前配信や手動停止済み配信を再視聴しない', () {
+      final controller = createController();
+      controller.seedStreamBaseline({'hashExisting|screenShare'});
+
+      controller.recordActiveStreams({
+        'hashExisting|screenShare',
+        'hashManualStop|camera',
+      }, autoWatch: true);
+      expect(controller.watchedStreamIds, {'hashManualStop|camera'});
+
+      controller.removeLocalWatch('hashManualStop|camera');
+
+      controller.migrateWatchedIds({
+        'hashExisting': '@alice:example.org|DEV1',
+        'hashManualStop': '@bob:example.org|DEV2',
+      });
+      controller.recordActiveStreams({
+        '@alice:example.org|DEV1|screenShare',
+        '@bob:example.org|DEV2|camera',
+      }, autoWatch: true);
+      expect(controller.watchedStreamIds, isEmpty);
+    });
+
+    test('clearWatched はベースラインもリセットする', () {
+      final controller = createController();
+      controller.seedStreamBaseline(const []);
+      controller.recordActiveStreams({'a|screenShare'}, autoWatch: true);
+      expect(controller.watchedStreamIds, {'a|screenShare'});
+
+      controller.clearWatched();
+      expect(controller.watchedStreamIds, isEmpty);
+
+      // リセット後は再びベースライン未確立になり、自動視聴しない。
+      controller.recordActiveStreams({'b|camera'}, autoWatch: true);
+      expect(controller.watchedStreamIds, isEmpty);
+    });
+
+    test('silentStreamIds に含まれる配信は自動視聴せずベースラインへ静かに登録し、他の新規配信は自動視聴する', () {
+      final controller = createController();
+      controller.seedStreamBaseline(const []);
+
+      controller.recordActiveStreams(
+        {'subSfu|screenShare', 'primary|camera'},
+        autoWatch: true,
+        silentStreamIds: {'subSfu|screenShare'},
+      );
+      expect(controller.watchedStreamIds, {'primary|camera'});
+
+      // 次の更新で silentStreamIds から外れても既にベースライン登録済みなので自動視聴しない。
+      controller.recordActiveStreams({
+        'subSfu|screenShare',
+        'primary|camera',
+      }, autoWatch: true);
+      expect(controller.watchedStreamIds, {'primary|camera'});
+    });
+  });
 }

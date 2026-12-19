@@ -28,20 +28,20 @@ $GeneralSettingsCopyWith<GeneralSettings> get copyWith => _$GeneralSettingsCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as GeneralSettings;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is GeneralSettings&&(identical(other.imageAutoLoadMode, _this.imageAutoLoadMode) || other.imageAutoLoadMode == _this.imageAutoLoadMode));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GeneralSettings&&(identical(other.imageAutoLoadMode, _this.imageAutoLoadMode) || other.imageAutoLoadMode == _this.imageAutoLoadMode)&&(identical(other.autoWatchVideoStreams, _this.autoWatchVideoStreams) || other.autoWatchVideoStreams == _this.autoWatchVideoStreams));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as GeneralSettings;
-  return Object.hash(runtimeType,_this.imageAutoLoadMode);
+  return Object.hash(runtimeType,_this.imageAutoLoadMode,_this.autoWatchVideoStreams);
 }
 
 @override
 String toString() {
   final _this = this as GeneralSettings;
-  return 'GeneralSettings(imageAutoLoadMode: ${_this.imageAutoLoadMode})';
+  return 'GeneralSettings(imageAutoLoadMode: ${_this.imageAutoLoadMode}, autoWatchVideoStreams: ${_this.autoWatchVideoStreams})';
 }
 
 
@@ -52,7 +52,7 @@ abstract mixin class $GeneralSettingsCopyWith<$Res>  {
   factory $GeneralSettingsCopyWith(GeneralSettings value, $Res Function(GeneralSettings) _then) = _$GeneralSettingsCopyWithImpl;
 @useResult
 $Res call({
- ImageAutoLoadMode imageAutoLoadMode
+ ImageAutoLoadMode imageAutoLoadMode, bool autoWatchVideoStreams
 });
 
 
@@ -69,10 +69,11 @@ class _$GeneralSettingsCopyWithImpl<$Res>
 
 /// Create a copy of GeneralSettings
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? imageAutoLoadMode = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? imageAutoLoadMode = null,Object? autoWatchVideoStreams = null,}) {
   return _then(GeneralSettings(
 imageAutoLoadMode: null == imageAutoLoadMode ? _self.imageAutoLoadMode : imageAutoLoadMode // ignore: cast_nullable_to_non_nullable
-as ImageAutoLoadMode,
+as ImageAutoLoadMode,autoWatchVideoStreams: null == autoWatchVideoStreams ? _self.autoWatchVideoStreams : autoWatchVideoStreams // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

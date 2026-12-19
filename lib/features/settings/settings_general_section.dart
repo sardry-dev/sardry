@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
+import '../../app/widgets/mv_card.dart';
 import 'general_settings.dart';
 import 'settings_widgets.dart';
 
@@ -37,6 +38,42 @@ class SettingsGeneralSection extends ConsumerWidget {
               n.change((cur) => cur.copyWith(imageAutoLoadMode: mode)),
             ),
           ),
+        const SizedBox(height: 24),
+        Text(l10n.settingsGeneralVoiceTitle, style: MvText.section),
+        const SizedBox(height: 10),
+        MvCard(
+          shadow: false,
+          color: MvColors.cardRaised,
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          child: MergeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.settingsGeneralAutoWatchVideoStreams,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      Text(
+                        l10n.settingsGeneralAutoWatchVideoStreamsSub,
+                        style: MvText.handle,
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  key: const Key('settings.autoWatchVideoStreams'),
+                  value: s.autoWatchVideoStreams,
+                  onChanged: (v) => unawaited(
+                    n.change((cur) => cur.copyWith(autoWatchVideoStreams: v)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }

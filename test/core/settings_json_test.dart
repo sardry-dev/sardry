@@ -217,5 +217,44 @@ void main() {
         );
       }
     });
+
+    test('autoWatchVideoStreams は JSON 往復でき、欠落・型不正は既定値 false になる', () async {
+      const d = GeneralSettings();
+      expect(d.autoWatchVideoStreams, isFalse);
+
+      final enabled = d.copyWith(autoWatchVideoStreams: true);
+      expect(enabled.toJson()['autoWatchVideoStreams'], isTrue);
+      expect(
+        GeneralSettings.fromJson(enabled.toJson()).autoWatchVideoStreams,
+        isTrue,
+      );
+
+      for (final raw in [
+        '{}',
+        '{"imageAutoLoadMode": "wifiOnly"}',
+        '{"autoWatchVideoStreams": "true"}',
+        '{"autoWatchVideoStreams": 1}',
+        '{"autoWatchVideoStreams": null}',
+      ]) {
+        SharedPreferences.setMockInitialValues({'general_settings.v1': raw});
+        final c = ProviderContainer();
+        addTearDown(c.dispose);
+        expect(
+          (await c.read(generalSettingsProvider.future)).autoWatchVideoStreams,
+          isFalse,
+          reason: raw,
+        );
+      }
+
+      SharedPreferences.setMockInitialValues({
+        'general_settings.v1':
+            '{"imageAutoLoadMode": "never", "autoWatchVideoStreams": true}',
+      });
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      final loaded = await c.read(generalSettingsProvider.future);
+      expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
+      expect(loaded.autoWatchVideoStreams, isTrue);
+    });
   });
 }

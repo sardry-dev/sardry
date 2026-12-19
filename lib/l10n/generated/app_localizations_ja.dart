@@ -167,6 +167,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get imageAutoLoadNeverDescription => 'すべての回線で画像を自動で読み込まず、ボタンから表示します';
 
   @override
+  String get settingsGeneralVoiceTitle => 'ボイスチャット';
+
+  @override
+  String get settingsGeneralAutoWatchVideoStreams => '映像配信が開始されたら自動で再生する';
+
+  @override
+  String get settingsGeneralAutoWatchVideoStreamsSub =>
+      '通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します';
+
+  @override
   String get settingsChatSendKeyTitle => 'メッセージ送信キー';
 
   @override

@@ -48,6 +48,7 @@ class VoiceParticipantSyncController {
     required Room? Function() room,
     required lk.Room? Function() primaryLkRoom,
     required Iterable<lk.Room> Function() lkRooms,
+    required Iterable<lk.Room> Function() settlingLkRooms,
     required List<RtcCallMembership> Function() memberships,
     required List<RtcCallMembership> Function(Room room) membershipsForRoom,
     required String? Function() ownUserId,
@@ -63,6 +64,7 @@ class VoiceParticipantSyncController {
     required void Function(Map<String, String> identityMap)
     migrateStreamAudioKeys,
     required void Function() syncTrackSubscriptions,
+    required bool Function() autoWatchVideoStreams,
     required VoiceSoundEffectController soundEffects,
     required void Function(String roomId) notifyRoomChanged,
   }) : _builder = builder,
@@ -80,6 +82,7 @@ class VoiceParticipantSyncController {
        _room = room,
        _primaryLkRoom = primaryLkRoom,
        _lkRooms = lkRooms,
+       _settlingLkRooms = settlingLkRooms,
        _memberships = memberships,
        _membershipsForRoom = membershipsForRoom,
        _ownUserId = ownUserId,
@@ -94,6 +97,7 @@ class VoiceParticipantSyncController {
        _effectiveNoiseSuppression = effectiveNoiseSuppression,
        _migrateStreamAudioKeys = migrateStreamAudioKeys,
        _syncTrackSubscriptions = syncTrackSubscriptions,
+       _autoWatchVideoStreams = autoWatchVideoStreams,
        _soundEffects = soundEffects,
        _notifyRoomChanged = notifyRoomChanged;
 
@@ -117,6 +121,7 @@ class VoiceParticipantSyncController {
   final Room? Function() _room;
   final lk.Room? Function() _primaryLkRoom;
   final Iterable<lk.Room> Function() _lkRooms;
+  final Iterable<lk.Room> Function() _settlingLkRooms;
   final List<RtcCallMembership> Function() _memberships;
   final List<RtcCallMembership> Function(Room room) _membershipsForRoom;
   final String? Function() _ownUserId;
@@ -131,6 +136,7 @@ class VoiceParticipantSyncController {
   final bool Function(String userId) _effectiveNoiseSuppression;
   final void Function(Map<String, String> identityMap) _migrateStreamAudioKeys;
   final void Function() _syncTrackSubscriptions;
+  final bool Function() _autoWatchVideoStreams;
   final void Function(String roomId) _notifyRoomChanged;
   final VoiceSoundEffectController _soundEffects;
 
@@ -194,7 +200,23 @@ class VoiceParticipantSyncController {
       ..addAll(output.videoTracks);
     final out = output.participants;
     final streams = output.videoStreams;
+    final resetSoundBaseline = _resetSoundBaselineOnRebuild;
+    _resetSoundBaselineOnRebuild = false;
     _subscriptions.pruneToActive(output.activeStreamIds);
+    if (resetSoundBaseline) {
+      // 再接続直後は既存配信をベースラインへ静かに取り込み、自動視聴を発火させない。
+      _subscriptions.seedStreamBaseline(output.activeStreamIds);
+    } else if (state.status == VoiceConnectionStatus.connected) {
+      final silentStreamIds = _streamIdsForRooms(
+        _settlingLkRooms(),
+        identityMap,
+      );
+      _subscriptions.recordActiveStreams(
+        output.activeStreamIds,
+        autoWatch: _autoWatchVideoStreams(),
+        silentStreamIds: silentStreamIds,
+      );
+    }
     if (!voiceSetEquals(_subscriptions.watchedStreamIds, prevWatched)) {
       _syncTrackSubscriptions();
     }
@@ -247,8 +269,6 @@ class VoiceParticipantSyncController {
     final localParticipantKey = ownUserId != null && ownDeviceId != null
         ? '$ownUserId|$ownDeviceId'
         : null;
-    final resetSoundBaseline = _resetSoundBaselineOnRebuild;
-    _resetSoundBaselineOnRebuild = false;
     if (resetSoundBaseline) {
       _soundEffects.onReconnected(
         streamIds: streamIds,
@@ -391,4 +411,27 @@ class VoiceParticipantSyncController {
   lk.VideoTrack? videoTrackFor(String streamId) => _videoTracks[streamId];
 
   void clearVideoTracks() => _videoTracks.clear();
+
+  Set<String> _streamIdsForRooms(
+    Iterable<lk.Room> rooms,
+    Map<String, String> identityMap,
+  ) {
+    final ids = <String>{};
+    for (final r in rooms) {
+      for (final p in r.remoteParticipants.values) {
+        final key = voice_identity.lookupIdentityKey(p.identity, identityMap);
+        for (final pub in p.videoTrackPublications) {
+          if (pub.muted) continue;
+          final source = switch (pub.source) {
+            lk.TrackSource.screenShareVideo => VoiceVideoSource.screenShare,
+            lk.TrackSource.camera => VoiceVideoSource.camera,
+            _ => null,
+          };
+          if (source == null) continue;
+          ids.add('$key|${source.name}');
+        }
+      }
+    }
+    return ids;
+  }
 }

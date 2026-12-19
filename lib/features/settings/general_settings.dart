@@ -59,16 +59,24 @@ bool shouldAutoLoadImage({
 
 @freezed
 class GeneralSettings with _$GeneralSettings {
-  const GeneralSettings({this.imageAutoLoadMode = ImageAutoLoadMode.always});
+  const GeneralSettings({
+    this.imageAutoLoadMode = ImageAutoLoadMode.always,
+    this.autoWatchVideoStreams = false,
+  });
 
   factory GeneralSettings.fromJson(Map<String, Object?> j) => GeneralSettings(
     imageAutoLoadMode: ImageAutoLoadMode.fromName(j['imageAutoLoadMode']),
+    autoWatchVideoStreams: j['autoWatchVideoStreams'] is bool
+        ? j['autoWatchVideoStreams']! as bool
+        : false,
   );
 
   final ImageAutoLoadMode imageAutoLoadMode;
+  final bool autoWatchVideoStreams;
 
   Map<String, Object?> toJson() => {
     'imageAutoLoadMode': imageAutoLoadMode.name,
+    'autoWatchVideoStreams': autoWatchVideoStreams,
   };
 }
 

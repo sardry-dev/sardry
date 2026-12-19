@@ -391,6 +391,24 @@ abstract class AppLocalizations {
   /// **'すべての回線で画像を自動で読み込まず、ボタンから表示します'**
   String get imageAutoLoadNeverDescription;
 
+  /// No description provided for @settingsGeneralVoiceTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ボイスチャット'**
+  String get settingsGeneralVoiceTitle;
+
+  /// No description provided for @settingsGeneralAutoWatchVideoStreams.
+  ///
+  /// In ja, this message translates to:
+  /// **'映像配信が開始されたら自動で再生する'**
+  String get settingsGeneralAutoWatchVideoStreams;
+
+  /// No description provided for @settingsGeneralAutoWatchVideoStreamsSub.
+  ///
+  /// In ja, this message translates to:
+  /// **'通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します'**
+  String get settingsGeneralAutoWatchVideoStreamsSub;
+
   /// No description provided for @settingsChatSendKeyTitle.
   ///
   /// In ja, this message translates to:
