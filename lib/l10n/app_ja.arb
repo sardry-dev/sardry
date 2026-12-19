@@ -630,6 +630,7 @@
   "chatAttachFile": "ファイルを添付",
   "chatEmoji": "絵文字",
   "chatEmojiNoRecents": "最近使った絵文字はありません",
+  "chatMentionRoomDescription": "ルーム内の全員に通知",
   "chatSend": "送信",
   "chatSendWithShortcut": "送信 ({shortcut})",
   "@chatSendWithShortcut": {

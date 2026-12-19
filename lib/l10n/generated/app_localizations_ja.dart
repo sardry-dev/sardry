@@ -802,6 +802,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatEmojiNoRecents => '最近使った絵文字はありません';
 
   @override
+  String get chatMentionRoomDescription => 'ルーム内の全員に通知';
+
+  @override
   String get chatSend => '送信';
 
   @override

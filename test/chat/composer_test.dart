@@ -1,9 +1,9 @@
 // Composer の添付選択・送信失敗時の復元（Issue #7 / #39）の Widget テスト。
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +14,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sardry/app/app.dart';
 import 'package:sardry/features/chat/composer.dart';
 import 'package:sardry/features/chat/composer_state.dart';
+import 'package:sardry/features/chat/mention_list.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 
 class _MockRoom extends Mock implements Room {}
@@ -104,7 +105,15 @@ void main() {
     when(() => room.canSendDefaultMessages).thenReturn(true);
     when(() => room.encrypted).thenReturn(false);
     when(() => room.getLocalizedDisplayname()).thenReturn('general');
-    when(() => room.getParticipants()).thenReturn([]);
+    when(() => room.getParticipants(any())).thenReturn([]);
+    when(() => room.requestParticipants(any(), any()))
+        .thenAnswer((_) async => []);
+    when(
+      () => room.canSendNotification(
+        any(),
+        notificationType: any(named: 'notificationType'),
+      ),
+    ).thenReturn(false);
     when(() => client.userID).thenReturn(const UserId('@me:example.org'));
     when(() => client.encryptionEnabled).thenReturn(true);
 
@@ -521,5 +530,197 @@ void main() {
     await tester.tap(find.byTooltip('ファイルを添付'));
     await tester.pumpAndSettle();
     expect(find.textContaining('ファイルを選択できませんでした'), findsOneWidget);
+  });
+
+  group('メンション補完', () {
+    _MockUser mockUser(String id, String displayName) {
+      final u = _MockUser();
+      when(() => u.id).thenReturn(UserId(id));
+      when(() => u.calcDisplayname()).thenReturn(displayName);
+      when(() => u.avatarUrl).thenReturn(null);
+      return u;
+    }
+
+    testWidgets(
+      '非暗号化ルーム相当で getParticipants が増えなくても requestParticipants の戻り値で候補を更新する',
+      (tester) async {
+        final alice = mockUser('@alice:example.org', 'Alice');
+        final carol = mockUser('@carol:example.org', 'Carol');
+        final completer = Completer<List<User>>();
+
+        // getParticipants はキャッシュ済みの Alice のまま増えない（非暗号化ルームの挙動）。
+        when(() => room.getParticipants(const [Membership.join]))
+            .thenReturn([alice]);
+        when(() => room.requestParticipants(const [Membership.join], true))
+            .thenAnswer((_) => completer.future);
+
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(buildApp(container));
+        await tester.enterText(find.byKey(const Key('composer.input')), '@');
+        await tester.pump();
+
+        expect(find.byType(MentionList), findsOneWidget);
+        expect(find.text('Alice'), findsOneWidget);
+        expect(find.text('Carol'), findsNothing);
+        verify(() => room.requestParticipants(const [Membership.join], true))
+            .called(1);
+
+        // 取得完了で戻り値に含まれる Carol が候補に現れる。
+        completer.complete([alice, carol]);
+        await tester.pump();
+
+        expect(find.text('Carol'), findsOneWidget);
+
+        // 続けて入力しても再リクエストしない。
+        await tester.enterText(find.byKey(const Key('composer.input')), '@ca');
+        await tester.pump();
+        verifyNever(
+          () => room.requestParticipants(const [Membership.join], true),
+        );
+        expect(find.text('Carol'), findsOneWidget);
+        expect(find.text('Alice'), findsNothing);
+      },
+    );
+
+    testWidgets('requestParticipants が失敗したら次の @ 入力で再試行する', (tester) async {
+      final carol = mockUser('@carol:example.org', 'Carol');
+      var attempt = 0;
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn(const []);
+      when(() => room.requestParticipants(const [Membership.join], true))
+          .thenAnswer((_) async {
+            attempt++;
+            if (attempt == 1) throw Exception('network error');
+            return [carol];
+          });
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pumpAndSettle();
+      expect(attempt, 1);
+      expect(find.text('Carol'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('composer.input')), '@c');
+      await tester.pumpAndSettle();
+      expect(attempt, 2);
+      expect(find.text('Carol'), findsOneWidget);
+    });
+
+    testWidgets('権限があるときのみ @room が前方一致で候補に出て、@m では誤爆しない', (tester) async {
+      final mike = mockUser('@mike:example.org', 'Mike');
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([mike]);
+      when(
+        () => room.canSendNotification(
+          const UserId('@me:example.org'),
+          notificationType: any(named: 'notificationType'),
+        ),
+      ).thenReturn(true);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@m');
+      await tester.pump();
+
+      expect(find.text('Mike'), findsOneWidget);
+      expect(find.text('@room'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('composer.input')), '@ro');
+      await tester.pump();
+
+      expect(find.text('@room'), findsOneWidget);
+      await tester.tap(find.text('@room'));
+      await tester.pump();
+
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, '@room ');
+      expect(find.byType(MentionList), findsNothing);
+      expect(tf.focusNode!.hasFocus, isTrue);
+    });
+
+    testWidgets('権限がないときは @room が候補に出ない', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@ro');
+      await tester.pump();
+
+      expect(find.text('@room'), findsNothing);
+    });
+
+    testWidgets('候補選択中に lazy-load が完了しても選択中インデックスを維持し、Tab で確定できる', (
+      tester,
+    ) async {
+      final alice = mockUser('@alice:example.org', 'Alice');
+      final bob = mockUser('@bob:example.org', 'Bob');
+      final carol = mockUser('@carol:example.org', 'Carol');
+      final completer = Completer<List<User>>();
+
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([alice, bob]);
+      when(() => room.requestParticipants(const [Membership.join], true))
+          .thenAnswer((_) => completer.future);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byKey(const Key('composer.input')));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pump();
+
+      // ↓ で 2 番目の Bob を選択。
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+
+      // 裏の取得が完了して Carol が増えても Bob の選択が維持される。
+      completer.complete([carol, alice, bob]);
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, '@bob:example.org ');
+    });
+
+    testWidgets('selection が無効な状態で候補を選択してもクラッシュしない', (tester) async {
+      final alice = mockUser('@alice:example.org', 'Alice');
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([alice]);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@al');
+      await tester.pump();
+      expect(find.byType(MentionList), findsOneWidget);
+
+      final mentionList = tester.widget<MentionList>(find.byType(MentionList));
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      tf.controller!.selection = const TextSelection.collapsed(offset: -1);
+      await tester.pump();
+
+      // 直接 onSelect を呼んでも RangeError にならない。
+      expect(
+        () => mentionList.onSelect(UserMentionCandidate(alice)),
+        returnsNormally,
+      );
+    });
   });
 }

@@ -1477,6 +1477,12 @@ abstract class AppLocalizations {
   /// **'最近使った絵文字はありません'**
   String get chatEmojiNoRecents;
 
+  /// No description provided for @chatMentionRoomDescription.
+  ///
+  /// In ja, this message translates to:
+  /// **'ルーム内の全員に通知'**
+  String get chatMentionRoomDescription;
+
   /// No description provided for @chatSend.
   ///
   /// In ja, this message translates to:
