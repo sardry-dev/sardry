@@ -191,6 +191,7 @@ class VoiceChannelTile extends ConsumerWidget {
           participant: p,
           roomId: entry.roomId,
           isStreaming: streamingKeys.contains(p.key),
+          enableAudioMenu: inThis,
         ),
     ];
 
