@@ -38,6 +38,7 @@ class VoiceChannelView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(clientProvider);
+    ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
     if (room == null) return const SizedBox.shrink();
     final call =

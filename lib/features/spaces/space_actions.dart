@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
@@ -225,18 +226,71 @@ Future<RoomId> joinChannel(Client client, ChannelEntry ch) async {
   );
 }
 
+/// スペース階層 API（未参加チャンネル・カテゴリ）の自動更新間隔。
+/// `Duration.zero` 以下にすると定期更新を無効化する（テスト用）。
+final spaceHierarchyRefreshIntervalProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 60),
+);
+
+/// アプリがフォアグラウンドにあるとみなせるか。
+/// Flutter バインディング未初期化の純粋ユニットテストでは true として扱う。
+bool _isAppForeground() {
+  try {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  } catch (_) {
+    return true;
+  }
+}
+
 /// スペース階層 API で、まだ参加していない子ルームの情報を取得する。
+///
+/// 未参加ルームの `m.room.name` 変更は `/sync` に流れないため、スペース表示中かつ
+/// フォアグラウンド時は定期的に再取得する。また対象スペース（または参加済み子スペース）
+/// の `m.space.child` 状態イベント受信時にも即時再取得する。
+/// 取得に失敗した場合は例外をそのまま Riverpod の `AsyncError` として扱い、
+/// 呼び出し側の `.value ?? const {}` が直前の成功データを保持できるようにする。
 final spaceHierarchyProvider = FutureProvider.autoDispose
-    .family<Map<String, SpaceRoomInfo>, String>((ref, spaceId) async {
-      final client = ref.watch(clientProvider);
-      try {
+    .family<Map<String, SpaceRoomInfo>, String>(
+      (ref, spaceId) async {
+        final client = ref.watch(clientProvider);
+        final interval = ref.watch(spaceHierarchyRefreshIntervalProvider);
+
+        final stateSub = client.onRoomState.stream.listen((update) {
+          if (update.state.type != EventTypes.SpaceChild) return;
+          final isTargetSpace = update.roomId == spaceId;
+          final isChildSpace =
+              client
+                  .getRoomById(RoomId(spaceId))
+                  ?.spaceChildren
+                  .any((c) => c.roomId == update.roomId) ??
+              false;
+          if (isTargetSpace || isChildSpace) {
+            ref.invalidateSelf();
+          }
+        });
+
+        Timer? timer;
+        if (interval > Duration.zero) {
+          timer = Timer.periodic(interval, (_) {
+            if (_isAppForeground()) {
+              ref.invalidateSelf();
+            }
+          });
+        }
+
+        ref.onDispose(() {
+          timer?.cancel();
+          unawaited(stateSub.cancel());
+        });
+
         final res = await client.getSpaceHierarchy(
           RoomId(spaceId),
           maxDepth: 2,
           limit: 200,
         );
         return {for (final r in res.rooms) r.roomId: hierarchyChunkToInfo(r)};
-      } catch (_) {
-        return const {};
-      }
-    });
+      },
+      // 定期更新・復帰更新・手動更新で再取得するため、Riverpod 既定の指数バックオフ再試行は無効化する。
+      retry: (_, _) => null,
+    );

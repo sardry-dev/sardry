@@ -11,6 +11,7 @@ import '../app/l10n.dart';
 import '../app/navigation.dart';
 import '../core/client_manager.dart';
 import '../core/logging.dart';
+import '../features/spaces/space_actions.dart';
 import '../features/voice/ptt_service.dart';
 import '../features/voice/voice_controller.dart';
 import '../features/voice/voice_models.dart';
@@ -175,6 +176,13 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
         )) {
       unawaited(_voice.setCameraEnabled(false));
     }
+    // 復帰時に未参加チャンネル名などのスペース階層キャッシュを最新化する。
+    if (state == AppLifecycleState.resumed && mounted) {
+      final spaceId = ref.read(navProvider).spaceId;
+      if (spaceId != null) {
+        ref.invalidate(spaceHierarchyProvider(spaceId));
+      }
+    }
     // 復帰時にサービスが止まっていれば通話中でも開始し直す（OS による停止対策）。
     final android = _android;
     if (state == AppLifecycleState.resumed && android != null && mounted) {
@@ -286,6 +294,11 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
     // ロケール変更をトレイと通話中通知へ即時反映する
     ref.listen(appLocalizationsProvider, (_, _) {
       _desktop?.refreshLocalizations();
+      final call = ref.read(voiceCallStateProvider).value;
+      if (call != null && call.isActive) _onCallState(call);
+    });
+    // 同期による通話中ルーム名変更をトレイと Android 通話通知へ即時反映する
+    ref.listen(syncTickProvider, (_, _) {
       final call = ref.read(voiceCallStateProvider).value;
       if (call != null && call.isActive) _onCallState(call);
     });
