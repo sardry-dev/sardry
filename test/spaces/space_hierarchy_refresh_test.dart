@@ -25,6 +25,14 @@ class _MockStrippedStateEvent extends Mock implements StrippedStateEvent {}
 const _spaceId = '!space:example.org';
 const _childSpaceId = '!child-space:example.org';
 const _unjoinedChannelId = '!unjoined:example.org';
+const _unrelatedRoomId = '!unrelated:example.org';
+const _testDebounce = Duration(milliseconds: 20);
+
+/// テスト用のデバウンス時間が確実に経過するまで待つ。
+Future<void> _waitForDebounce() async {
+  await Future<void>.delayed(_testDebounce * 3);
+  await pumpEventQueue();
+}
 
 SpaceRoomsChunk$2 _chunk(String roomId, String name) =>
     SpaceRoomsChunk$2.fromJson({
@@ -78,6 +86,31 @@ void main() {
     when(() => client.getRoomById(any())).thenReturn(null);
   });
 
+  Future<void> waitForChannelName(
+    ProviderContainer container,
+    String name,
+  ) async {
+    if (container
+            .read(spaceHierarchyProvider(_spaceId))
+            .value?[_unjoinedChannelId]
+            ?.name ==
+        name) {
+      return;
+    }
+    final completer = Completer<void>();
+    final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, next) {
+      if (next.value?[_unjoinedChannelId]?.name == name &&
+          !completer.isCompleted) {
+        completer.complete();
+      }
+    }, fireImmediately: true);
+    try {
+      await completer.future.timeout(const Duration(seconds: 2));
+    } finally {
+      sub.close();
+    }
+  }
+
   tearDown(() async {
     await roomStateController.close();
   });
@@ -103,6 +136,7 @@ void main() {
         spaceHierarchyRefreshIntervalProvider.overrideWithValue(
           const Duration(milliseconds: 40),
         ),
+        spaceHierarchyRefreshDebounceProvider.overrideWithValue(Duration.zero),
       ],
     );
     addTearDown(container.dispose);
@@ -145,6 +179,7 @@ void main() {
       overrides: [
         clientProvider.overrideWithValue(client),
         spaceHierarchyRefreshIntervalProvider.overrideWithValue(Duration.zero),
+        spaceHierarchyRefreshDebounceProvider.overrideWithValue(_testDebounce),
       ],
     );
     addTearDown(container.dispose);
@@ -159,33 +194,110 @@ void main() {
       '名前1',
     );
 
-    // 無関係なイベントでは再取得しない。
+    // 対象外のイベントでは再取得しない。デバウンス時間が経過しても
+    // 再取得が走らないことを確認する。
     final topicEvent = _MockStrippedStateEvent();
     when(() => topicEvent.type).thenReturn(EventTypes.RoomTopic);
     roomStateController.add((roomId: _spaceId, state: topicEvent));
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await _waitForDebounce();
+    expect(callCount, 1);
+
+    // 無関係なルームの m.space.child 更新でも再取得しない。
+    final unrelatedChildEvent = _MockStrippedStateEvent();
+    when(() => unrelatedChildEvent.type).thenReturn(EventTypes.SpaceChild);
+    roomStateController.add((
+      roomId: _unrelatedRoomId,
+      state: unrelatedChildEvent,
+    ));
+    await _waitForDebounce();
     expect(callCount, 1);
 
     // 対象スペースの m.space.child 更新で再取得する。
     final childEvent = _MockStrippedStateEvent();
     when(() => childEvent.type).thenReturn(EventTypes.SpaceChild);
     roomStateController.add((roomId: _spaceId, state: childEvent));
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await waitForChannelName(container, '名前2');
+    expect(callCount, 2);
     expect(
-      (await container.read(
-        spaceHierarchyProvider(_spaceId).future,
-      ))[_unjoinedChannelId]?.name,
+      container
+          .read(spaceHierarchyProvider(_spaceId))
+          .value?[_unjoinedChannelId]
+          ?.name,
       '名前2',
     );
 
     // 子スペースの m.space.child 更新でも再取得する。
     roomStateController.add((roomId: _childSpaceId, state: childEvent));
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await waitForChannelName(container, '名前3');
+    await _waitForDebounce();
+    expect(callCount, 3);
+    expect(
+      container
+          .read(spaceHierarchyProvider(_spaceId))
+          .value?[_unjoinedChannelId]
+          ?.name,
+      '名前3',
+    );
+  });
+
+  test('デバウンス時間内に m.space.child が連続受信しても再取得は 1 回に合流する', () async {
+    final spaceRoom = _mockSpaceRoom(_spaceId, [_spaceChild(_childSpaceId)]);
+    when(() => client.getRoomById(const RoomId(_spaceId)))
+        .thenReturn(spaceRoom);
+
+    var callCount = 0;
+    final refreshStarted = Completer<void>();
+    when(
+      () => client.getSpaceHierarchy(
+        const RoomId(_spaceId),
+        maxDepth: any(named: 'maxDepth'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) async {
+      callCount++;
+      if (callCount == 2 && !refreshStarted.isCompleted) {
+        refreshStarted.complete();
+      }
+      return _hierarchyResponse([_chunk(_unjoinedChannelId, '名前$callCount')]);
+    });
+
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        spaceHierarchyRefreshIntervalProvider.overrideWithValue(Duration.zero),
+        spaceHierarchyRefreshDebounceProvider.overrideWithValue(_testDebounce),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, _) {});
+    addTearDown(sub.close);
+
     expect(
       (await container.read(
         spaceHierarchyProvider(_spaceId).future,
       ))[_unjoinedChannelId]?.name,
-      '名前3',
+      '名前1',
+    );
+    expect(callCount, 1);
+
+    final childEvent = _MockStrippedStateEvent();
+    when(() => childEvent.type).thenReturn(EventTypes.SpaceChild);
+    // イベントを別ターンに分けて送出し、デバウンス中に連続する状況を作る。
+    for (final roomId in [_spaceId, _spaceId, _childSpaceId]) {
+      roomStateController.add((roomId: roomId, state: childEvent));
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    await refreshStarted.future.timeout(const Duration(seconds: 2));
+    await _waitForDebounce();
+    expect(callCount, 2);
+    expect(
+      container
+          .read(spaceHierarchyProvider(_spaceId))
+          .value?[_unjoinedChannelId]
+          ?.name,
+      '名前2',
     );
   });
 

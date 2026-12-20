@@ -232,6 +232,12 @@ final spaceHierarchyRefreshIntervalProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 60),
 );
 
+/// スペース階層の再取得をまとめるデバウンス時間。
+/// 短時間に連続する `m.space.child` 更新などを 1 回の再取得に合流させる。
+final spaceHierarchyRefreshDebounceProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 100),
+);
+
 /// アプリがフォアグラウンドにあるとみなせるか。
 /// Flutter バインディング未初期化の純粋ユニットテストでは true として扱う。
 bool _isAppForeground() {
@@ -255,6 +261,19 @@ final spaceHierarchyProvider = FutureProvider.autoDispose
       (ref, spaceId) async {
         final client = ref.watch(clientProvider);
         final interval = ref.watch(spaceHierarchyRefreshIntervalProvider);
+        final debounce = ref.watch(spaceHierarchyRefreshDebounceProvider);
+
+        var disposed = false;
+        Timer? refreshTimer;
+        // 短時間に連続するイベントをデバウンスで合流させ、最後の 1 回だけ再取得する。
+        void scheduleRefresh() {
+          if (disposed) return;
+          refreshTimer?.cancel();
+          refreshTimer = Timer(debounce, () {
+            if (disposed || !ref.mounted) return;
+            ref.invalidateSelf();
+          });
+        }
 
         final stateSub = client.onRoomState.stream.listen((update) {
           if (update.state.type != EventTypes.SpaceChild) return;
@@ -266,7 +285,7 @@ final spaceHierarchyProvider = FutureProvider.autoDispose
                   .any((c) => c.roomId == update.roomId) ??
               false;
           if (isTargetSpace || isChildSpace) {
-            ref.invalidateSelf();
+            scheduleRefresh();
           }
         });
 
@@ -274,13 +293,15 @@ final spaceHierarchyProvider = FutureProvider.autoDispose
         if (interval > Duration.zero) {
           timer = Timer.periodic(interval, (_) {
             if (_isAppForeground()) {
-              ref.invalidateSelf();
+              scheduleRefresh();
             }
           });
         }
 
         ref.onDispose(() {
+          disposed = true;
           timer?.cancel();
+          refreshTimer?.cancel();
           unawaited(stateSub.cancel());
         });
 
