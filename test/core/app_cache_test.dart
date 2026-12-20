@@ -101,6 +101,77 @@ void main() {
     expect(calls, ['attachment', 'image', 'customEmoji', 'memory']);
   });
 
+  test('clear は管理外の孤児ファイルも含めてキャッシュディレクトリを削除する', () async {
+    final cache = createCache();
+    for (final key in [
+      attachmentCacheKey,
+      DefaultCacheManager.key,
+      customEmojiCacheKey,
+    ]) {
+      final dir = Directory('${tempDir.path}/$key')..createSync();
+      File('${dir.path}/orphan.bin').writeAsBytesSync(List.filled(10, 1));
+    }
+    final other = File('${tempDir.path}/other.bin')
+      ..writeAsBytesSync(List.filled(10, 1));
+
+    expect(await cache.usageBytes(), 30);
+    await cache.clear();
+
+    expect(
+      Directory('${tempDir.path}/$attachmentCacheKey').existsSync(),
+      isFalse,
+    );
+    expect(
+      Directory('${tempDir.path}/${DefaultCacheManager.key}').existsSync(),
+      isFalse,
+    );
+    expect(
+      Directory('${tempDir.path}/$customEmojiCacheKey').existsSync(),
+      isFalse,
+    );
+    expect(other.existsSync(), isTrue);
+    expect(await cache.usageBytes(), 0);
+  });
+
+  test('clear はキャッシュディレクトリがシンボリックリンクでもリンクだけを消す', () async {
+    final cache = createCache();
+    final outsideDir = Directory('${tempDir.path}/outside')..createSync();
+    final outsideFile = File('${outsideDir.path}/keep.bin')
+      ..writeAsBytesSync(List.filled(10, 1));
+    for (final key in [
+      attachmentCacheKey,
+      DefaultCacheManager.key,
+      customEmojiCacheKey,
+    ]) {
+      Link('${tempDir.path}/$key').createSync(outsideDir.path);
+    }
+
+    await cache.clear();
+
+    for (final key in [
+      attachmentCacheKey,
+      DefaultCacheManager.key,
+      customEmojiCacheKey,
+    ]) {
+      expect(
+        FileSystemEntity.typeSync('${tempDir.path}/$key', followLinks: false),
+        FileSystemEntityType.notFound,
+      );
+    }
+    expect(outsideFile.existsSync(), isTrue);
+  });
+
+  test('キャッシュ管理のクリアが失敗しても孤児ファイルは削除し、最初の例外を伝播する', () async {
+    final error = StateError('empty failed');
+    final cache = createCache(clearImageCache: () async => throw error);
+    final dir = Directory('${tempDir.path}/${DefaultCacheManager.key}')
+      ..createSync();
+    File('${dir.path}/orphan.bin').writeAsBytesSync(List.filled(10, 1));
+
+    await expectLater(cache.clear(), throwsA(same(error)));
+    expect(dir.existsSync(), isFalse);
+  });
+
   test('クリアの途中失敗でも残りを続行し、最初の例外を伝播する', () async {
     final firstError = StateError('attachment failed');
     final secondError = StateError('custom emoji failed');

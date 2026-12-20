@@ -94,6 +94,29 @@ class AppCache {
     }
   }
 
+  /// キャッシュディレクトリごと削除する。
+  ///
+  /// 各 CacheManager の `emptyCache()` は管理情報に登録されたファイルしか
+  /// 消さないため、クラッシュや管理情報の喪失で残った孤児ファイルも含めて
+  /// 消す。ディレクトリ自体がシンボリックリンクの場合はリンクだけを消す。
+  Future<void> _clearCacheDirectory(String path) async {
+    try {
+      final type = await FileSystemEntity.type(path, followLinks: false);
+      if (type == FileSystemEntityType.directory) {
+        await Directory(path).delete(recursive: true);
+      } else if (type == FileSystemEntityType.link) {
+        await Link(path).delete();
+      }
+    } on FileSystemException {
+      // 走査中に別の処理で消えていた場合は成功扱いにする。
+      if (await FileSystemEntity.type(path, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        return;
+      }
+      rethrow;
+    }
+  }
+
   /// 添付画像・画像キャッシュ・カスタム絵文字キャッシュ・メモリ上の画像
   /// キャッシュをすべて破棄する。
   ///
@@ -115,6 +138,23 @@ class AppCache {
       await attempt(_clearAttachmentCache);
       await attempt(_clearImageCache);
       await attempt(_clearCustomEmojiCache);
+      try {
+        final baseDir = await _temporaryDirectory();
+        await attempt(
+          () => _clearCacheDirectory(p.join(baseDir.path, attachmentCacheKey)),
+        );
+        await attempt(
+          () => _clearCacheDirectory(
+            p.join(baseDir.path, DefaultCacheManager.key),
+          ),
+        );
+        await attempt(
+          () => _clearCacheDirectory(p.join(baseDir.path, customEmojiCacheKey)),
+        );
+      } catch (e, s) {
+        firstError ??= e;
+        firstStack ??= s;
+      }
     } finally {
       try {
         _clearMemoryImageCache();
