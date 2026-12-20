@@ -242,6 +242,41 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsAboutOpenSourceLicenses => 'オープンソースライセンス';
 
   @override
+  String get settingsAboutCacheTitle => 'キャッシュ';
+
+  @override
+  String get settingsAboutCacheDescription =>
+      '画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。';
+
+  @override
+  String get settingsAboutCacheUsageUncalculated => 'まだ計算していません';
+
+  @override
+  String get settingsAboutCacheUsageCalculating => '計算中…';
+
+  @override
+  String get settingsAboutCacheCalculate => '使用量を計算';
+
+  @override
+  String get settingsAboutCacheClear => 'キャッシュをクリア';
+
+  @override
+  String get settingsAboutCacheClearing => 'クリアしています…';
+
+  @override
+  String get settingsAboutCacheCleared => 'キャッシュをクリアしました';
+
+  @override
+  String settingsAboutCacheFailed(String error) {
+    return 'キャッシュをクリアできませんでした: $error';
+  }
+
+  @override
+  String settingsAboutCacheCalculateFailed(String error) {
+    return 'キャッシュの使用量を計算できませんでした: $error';
+  }
+
+  @override
   String get shellWelcomeTitle => 'チャンネルを選んでください';
 
   @override

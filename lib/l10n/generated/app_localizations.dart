@@ -529,6 +529,66 @@ abstract class AppLocalizations {
   /// **'オープンソースライセンス'**
   String get settingsAboutOpenSourceLicenses;
 
+  /// No description provided for @settingsAboutCacheTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'キャッシュ'**
+  String get settingsAboutCacheTitle;
+
+  /// No description provided for @settingsAboutCacheDescription.
+  ///
+  /// In ja, this message translates to:
+  /// **'画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。'**
+  String get settingsAboutCacheDescription;
+
+  /// No description provided for @settingsAboutCacheUsageUncalculated.
+  ///
+  /// In ja, this message translates to:
+  /// **'まだ計算していません'**
+  String get settingsAboutCacheUsageUncalculated;
+
+  /// No description provided for @settingsAboutCacheUsageCalculating.
+  ///
+  /// In ja, this message translates to:
+  /// **'計算中…'**
+  String get settingsAboutCacheUsageCalculating;
+
+  /// No description provided for @settingsAboutCacheCalculate.
+  ///
+  /// In ja, this message translates to:
+  /// **'使用量を計算'**
+  String get settingsAboutCacheCalculate;
+
+  /// No description provided for @settingsAboutCacheClear.
+  ///
+  /// In ja, this message translates to:
+  /// **'キャッシュをクリア'**
+  String get settingsAboutCacheClear;
+
+  /// No description provided for @settingsAboutCacheClearing.
+  ///
+  /// In ja, this message translates to:
+  /// **'クリアしています…'**
+  String get settingsAboutCacheClearing;
+
+  /// No description provided for @settingsAboutCacheCleared.
+  ///
+  /// In ja, this message translates to:
+  /// **'キャッシュをクリアしました'**
+  String get settingsAboutCacheCleared;
+
+  /// 設定画面でキャッシュのクリアに失敗したときのスナックバー
+  ///
+  /// In ja, this message translates to:
+  /// **'キャッシュをクリアできませんでした: {error}'**
+  String settingsAboutCacheFailed(String error);
+
+  /// 設定画面でキャッシュ使用量の計算に失敗したときのスナックバー
+  ///
+  /// In ja, this message translates to:
+  /// **'キャッシュの使用量を計算できませんでした: {error}'**
+  String settingsAboutCacheCalculateFailed(String error);
+
   /// No description provided for @shellWelcomeTitle.
   ///
   /// In ja, this message translates to:

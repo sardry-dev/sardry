@@ -92,6 +92,32 @@
   "settingsAboutLicense": "ライセンス: AGPL-3.0-or-later",
   "settingsAboutCredits": "matrix Dart SDK（AGPL-3.0）、livekit_client（Apache-2.0）ほかを使用しています。",
   "settingsAboutOpenSourceLicenses": "オープンソースライセンス",
+  "settingsAboutCacheTitle": "キャッシュ",
+  "settingsAboutCacheDescription": "画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。",
+  "settingsAboutCacheUsageUncalculated": "まだ計算していません",
+  "settingsAboutCacheUsageCalculating": "計算中…",
+  "settingsAboutCacheCalculate": "使用量を計算",
+  "settingsAboutCacheClear": "キャッシュをクリア",
+  "settingsAboutCacheClearing": "クリアしています…",
+  "settingsAboutCacheCleared": "キャッシュをクリアしました",
+  "settingsAboutCacheFailed": "キャッシュをクリアできませんでした: {error}",
+  "@settingsAboutCacheFailed": {
+    "description": "設定画面でキャッシュのクリアに失敗したときのスナックバー",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutCacheCalculateFailed": "キャッシュの使用量を計算できませんでした: {error}",
+  "@settingsAboutCacheCalculateFailed": {
+    "description": "設定画面でキャッシュ使用量の計算に失敗したときのスナックバー",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "shellWelcomeTitle": "チャンネルを選んでください",
   "shellWelcomeBody": "左のサイドバーからチャンネルまたは DM を開きます",
   "authTagline": "Matrix のチャットと音声通話",
