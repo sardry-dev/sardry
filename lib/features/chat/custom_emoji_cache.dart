@@ -5,14 +5,15 @@ import 'dart:io';
 
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:meta/meta.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/lazy_cache_file_system.dart';
 import '../../core/logging.dart';
 
-/// カスタム絵文字キャッシュの一時ディレクトリ名。
+/// カスタム絵文字キャッシュのメタデータ DB / JSON 名。
 const customEmojiCacheKey = 'sardryCustomEmojis';
+
+/// カスタム絵文字キャッシュを保存するサブディレクトリ名。
+const customEmojiCacheDirectoryName = 'custom_emojis';
 const _stalePeriod = Duration(days: 30);
 const _maxNrOfCacheObjects = 500;
 
@@ -21,13 +22,14 @@ BaseCacheManager _createCacheManager() => CacheManager(
     customEmojiCacheKey,
     stalePeriod: _stalePeriod,
     maxNrOfCacheObjects: _maxNrOfCacheObjects,
-    fileSystem: LazyCacheFileSystem(customEmojiCacheKey),
+    fileSystem: LazyCacheFileSystem(customEmojiCacheDirectoryName),
   ),
 );
 
 Future<void> _deleteCacheDirectoryDefault() async {
-  final baseDir = await getTemporaryDirectory();
-  final directory = Directory(p.join(baseDir.path, customEmojiCacheKey));
+  final directory = Directory(
+    await appCacheSubdirectory(customEmojiCacheDirectoryName),
+  );
   if (await directory.exists()) {
     await directory.delete(recursive: true);
   }

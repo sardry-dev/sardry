@@ -246,7 +246,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsAboutCacheDescription =>
-      '画像などの一時ファイルを保存しています。使用量は「使用量を計算」を押したときに計算します。';
+      '画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。';
 
   @override
   String get settingsAboutCacheUsageUncalculated => 'まだ計算していません';

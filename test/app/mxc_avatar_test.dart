@@ -1,5 +1,8 @@
 // MxcImage 再試行・MvAvatar プロフィールフォールバック・音声参加者プロフィール更新（Issue #24）のテスト。
 
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +13,7 @@ import 'package:sardry/app/session_reset.dart';
 import 'package:sardry/app/widgets/mv_avatar.dart';
 import 'package:sardry/app/widgets/mxc_image.dart';
 import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/core/image_disk_cache.dart';
 import 'package:sardry/features/voice/rtc/call_membership.dart';
 import 'package:sardry/features/voice/rtc/matrix_rtc_session.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
@@ -19,13 +23,21 @@ import '../chat/attachment_cache_test_helpers.dart';
 
 class _MockClient extends Mock implements Client {}
 
-class _RecordingCacheManager extends Fake implements BaseCacheManager {
+class _RecordingCacheManager extends Fake implements CacheManager {
   final removed = <String>[];
 
   @override
   Future<void> removeFile(String key) async {
     removed.add(key);
   }
+
+  @override
+  Stream<FileResponse> getFileStream(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+    bool withProgress = false,
+  }) => const Stream<FileResponse>.empty();
 }
 
 void main() {
@@ -377,6 +389,96 @@ void main() {
 
       expect(manager.removed, hasLength(1));
       expect(manager.removed.single, contains('mxc://example.org/cached@'));
+      expect(find.textContaining('LOADED:'), findsOneWidget);
+    });
+
+    testWidgets('cacheManager 未指定時は ImageDiskCache のマネージャを使う', (tester) async {
+      final client = _MockClient();
+      when(() => client.homeserver)
+          .thenReturn(Uri.parse('https://example.org'));
+      when(() => client.accessToken).thenReturn('tok1');
+      final manager = _RecordingCacheManager();
+      ImageDiskCache.instance = ImageDiskCache(
+        cacheManagerFactory: () => manager,
+      );
+      addTearDown(resetImageDiskCacheForTest);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [clientProvider.overrideWithValue(client)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: MxcImage(
+                uri: Uri.parse('mxc://example.org/default_cache'),
+                size: 40,
+                resolveUri: (_, _, _) async =>
+                    Uri.parse('https://example.org/media/default_cache'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final image = tester.widget<CachedNetworkImage>(
+        find.byType(CachedNetworkImage),
+      );
+      expect(image.cacheManager, same(manager));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('cacheManager 未指定時のエラー eviction は ImageDiskCache のマネージャに向く', (
+      tester,
+    ) async {
+      final client = _MockClient();
+      when(() => client.homeserver)
+          .thenReturn(Uri.parse('https://example.org'));
+      when(() => client.accessToken).thenReturn('tok1');
+      final manager = _RecordingCacheManager();
+      ImageDiskCache.instance = ImageDiskCache(
+        cacheManagerFactory: () => manager,
+      );
+      addTearDown(resetImageDiskCacheForTest);
+      var renderCount = 0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [clientProvider.overrideWithValue(client)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: MxcImage(
+                uri: Uri.parse('mxc://example.org/default_evict'),
+                size: 40,
+                placeholder: const Text('FALLBACK'),
+                retryDelay: (_) => const Duration(milliseconds: 50),
+                resolveUri: (_, _, _) async =>
+                    Uri.parse('https://example.org/media/default_evict'),
+                imageBuilder: (_, url, cacheKey, _, fallback, onError) {
+                  renderCount++;
+                  if (renderCount == 1) {
+                    onError();
+                    return fallback;
+                  }
+                  return Text('LOADED:$cacheKey');
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('FALLBACK'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pumpAndSettle();
+
+      expect(manager.removed, hasLength(1));
+      expect(
+        manager.removed.single,
+        contains('mxc://example.org/default_evict@'),
+      );
       expect(find.textContaining('LOADED:'), findsOneWidget);
     });
 

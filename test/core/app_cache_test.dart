@@ -2,17 +2,20 @@
 
 import 'dart:io';
 
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sardry/core/app_cache.dart';
+import 'package:sardry/core/image_disk_cache.dart';
+import 'package:sardry/core/lazy_cache_file_system.dart';
 import 'package:sardry/features/chat/attachment_cache.dart';
 import 'package:sardry/features/chat/custom_emoji_cache.dart';
 
 void main() {
   late Directory tempDir;
+  late Directory cacheRoot;
 
   setUp(() {
     tempDir = Directory.systemTemp.createTempSync('sardry_app_cache_test_');
+    cacheRoot = Directory(appCacheRootDirectoryPath(tempDir));
   });
 
   tearDown(() {
@@ -25,66 +28,67 @@ void main() {
     Future<void> Function()? clearCustomEmojiCache,
     void Function()? clearMemoryImageCache,
   }) => AppCache(
-    temporaryDirectory: () async => tempDir,
+    cacheDirectory: () async => tempDir,
     clearAttachmentCache: clearAttachmentCache ?? () async {},
     clearImageCache: clearImageCache ?? () async {},
     clearCustomEmojiCache: clearCustomEmojiCache ?? () async {},
     clearMemoryImageCache: clearMemoryImageCache ?? () {},
   );
 
-  test('添付・画像・カスタム絵文字キャッシュのファイルサイズを再帰的に合算する', () async {
+  Directory subdir(String name) =>
+      Directory('${cacheRoot.path}/$name')..createSync(recursive: true);
+
+  test('SardryCachedData 配下の添付・画像・カスタム絵文字キャッシュを再帰的に合算する', () async {
     final cache = createCache();
     expect(await cache.usageBytes(), 0);
 
-    final attachments = Directory('${tempDir.path}/$attachmentCacheKey')
-      ..createSync(recursive: true);
+    final attachments = subdir(attachmentCacheDirectoryName);
     final nested = Directory('${attachments.path}/nested')
       ..createSync(recursive: true);
     File('${attachments.path}/a.bin').writeAsBytesSync(List.filled(10, 1));
     File('${nested.path}/b.bin').writeAsBytesSync(List.filled(20, 2));
 
-    final images = Directory('${tempDir.path}/${DefaultCacheManager.key}')
-      ..createSync(recursive: true);
+    final images = subdir(imageCacheDirectoryName);
     File('${images.path}/c.bin').writeAsBytesSync(List.filled(30, 3));
 
-    final customEmojis = Directory('${tempDir.path}/$customEmojiCacheKey')
-      ..createSync(recursive: true);
+    final customEmojis = subdir(customEmojiCacheDirectoryName);
     File('${customEmojis.path}/emoji.bin').writeAsBytesSync(List.filled(40, 5));
 
-    // 対象外のファイルは数えない。
+    // 将来追加されるサブディレクトリやルート直下のファイルも対象にする。
+    final videos = subdir('videos');
+    File('${videos.path}/video.bin').writeAsBytesSync(List.filled(5, 6));
+    File('${cacheRoot.path}/root.bin').writeAsBytesSync(List.filled(7, 7));
+
+    // キャッシュルート外のファイルは数えない。
     File('${tempDir.path}/other.bin').writeAsBytesSync(List.filled(100, 4));
 
-    expect(await cache.usageBytes(), 100);
+    expect(await cache.usageBytes(), 10 + 20 + 30 + 40 + 5 + 7);
   });
 
   test('シンボリックリンクは追わない', () async {
     final cache = createCache();
     final outsideDir = Directory('${tempDir.path}/outside')..createSync();
     File('${outsideDir.path}/big.bin').writeAsBytesSync(List.filled(1000, 1));
-    final attachments = Directory('${tempDir.path}/$attachmentCacheKey')
-      ..createSync();
+    final attachments = subdir(attachmentCacheDirectoryName);
     Link('${attachments.path}/link_dir').createSync(outsideDir.path);
     Link('${attachments.path}/link_file')
         .createSync('${outsideDir.path}/big.bin');
 
     expect(await cache.usageBytes(), 0);
 
-    // キャッシュディレクトリ自体がシンボリックリンクでも追わない。
-    Link('${tempDir.path}/${DefaultCacheManager.key}')
-        .createSync(outsideDir.path);
+    // キャッシュルート自体がシンボリックリンクでも追わない。
+    cacheRoot.deleteSync(recursive: true);
+    Link(cacheRoot.path).createSync(outsideDir.path);
     expect(await cache.usageBytes(), 0);
   });
 
-  test('キャッシュのパスがディレクトリでない場合は 0 として扱う', () async {
+  test('キャッシュルートがディレクトリでない場合は 0 として扱い、clear でファイルごと消す', () async {
     final cache = createCache();
-    File('${tempDir.path}/$attachmentCacheKey')
-        .writeAsBytesSync(List.filled(100, 1));
-    File('${tempDir.path}/${DefaultCacheManager.key}')
-        .writeAsBytesSync(List.filled(100, 1));
-    File('${tempDir.path}/$customEmojiCacheKey')
-        .writeAsBytesSync(List.filled(100, 1));
+    File(cacheRoot.path).writeAsBytesSync(List.filled(100, 1));
 
     expect(await cache.usageBytes(), 0);
+    await cache.clear();
+    expect(cacheRoot.existsSync(), isFalse);
   });
 
   test('clear は添付・画像・カスタム絵文字・メモリ画像キャッシュを順にクリアする', () async {
@@ -101,75 +105,69 @@ void main() {
     expect(calls, ['attachment', 'image', 'customEmoji', 'memory']);
   });
 
-  test('clear は管理外の孤児ファイルも含めてキャッシュディレクトリを削除する', () async {
+  test('clear は管理外の孤児ファイルも含めて SardryCachedData ルートごと削除する', () async {
     final cache = createCache();
-    for (final key in [
-      attachmentCacheKey,
-      DefaultCacheManager.key,
-      customEmojiCacheKey,
+    for (final name in [
+      attachmentCacheDirectoryName,
+      imageCacheDirectoryName,
+      customEmojiCacheDirectoryName,
     ]) {
-      final dir = Directory('${tempDir.path}/$key')..createSync();
+      final dir = subdir(name);
       File('${dir.path}/orphan.bin').writeAsBytesSync(List.filled(10, 1));
     }
+    final orphanRoot = File('${cacheRoot.path}/orphan.bin')
+      ..writeAsBytesSync(List.filled(10, 1));
     final other = File('${tempDir.path}/other.bin')
       ..writeAsBytesSync(List.filled(10, 1));
 
-    expect(await cache.usageBytes(), 30);
+    expect(await cache.usageBytes(), 40);
     await cache.clear();
 
-    expect(
-      Directory('${tempDir.path}/$attachmentCacheKey').existsSync(),
-      isFalse,
-    );
-    expect(
-      Directory('${tempDir.path}/${DefaultCacheManager.key}').existsSync(),
-      isFalse,
-    );
-    expect(
-      Directory('${tempDir.path}/$customEmojiCacheKey').existsSync(),
-      isFalse,
-    );
+    expect(cacheRoot.existsSync(), isFalse);
+    expect(orphanRoot.existsSync(), isFalse);
     expect(other.existsSync(), isTrue);
     expect(await cache.usageBytes(), 0);
   });
 
-  test('clear はキャッシュディレクトリがシンボリックリンクでもリンクだけを消す', () async {
+  test('clear はキャッシュルートがシンボリックリンクでもリンクだけを消す', () async {
     final cache = createCache();
     final outsideDir = Directory('${tempDir.path}/outside')..createSync();
     final outsideFile = File('${outsideDir.path}/keep.bin')
       ..writeAsBytesSync(List.filled(10, 1));
-    for (final key in [
-      attachmentCacheKey,
-      DefaultCacheManager.key,
-      customEmojiCacheKey,
-    ]) {
-      Link('${tempDir.path}/$key').createSync(outsideDir.path);
-    }
+    Link(cacheRoot.path).createSync(outsideDir.path);
 
     await cache.clear();
 
-    for (final key in [
-      attachmentCacheKey,
-      DefaultCacheManager.key,
-      customEmojiCacheKey,
-    ]) {
-      expect(
-        FileSystemEntity.typeSync('${tempDir.path}/$key', followLinks: false),
-        FileSystemEntityType.notFound,
-      );
-    }
+    expect(
+      FileSystemEntity.typeSync(cacheRoot.path, followLinks: false),
+      FileSystemEntityType.notFound,
+    );
+    expect(outsideFile.existsSync(), isTrue);
+  });
+
+  test('clear はサブディレクトリがシンボリックリンクでもリンク先を消さない', () async {
+    final cache = createCache();
+    final outsideDir = Directory('${tempDir.path}/outside')..createSync();
+    final outsideFile = File('${outsideDir.path}/keep.bin')
+      ..writeAsBytesSync(List.filled(10, 1));
+    cacheRoot.createSync(recursive: true);
+    Link('${cacheRoot.path}/$imageCacheDirectoryName')
+        .createSync(outsideDir.path);
+
+    await cache.clear();
+
+    expect(cacheRoot.existsSync(), isFalse);
     expect(outsideFile.existsSync(), isTrue);
   });
 
   test('キャッシュ管理のクリアが失敗しても孤児ファイルは削除し、最初の例外を伝播する', () async {
     final error = StateError('empty failed');
     final cache = createCache(clearImageCache: () async => throw error);
-    final dir = Directory('${tempDir.path}/${DefaultCacheManager.key}')
-      ..createSync();
+    final dir = subdir(imageCacheDirectoryName);
     File('${dir.path}/orphan.bin').writeAsBytesSync(List.filled(10, 1));
 
     await expectLater(cache.clear(), throwsA(same(error)));
-    expect(dir.existsSync(), isFalse);
+    expect(cacheRoot.existsSync(), isFalse);
   });
 
   test('クリアの途中失敗でも残りを続行し、最初の例外を伝播する', () async {
@@ -205,10 +203,10 @@ void main() {
     expect(memoryCleared, isTrue);
   });
 
-  test('一時ディレクトリの取得に失敗すると usageBytes は例外を伝播する', () async {
-    final error = StateError('no temp dir');
+  test('キャッシュディレクトリの取得に失敗すると usageBytes は例外を伝播する', () async {
+    final error = StateError('no cache dir');
     final cache = AppCache(
-      temporaryDirectory: () async => throw error,
+      cacheDirectory: () async => throw error,
       clearAttachmentCache: () async {},
       clearImageCache: () async {},
       clearCustomEmojiCache: () async {},
@@ -216,5 +214,20 @@ void main() {
     );
 
     await expectLater(cache.usageBytes(), throwsA(same(error)));
+  });
+
+  test('キャッシュディレクトリの取得に失敗しても clear は各クリアとメモリクリアを続行し、例外を伝播する', () async {
+    final error = StateError('no cache dir');
+    final calls = <String>[];
+    final cache = AppCache(
+      cacheDirectory: () async => throw error,
+      clearAttachmentCache: () async => calls.add('attachment'),
+      clearImageCache: () async => calls.add('image'),
+      clearCustomEmojiCache: () async => calls.add('customEmoji'),
+      clearMemoryImageCache: () => calls.add('memory'),
+    );
+
+    await expectLater(cache.clear(), throwsA(same(error)));
+    expect(calls, ['attachment', 'image', 'customEmoji', 'memory']);
   });
 }

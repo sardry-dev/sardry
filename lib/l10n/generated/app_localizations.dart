@@ -538,7 +538,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAboutCacheDescription.
   ///
   /// In ja, this message translates to:
-  /// **'画像などの一時ファイルを保存しています。使用量は「使用量を計算」を押したときに計算します。'**
+  /// **'画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。'**
   String get settingsAboutCacheDescription;
 
   /// No description provided for @settingsAboutCacheUsageUncalculated.

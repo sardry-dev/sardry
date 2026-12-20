@@ -1,28 +1,19 @@
-// 一時ディレクトリ配下のキャッシュ使用量の計算とクリア。
+// アプリ固有キャッシュの使用量の計算とクリア。
 
 import 'dart:io';
 
 import 'package:flutter/painting.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../app/widgets/mxc_image.dart';
 import '../features/chat/attachment_cache.dart';
 import '../features/chat/custom_emoji_cache.dart';
+import 'image_disk_cache.dart';
+import 'lazy_cache_file_system.dart';
 
 /// アプリのキャッシュ使用量の計算とクリアを行う。
 final appCacheProvider = Provider<AppCache>((ref) => AppCache());
-
-Future<void> _clearDefaultImageCache() async {
-  final manager = DefaultCacheManager();
-  try {
-    await manager.emptyCache();
-  } finally {
-    manager.store.emptyMemoryCache();
-  }
-}
 
 void _clearDefaultMemoryImageCache() {
   PaintingBinding.instance.imageCache
@@ -33,42 +24,34 @@ void _clearDefaultMemoryImageCache() {
 
 class AppCache {
   AppCache({
-    Future<Directory> Function()? temporaryDirectory,
+    Future<Directory> Function()? cacheDirectory,
     Future<void> Function()? clearAttachmentCache,
     Future<void> Function()? clearImageCache,
     Future<void> Function()? clearCustomEmojiCache,
     void Function()? clearMemoryImageCache,
-  }) : _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
+  }) : _cacheDirectory = cacheDirectory ?? getApplicationCacheDirectory,
        _clearAttachmentCache =
            clearAttachmentCache ?? (() => AttachmentCache.instance.clear()),
-       _clearImageCache = clearImageCache ?? _clearDefaultImageCache,
+       _clearImageCache =
+           clearImageCache ?? (() => ImageDiskCache.instance.clear()),
        _clearCustomEmojiCache =
            clearCustomEmojiCache ?? (() => CustomEmojiCache.instance.clear()),
        _clearMemoryImageCache =
            clearMemoryImageCache ?? _clearDefaultMemoryImageCache;
 
-  final Future<Directory> Function() _temporaryDirectory;
+  final Future<Directory> Function() _cacheDirectory;
   final Future<void> Function() _clearAttachmentCache;
   final Future<void> Function() _clearImageCache;
   final Future<void> Function() _clearCustomEmojiCache;
   final void Function() _clearMemoryImageCache;
 
-  /// 添付画像・画像キャッシュ・カスタム絵文字キャッシュのディスク使用量
-  /// （バイト数）を合算する。
+  /// `SardryCachedData/` 配下の全キャッシュのディスク使用量（バイト数）を
+  /// 合算する。
   ///
   /// ディレクトリやファイルが無ければ 0。シンボリックリンクは追わない。
   Future<int> usageBytes() async {
-    final baseDir = await _temporaryDirectory();
-    final attachmentBytes = await _directoryBytes(
-      p.join(baseDir.path, attachmentCacheKey),
-    );
-    final imageBytes = await _directoryBytes(
-      p.join(baseDir.path, DefaultCacheManager.key),
-    );
-    final customEmojiBytes = await _directoryBytes(
-      p.join(baseDir.path, customEmojiCacheKey),
-    );
-    return attachmentBytes + imageBytes + customEmojiBytes;
+    final baseDir = await _cacheDirectory();
+    return _directoryBytes(appCacheRootDirectoryPath(baseDir));
   }
 
   Future<int> _directoryBytes(String path) async {
@@ -106,6 +89,8 @@ class AppCache {
         await Directory(path).delete(recursive: true);
       } else if (type == FileSystemEntityType.link) {
         await Link(path).delete();
+      } else if (type == FileSystemEntityType.file) {
+        await File(path).delete();
       }
     } on FileSystemException {
       // 走査中に別の処理で消えていた場合は成功扱いにする。
@@ -139,17 +124,9 @@ class AppCache {
       await attempt(_clearImageCache);
       await attempt(_clearCustomEmojiCache);
       try {
-        final baseDir = await _temporaryDirectory();
+        final baseDir = await _cacheDirectory();
         await attempt(
-          () => _clearCacheDirectory(p.join(baseDir.path, attachmentCacheKey)),
-        );
-        await attempt(
-          () => _clearCacheDirectory(
-            p.join(baseDir.path, DefaultCacheManager.key),
-          ),
-        );
-        await attempt(
-          () => _clearCacheDirectory(p.join(baseDir.path, customEmojiCacheKey)),
+          () => _clearCacheDirectory(appCacheRootDirectoryPath(baseDir)),
         );
       } catch (e, s) {
         firstError ??= e;

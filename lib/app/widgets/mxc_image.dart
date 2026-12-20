@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/client_manager.dart';
+import '../../core/image_disk_cache.dart';
 
 const _maxThumbCacheEntries = 500;
 final _thumbCache = <String, Future<Uri>>{};
@@ -130,7 +131,8 @@ class MxcImage extends ConsumerStatefulWidget {
   /// true ならアニメーションを維持するサムネイルを要求する（MSC2705）。
   final bool animated;
 
-  /// 画像のディスクキャッシュに使うマネージャ。未指定なら CachedNetworkImage の既定を使う。
+  /// 画像のディスクキャッシュに使うマネージャ。未指定なら
+  /// [ImageDiskCache.instance] の専用キャッシュを使う。
   final BaseCacheManager? cacheManager;
 
   final Widget? placeholder;
@@ -202,16 +204,24 @@ class _MxcImageState extends ConsumerState<MxcImage> {
     _retryTimer = Timer(delay, () async {
       if (evictUrl != null && evictUrl.isNotEmpty) {
         try {
-          final cacheManager = widget.cacheManager;
-          final evict =
-              widget.evictCache ??
-              (String url, {String? cacheKey}) async {
-                await CachedNetworkImage.evictFromCache(
-                  url,
-                  cacheKey: cacheKey,
-                  cacheManager: cacheManager,
-                );
-              };
+          final overrideEvict = widget.evictCache;
+          final BaseCacheManager? cacheManager;
+          final Future<void> Function(String url, {String? cacheKey}) evict;
+          if (overrideEvict != null) {
+            cacheManager = widget.cacheManager;
+            evict = overrideEvict;
+          } else {
+            final effective =
+                widget.cacheManager ?? ImageDiskCache.instance.manager;
+            cacheManager = effective;
+            evict = (String url, {String? cacheKey}) async {
+              await CachedNetworkImage.evictFromCache(
+                url,
+                cacheKey: cacheKey,
+                cacheManager: effective,
+              );
+            };
+          }
           await _dedupedEvict(
             url: evictUrl,
             cacheKey: evictCacheKey,
@@ -312,7 +322,7 @@ class _MxcImageState extends ConsumerState<MxcImage> {
           key: ValueKey('$cacheKey#$_reloadNonce'),
           imageUrl: url,
           cacheKey: cacheKey,
-          cacheManager: widget.cacheManager,
+          cacheManager: widget.cacheManager ?? ImageDiskCache.instance.manager,
           httpHeaders: headers,
           fit: widget.fit,
           fadeInDuration: const Duration(milliseconds: 120),
