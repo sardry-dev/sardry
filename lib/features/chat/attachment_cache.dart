@@ -12,22 +12,23 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/lazy_cache_file_system.dart';
 import '../../core/logging.dart';
 
-const _cacheKey = 'sardryAttachments';
+/// 添付画像キャッシュの一時ディレクトリ名。
+const attachmentCacheKey = 'sardryAttachments';
 const _thumbnailMaxAge = Duration(days: 7);
 const _fullImageMaxAge = Duration(days: 2);
 
 BaseCacheManager _createCacheManager() => CacheManager(
   Config(
-    _cacheKey,
+    attachmentCacheKey,
     stalePeriod: const Duration(days: 7),
     maxNrOfCacheObjects: 300,
-    fileSystem: AttachmentFileSystem(_cacheKey),
+    fileSystem: AttachmentFileSystem(attachmentCacheKey),
   ),
 );
 
 Future<void> _deleteCacheDirectoryDefault() async {
   final baseDir = await getTemporaryDirectory();
-  final directory = Directory(p.join(baseDir.path, _cacheKey));
+  final directory = Directory(p.join(baseDir.path, attachmentCacheKey));
   if (await directory.exists()) {
     await directory.delete(recursive: true);
   }

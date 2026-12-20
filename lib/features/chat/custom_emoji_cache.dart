@@ -11,22 +11,23 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/lazy_cache_file_system.dart';
 import '../../core/logging.dart';
 
-const _cacheKey = 'sardryCustomEmojis';
+/// カスタム絵文字キャッシュの一時ディレクトリ名。
+const customEmojiCacheKey = 'sardryCustomEmojis';
 const _stalePeriod = Duration(days: 30);
 const _maxNrOfCacheObjects = 500;
 
 BaseCacheManager _createCacheManager() => CacheManager(
   Config(
-    _cacheKey,
+    customEmojiCacheKey,
     stalePeriod: _stalePeriod,
     maxNrOfCacheObjects: _maxNrOfCacheObjects,
-    fileSystem: LazyCacheFileSystem(_cacheKey),
+    fileSystem: LazyCacheFileSystem(customEmojiCacheKey),
   ),
 );
 
 Future<void> _deleteCacheDirectoryDefault() async {
   final baseDir = await getTemporaryDirectory();
-  final directory = Directory(p.join(baseDir.path, _cacheKey));
+  final directory = Directory(p.join(baseDir.path, customEmojiCacheKey));
   if (await directory.exists()) {
     await directory.delete(recursive: true);
   }
