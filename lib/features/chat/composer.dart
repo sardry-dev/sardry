@@ -244,7 +244,8 @@ class _ComposerState extends ConsumerState<Composer> {
     final canMentionRoom =
         me != null && widget.room.canSendNotification(UserId(me));
     final candidates = <MentionCandidate>[
-      if (canMentionRoom && 'room'.startsWith(q)) const RoomMentionCandidate(),
+      if (canMentionRoom && q.isNotEmpty && 'room'.startsWith(q))
+        const RoomMentionCandidate(),
       ..._joinedParticipants()
           .where((u) => u.id != me)
           .where(

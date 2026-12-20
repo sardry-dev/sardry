@@ -16,8 +16,41 @@ import '../../app/theme.dart';
 const kMentionTag = 'x-mention';
 
 final _asciiWordChar = RegExp(r'[A-Za-z0-9_]');
-final _mxidPrefixBlockedChar = RegExp(r'[A-Za-z0-9._%+-]');
+final _asciiTokenPrefixBlockedChar = RegExp(r'[A-Za-z0-9._%+@-]');
+final _labelPrefixBlockedChar = RegExp(
+  r'[\p{L}\p{M}\p{N}_.%+@-]',
+  unicode: true,
+);
+final _labelSuffixBlockedChar = RegExp(r'[\p{L}\p{M}\p{N}@_+%]', unicode: true);
+final _suffixContinuationChar = RegExp(r'[.\-:]');
 final _whitespace = RegExp(r'\s');
+
+bool _isHighSurrogate(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
+bool _isLowSurrogate(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
+
+/// [index] の直前にある 1 コードポイントを返す（サロゲートペア対応）。
+String? _codePointBefore(String input, int index) {
+  if (index <= 0 || index > input.length) return null;
+  var start = index - 1;
+  if (_isLowSurrogate(input.codeUnitAt(start)) &&
+      start > 0 &&
+      _isHighSurrogate(input.codeUnitAt(start - 1))) {
+    start--;
+  }
+  return input.substring(start, index);
+}
+
+/// [index] にある 1 コードポイントと、その次の位置を返す（サロゲートペア対応）。
+({String char, int end})? _codePointAt(String input, int index) {
+  if (index < 0 || index >= input.length) return null;
+  final unit = input.codeUnitAt(index);
+  if (_isHighSurrogate(unit) &&
+      index + 1 < input.length &&
+      _isLowSurrogate(input.codeUnitAt(index + 1))) {
+    return (char: input.substring(index, index + 2), end: index + 2);
+  }
+  return (char: input.substring(index, index + 1), end: index + 1);
+}
 
 bool _isValidMxid(String value) {
   if (!value.startsWith('@') || _whitespace.hasMatch(value)) return false;
@@ -201,22 +234,47 @@ class MentionInlineSyntax extends md.InlineSyntax {
       return true;
     }
 
+    final startsWithAt = raw.startsWith('@');
+
     // 前方境界チェック:
-    // - `@` 始まり: メールアドレスの一部（foo@bar）を誤認しない
-    // - ASCII 単語文字始まり: 単語の途中（Bobby の Bob）を誤認しない
+    // - `@` 始まり: ASCII/MXID の識別子文字のみを除外し、日本語に隣接
+    //   （よろしく@bob:example.org）してもピル化する。
+    //   メールアドレスや MXID の一部（foo@bar / @@bob）は誤認しない。
+    // - 表示名ラベル: Unicode 単語文字・`@`・MXID/メールローカル部文字の
+    //   途中（Bobby の Bob、山田太郎 の 太郎、Bob@example.com）を誤認しない。
     if (start > 0) {
-      final prev = input[start - 1];
-      if (raw.startsWith('@')) {
-        if (_mxidPrefixBlockedChar.hasMatch(prev)) return emitPlain();
-      } else if (_asciiWordChar.hasMatch(raw[0])) {
-        if (_asciiWordChar.hasMatch(prev)) return emitPlain();
+      final prev = _codePointBefore(input, start);
+      if (prev != null) {
+        if (startsWithAt) {
+          if (_asciiTokenPrefixBlockedChar.hasMatch(prev)) return emitPlain();
+        } else {
+          if (_labelPrefixBlockedChar.hasMatch(prev)) return emitPlain();
+        }
       }
     }
 
     // 後方境界チェック:
-    // - ASCII 単語文字終わり: 単語の途中（@rooms の @room、Bobby の Bob）を誤認しない
-    if (end < input.length && _asciiWordChar.hasMatch(raw[raw.length - 1])) {
-      if (_asciiWordChar.hasMatch(input[end])) return emitPlain();
+    // - `@` 始まり: ASCII 単語文字（@rooms の @room）を除外。
+    //   `.` `-` `:` の直後が ASCII 識別子文字ならドメイン/識別子の一部として除外する
+    //   （@alice:other.org の @alice）。句読点（@room. / @room: こんにちは）は許可。
+    // - 表示名ラベル: Unicode 単語文字・`@`・`_`・`+`・`%` が続く場合は除外。
+    //   `.` `-` `:` の直後が ASCII 識別子文字なら除外し、日本語文字が続く場合は
+    //   句読点として許可する（Bob:こんにちは / Bob:example.org）。
+    if (end < input.length) {
+      final next = _codePointAt(input, end);
+      if (next != null) {
+        if (startsWithAt) {
+          if (_asciiWordChar.hasMatch(next.char)) return emitPlain();
+        } else {
+          if (_labelSuffixBlockedChar.hasMatch(next.char)) return emitPlain();
+        }
+        if (_suffixContinuationChar.hasMatch(next.char)) {
+          final after = _codePointAt(input, next.end);
+          if (after != null && _asciiWordChar.hasMatch(after.char)) {
+            return emitPlain();
+          }
+        }
+      }
     }
 
     if (mentions.roomMention && raw == '@room') {

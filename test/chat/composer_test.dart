@@ -632,6 +632,11 @@ void main() {
       expect(find.text('Mike'), findsOneWidget);
       expect(find.text('@room'), findsNothing);
 
+      await tester.enterText(find.byKey(const Key('composer.input')), '@r');
+      await tester.pump();
+
+      expect(find.text('@room'), findsOneWidget);
+
       await tester.enterText(find.byKey(const Key('composer.input')), '@ro');
       await tester.pump();
 
@@ -645,6 +650,52 @@ void main() {
       expect(tf.controller!.text, '@room ');
       expect(find.byType(MentionList), findsNothing);
       expect(tf.focusNode!.hasFocus, isTrue);
+    });
+
+    testWidgets('権限があっても空クエリ @ では @room を候補に出さず Enter/Tab で先頭ユーザーを挿入する', (
+      tester,
+    ) async {
+      final alice = mockUser('@alice:example.org', 'Alice');
+      final bob = mockUser('@bob:example.org', 'Bob');
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([alice, bob]);
+      when(
+        () => room.canSendNotification(
+          const UserId('@me:example.org'),
+          notificationType: any(named: 'notificationType'),
+        ),
+      ).thenReturn(true);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byKey(const Key('composer.input')));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pump();
+
+      expect(find.byType(MentionList), findsOneWidget);
+      expect(find.text('@room'), findsNothing);
+      expect(find.text('Alice'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, '@alice:example.org ');
+
+      // Tab でも先頭ユーザーが挿入される（@room にはならない）。
+      await tester.tap(find.byKey(const Key('composer.input')));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pump();
+      expect(find.text('@room'), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      expect(tf.controller!.text, '@alice:example.org ');
     });
 
     testWidgets('権限がないときは @room が候補に出ない', (tester) async {

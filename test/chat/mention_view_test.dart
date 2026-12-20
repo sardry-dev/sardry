@@ -302,6 +302,267 @@ void main() {
       expect(pill.highlight, isFalse);
     });
 
+    testWidgets('表示名ラベルがメールアドレス・MXID・複合語の途中に一致する場合はピル化しない', (tester) async {
+      final unloaded = _mockUser(
+        '@taro:example.org',
+        'Taro',
+        hasExplicitDisplayName: false,
+      );
+      when(
+        () => room.unsafeGetUserFromMemoryOrFallback(
+          const UserId('@taro:example.org'),
+        ),
+      ).thenReturn(unloaded);
+
+      // Bob@example.com のローカル部 Bob。
+      final bobMentions = parseEventMentions(
+        formattedBody: '<a href="https://matrix.to/#/@bob:example.org">Bob</a>',
+        mentionedUserIds: const ['@bob:example.org'],
+      );
+      await tester.pumpWidget(
+        wrap(
+          MarkdownText(
+            'Bob@example.com',
+            mentions: bobMentions,
+            room: room,
+            myUserId: '@bob:example.org',
+          ),
+        ),
+      );
+      expect(find.byType(MentionPill), findsNothing);
+
+      // @alice:other.org のローカル部 alice。
+      final aliceMentions = parseEventMentions(
+        formattedBody:
+            '<a href="https://matrix.to/#/@alice:example.org">alice</a>',
+      );
+      await tester.pumpWidget(
+        wrap(
+          MarkdownText(
+            '@alice:other.org',
+            mentions: aliceMentions,
+            room: room,
+            myUserId: '@bob:example.org',
+          ),
+        ),
+      );
+      expect(find.byType(MentionPill), findsNothing);
+
+      // 山田太郎 の途中の 太郎。
+      final taroMentions = parseEventMentions(
+        formattedBody: '<a href="https://matrix.to/#/@taro:example.org">太郎</a>',
+      );
+      await tester.pumpWidget(
+        wrap(
+          MarkdownText(
+            '山田太郎',
+            mentions: taroMentions,
+            room: room,
+            myUserId: '@bob:example.org',
+          ),
+        ),
+      );
+      expect(find.byType(MentionPill), findsNothing);
+    });
+
+    testWidgets('表示名ラベルが単語境界にある場合はピル化する', (tester) async {
+      final unloaded = _mockUser(
+        '@taro:example.org',
+        'Taro',
+        hasExplicitDisplayName: false,
+      );
+      when(
+        () => room.unsafeGetUserFromMemoryOrFallback(
+          const UserId('@taro:example.org'),
+        ),
+      ).thenReturn(unloaded);
+
+      final bobMentions = parseEventMentions(
+        formattedBody: '<a href="https://matrix.to/#/@bob:example.org">Bob</a>',
+      );
+      await tester.pumpWidget(
+        wrap(
+          MarkdownText(
+            'Bob: こんにちは',
+            mentions: bobMentions,
+            room: room,
+            myUserId: '@bob:example.org',
+          ),
+        ),
+      );
+      var pills = tester
+          .widgetList<MentionPill>(find.byType(MentionPill))
+          .toList();
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@Bob');
+
+      await tester.pumpWidget(
+        wrap(
+          MarkdownText(
+            'Bob. こんにちは',
+            mentions: bobMentions,
+            room: room,
+            myUserId: '@bob:example.org',
+          ),
+        ),
+      );
+      pills = tester.widgetList<MentionPill>(find.byType(MentionPill)).toList();
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@Bob');
+
+      final taroMentions = parseEventMentions(
+        formattedBody: '<a href="https://matrix.to/#/@taro:example.org">太郎</a>',
+      );
+      await tester.pumpWidget(
+        wrap(
+          MarkdownText(
+            '太郎 こんにちは',
+            mentions: taroMentions,
+            room: room,
+            myUserId: '@bob:example.org',
+          ),
+        ),
+      );
+      pills = tester.widgetList<MentionPill>(find.byType(MentionPill)).toList();
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@太郎');
+    });
+
+    testWidgets('@ 始まりトークンは日本語に隣接してもピル化し、ASCII 識別子の一部ではピル化しない', (tester) async {
+      final mentions = parseEventMentions(
+        mentionedUserIds: const ['@bob:example.org'],
+        roomMention: true,
+      );
+
+      Future<List<MentionPill>> render(String body) async {
+        await tester.pumpWidget(
+          wrap(
+            MarkdownText(
+              body,
+              mentions: mentions,
+              room: room,
+              myUserId: '@bob:example.org',
+            ),
+          ),
+        );
+        return tester
+            .widgetList<MentionPill>(find.byType(MentionPill))
+            .toList();
+      }
+
+      var pills = await render('よろしく@bob:example.org');
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@Bob');
+
+      pills = await render('@bob:example.orgさん');
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@Bob');
+
+      pills = await render('@roomです');
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@room');
+
+      pills = await render('@room. こんにちは');
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@room');
+
+      pills = await render('@room: こんにちは');
+      expect(pills, hasLength(1));
+      expect(pills[0].label, '@room');
+
+      pills = await render('@rooms');
+      expect(pills, isEmpty);
+    });
+
+    testWidgets('@ 始まりの表示名ラベルは MXID のローカル部だけをピル化しない', (tester) async {
+      final aliceMentions = parseEventMentions(
+        formattedBody:
+            '<a href="https://matrix.to/#/@alice:example.org">@alice</a>',
+      );
+      await tester.pumpWidget(
+        wrap(
+          MarkdownText(
+            '@alice:other.org',
+            mentions: aliceMentions,
+            room: room,
+            myUserId: '@bob:example.org',
+          ),
+        ),
+      );
+      expect(find.byType(MentionPill), findsNothing);
+    });
+
+    testWidgets('表示名ラベルの後ろが句読点や日本語ならピル化し、ASCII 識別子の一部ならピル化しない', (tester) async {
+      final bobMentions = parseEventMentions(
+        formattedBody: '<a href="https://matrix.to/#/@bob:example.org">Bob</a>',
+      );
+
+      Future<List<MentionPill>> render(
+        String body,
+        EventMentionSet mentions,
+      ) async {
+        await tester.pumpWidget(
+          wrap(
+            MarkdownText(
+              body,
+              mentions: mentions,
+              room: room,
+              myUserId: '@bob:example.org',
+            ),
+          ),
+        );
+        return tester
+            .widgetList<MentionPill>(find.byType(MentionPill))
+            .toList();
+      }
+
+      for (final body in ['Bob:こんにちは', 'Bob.こんにちは']) {
+        final pills = await render(body, bobMentions);
+        expect(pills, hasLength(1), reason: body);
+        expect(pills[0].label, '@Bob');
+      }
+      for (final body in ['Bob:example.org', 'Bob.example', 'Bob-2']) {
+        final pills = await render(body, bobMentions);
+        expect(pills, isEmpty, reason: body);
+      }
+
+      final unloaded = _mockUser(
+        '@taro:example.org',
+        'Taro',
+        hasExplicitDisplayName: false,
+      );
+      when(
+        () => room.unsafeGetUserFromMemoryOrFallback(
+          const UserId('@taro:example.org'),
+        ),
+      ).thenReturn(unloaded);
+      final taroMentions = parseEventMentions(
+        formattedBody: '<a href="https://matrix.to/#/@taro:example.org">太郎</a>',
+      );
+      final taroPills = await render('太郎:こんにちは', taroMentions);
+      expect(taroPills, hasLength(1));
+      expect(taroPills[0].label, '@太郎');
+    });
+
+    testWidgets('サロゲートペアや結合文字に隣接する表示名ラベルはピル化しない', (tester) async {
+      final bobMentions = parseEventMentions(
+        formattedBody: '<a href="https://matrix.to/#/@bob:example.org">Bob</a>',
+      );
+      for (final body in ['𠮷Bob', 'Bob𠮷', 'e\u0301Bob', 'Bob\u0301']) {
+        await tester.pumpWidget(
+          wrap(
+            MarkdownText(
+              body,
+              mentions: bobMentions,
+              room: room,
+              myUserId: '@bob:example.org',
+            ),
+          ),
+        );
+        expect(find.byType(MentionPill), findsNothing, reason: body);
+      }
+    });
+
     testWidgets('単語の途中・メール・コードスパン・コードブロック・無効な @room / @rooms はピル化しない', (
       tester,
     ) async {
