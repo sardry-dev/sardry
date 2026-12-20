@@ -60,6 +60,50 @@ class StreamAudioMuteButton extends StatelessWidget {
   }
 }
 
+/// 視聴中の配信を最小化して下部の「その他の配信」へ移す丸ボタン。
+class StreamMinimizeButton extends StatelessWidget {
+  const StreamMinimizeButton({
+    super.key,
+    required this.onPressed,
+    this.compact = false,
+  });
+
+  final VoidCallback onPressed;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+
+    final size = compact ? 32.0 : 36.0;
+    final label = context.l10n.voiceStreamMinimize;
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: colors.background.withValues(alpha: 0.84),
+          shape: CircleBorder(side: BorderSide(color: colors.borderStrong)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Icon(
+                Icons.minimize,
+                size: compact ? 16 : 18,
+                color: colors.text,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 配信をフルスクリーンで表示する丸ボタン。
 ///
 /// フルスクリーン表示中は [fullscreen] を true にして終了アイコンを出す。

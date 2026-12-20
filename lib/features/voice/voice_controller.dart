@@ -1200,6 +1200,12 @@ class VoiceController {
   /// 指定した配信の視聴（購読）を終了する。
   void unwatchStream(String streamId) => _participants.unwatchStream(streamId);
 
+  /// 視聴中の配信を最小化して下部の「その他の配信」に小画面表示する。
+  ///
+  /// 購読は継続するため、映像・音声はそのまま再生され続ける。
+  void minimizeStream(String streamId) =>
+      _participants.minimizeStream(streamId);
+
   /// 配信 ID に対応する映像トラックを返す（UI の VideoTrackRenderer 用）。
   lk.VideoTrack? videoTrackFor(String streamId) =>
       _participants.videoTrackFor(streamId);

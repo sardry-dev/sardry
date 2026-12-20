@@ -1021,6 +1021,14 @@
   "voiceLocalMute": "ローカルミュート（自分だけ消音）",
   "voiceNoiseRemoval": "ノイズ除去（RNNoise）",
   "voiceStreamWatch": "視聴する",
+  "voiceStreamMinimize": "最小化",
+  "@voiceStreamMinimize": {
+    "description": "視聴中の配信を最小化して下部のその他の配信へ移すボタン"
+  },
+  "voiceStreamRestore": "通常表示に戻す",
+  "@voiceStreamRestore": {
+    "description": "最小化中の配信タイルをタップしてメイン表示に戻す操作の読み上げラベル"
+  },
   "voiceStreamStopWatching": "視聴を終了",
   "voiceStreamAudioUnmute": "配信音声のミュートを解除",
   "voiceStreamAudioMute": "この配信の音声だけミュート",

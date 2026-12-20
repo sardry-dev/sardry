@@ -1384,6 +1384,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceStreamWatch => '視聴する';
 
   @override
+  String get voiceStreamMinimize => '最小化';
+
+  @override
+  String get voiceStreamRestore => '通常表示に戻す';
+
+  @override
   String get voiceStreamStopWatching => '視聴を終了';
 
   @override

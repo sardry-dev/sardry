@@ -59,9 +59,18 @@ class VoiceChannelView extends ConsumerWidget {
 
     final streams = joined ? call.videoStreams : const <VoiceVideoStream>[];
     final watchedIds = joined ? call.watchedStreamIds : const <String>{};
+    final minimizedIds = joined ? call.minimizedStreamIds : const <String>{};
     final watchedStreams = [
       for (final s in streams)
-        if (watchedIds.contains(s.streamId)) s,
+        if (watchedIds.contains(s.streamId) &&
+            !minimizedIds.contains(s.streamId))
+          s,
+    ];
+    final minimizedStreams = [
+      for (final s in streams)
+        if (watchedIds.contains(s.streamId) &&
+            minimizedIds.contains(s.streamId))
+          s,
     ];
     final otherStreams = [
       for (final s in streams)
@@ -161,7 +170,7 @@ class VoiceChannelView extends ConsumerWidget {
                   compact: compact,
                   enableAudioMenu: joined,
                 )
-              : watchedStreams.isEmpty
+              : watchedStreams.isEmpty && minimizedStreams.isEmpty
               ? StreamSelectorLayout(
                   roomId: roomId,
                   streams: streams,
@@ -171,6 +180,7 @@ class VoiceChannelView extends ConsumerWidget {
               : WatchedStreamsLayout(
                   roomId: roomId,
                   watchedStreams: watchedStreams,
+                  minimizedStreams: minimizedStreams,
                   otherStreams: otherStreams,
                   participants: participants,
                   broadcastSettings: broadcastSettings,

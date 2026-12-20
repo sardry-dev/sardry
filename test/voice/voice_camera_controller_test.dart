@@ -332,6 +332,40 @@ void main() {
       expect(vc.videoTrackFor(localStreamId), same(track));
     });
 
+    test('最小化中のローカルカメラを停止すると watched と minimized の両方から消える', () async {
+      final track = cameraTrack();
+      final matrixRoom = _MockMatrixRoom();
+      final user = _MockUser();
+      when(() => matrixRoom.id)
+          .thenReturn(const RoomId('!camera-test:example.org'));
+      when(() => matrixRoom.unsafeGetUserFromMemoryOrFallback(any()))
+          .thenReturn(user);
+      when(() => user.calcDisplayname()).thenReturn('自分');
+      when(() => user.avatarUrl).thenReturn(null);
+      final vc = createController(
+        factory: (options) => defaultFactory(options, track: track),
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+      const localStreamId = '@me:example.org|DEV0|camera';
+      vc.minimizeStream(localStreamId);
+      expect(vc.state.watchedStreamIds, contains(localStreamId));
+      expect(vc.state.minimizedStreamIds, {localStreamId});
+
+      await vc.setCameraEnabled(false);
+
+      expect(vc.state.watchedStreamIds, isNot(contains(localStreamId)));
+      expect(vc.state.minimizedStreamIds, isEmpty);
+    });
+
     test('publish 失敗は publishFailed になり、トラックを解放して配信状態を戻さない', () async {
       final track = cameraTrack();
       final vc = createController(

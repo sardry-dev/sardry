@@ -427,4 +427,93 @@ void main() {
     verify(() => videoPub.subscribe()).called(1);
     verify(() => audioPub.subscribe()).called(1);
   });
+
+  test(
+    'minimizeStream は購読を維持したまま最小化し、watchStream で復元・unwatchStream で両方解除する',
+    () async {
+      final vc = createController(autoWatchVideoStreams: true);
+      addTearDown(vc.dispose);
+
+      vc.debugRebuildParticipantsForTest();
+      vc.debugSeedStreamBaselineForTest();
+
+      const streamId = '@alice:example.org|DEV1|screenShare';
+      final videoPub = makeVideoPub(
+        lk.TrackSource.screenShareVideo,
+        sid: 'TR_ss_v',
+      );
+      final audioPub = makeAudioPub(
+        lk.TrackSource.screenShareAudio,
+        sid: 'TR_ss_a',
+      );
+      remoteParticipants['@alice:example.org:DEV1'] = makeRemoteParticipant(
+        '@alice:example.org:DEV1',
+        videoPubs: [videoPub],
+        audioPubs: [audioPub],
+      );
+      vc.debugRebuildParticipantsForTest();
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, isEmpty);
+
+      // 最小化しても購読は解除されない。
+      vc.minimizeStream(streamId);
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, {streamId});
+      verifyNever(() => videoPub.unsubscribe());
+      verifyNever(() => audioPub.unsubscribe());
+
+      // 再構築しても最小化状態が維持される。
+      vc.debugRebuildParticipantsForTest();
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, {streamId});
+      verifyNever(() => videoPub.unsubscribe());
+
+      // watchStream で最小化だけ解除され、再購読は走らない。
+      vc.watchStream(streamId);
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, isEmpty);
+      verifyNever(() => videoPub.unsubscribe());
+      verify(() => videoPub.subscribe()).called(1);
+      verify(() => audioPub.subscribe()).called(1);
+
+      // 実際の購読完了後の状態を模擬し、視聴終了で購読解除されることを確認する。
+      when(() => videoPub.subscribed).thenReturn(true);
+      when(() => audioPub.subscribed).thenReturn(true);
+
+      // 最小化してから unwatchStream すると両方解除され、購読も解除される。
+      vc.minimizeStream(streamId);
+      expect(vc.state.minimizedStreamIds, {streamId});
+      vc.unwatchStream(streamId);
+      expect(vc.state.watchedStreamIds, isEmpty);
+      expect(vc.state.minimizedStreamIds, isEmpty);
+      verify(() => videoPub.unsubscribe()).called(1);
+      verify(() => audioPub.unsubscribe()).called(1);
+    },
+  );
+
+  test(
+    '最小化中の配信が終了すると watchedStreamIds と minimizedStreamIds の両方から消える',
+    () async {
+      final vc = createController(autoWatchVideoStreams: true);
+      addTearDown(vc.dispose);
+
+      vc.debugRebuildParticipantsForTest();
+      vc.debugSeedStreamBaselineForTest();
+
+      const streamId = '@alice:example.org|DEV1|screenShare';
+      final pub = makeVideoPub(lk.TrackSource.screenShareVideo, sid: 'TR_ss_v');
+      remoteParticipants['@alice:example.org:DEV1'] = makeRemoteParticipant(
+        '@alice:example.org:DEV1',
+        videoPubs: [pub],
+      );
+      vc.debugRebuildParticipantsForTest();
+      vc.minimizeStream(streamId);
+      expect(vc.state.minimizedStreamIds, {streamId});
+
+      remoteParticipants.remove('@alice:example.org:DEV1');
+      vc.debugRebuildParticipantsForTest();
+      expect(vc.state.watchedStreamIds, isEmpty);
+      expect(vc.state.minimizedStreamIds, isEmpty);
+    },
+  );
 }

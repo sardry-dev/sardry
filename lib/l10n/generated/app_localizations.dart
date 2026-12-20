@@ -2515,6 +2515,18 @@ abstract class AppLocalizations {
   /// **'視聴する'**
   String get voiceStreamWatch;
 
+  /// 視聴中の配信を最小化して下部のその他の配信へ移すボタン
+  ///
+  /// In ja, this message translates to:
+  /// **'最小化'**
+  String get voiceStreamMinimize;
+
+  /// 最小化中の配信タイルをタップしてメイン表示に戻す操作の読み上げラベル
+  ///
+  /// In ja, this message translates to:
+  /// **'通常表示に戻す'**
+  String get voiceStreamRestore;
+
   /// No description provided for @voiceStreamStopWatching.
   ///
   /// In ja, this message translates to:

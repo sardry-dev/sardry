@@ -30,6 +30,7 @@ class VideoStreamTile extends StatelessWidget {
     this.onFullscreen,
     this.onStopWatching,
     this.onSwitchCamera,
+    this.semanticsLabel,
     this.compact = false,
   });
 
@@ -38,6 +39,9 @@ class VideoStreamTile extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback? onToggleAudioMute;
   final ValueChanged<Offset>? onOpenAudioMenu;
+
+  /// ライブ表示タイルの読み上げラベル。null なら配信者名などの表示内容に任せる。
+  final String? semanticsLabel;
 
   /// 右上のフルスクリーンボタンを押したときの動作。null ならボタンを出さない。
   final VoidCallback? onFullscreen;
@@ -57,6 +61,10 @@ class VideoStreamTile extends StatelessWidget {
 
     final radius = compact ? MvRadius.brLg : MvRadius.brXl;
     final isPlaceholder = videoBuilder == null;
+    final semanticLabel = isPlaceholder
+        ? '${stream.displayName} ${context.l10n.voiceStreamWatch}'
+        : semanticsLabel;
+    final hasExplicitSemantics = isPlaceholder || semanticsLabel != null;
     final showAudioMute =
         !isPlaceholder && stream.hasAudio && onToggleAudioMute != null;
     final showStopWatching = !isPlaceholder && onStopWatching != null;
@@ -79,11 +87,9 @@ class VideoStreamTile extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Semantics(
-            button: isPlaceholder,
-            label: isPlaceholder
-                ? '${stream.displayName} ${context.l10n.voiceStreamWatch}'
-                : null,
-            excludeSemantics: isPlaceholder,
+            button: hasExplicitSemantics,
+            label: semanticLabel,
+            excludeSemantics: hasExplicitSemantics,
             child: InkWell(
               onTap: onSelect,
               child: Stack(

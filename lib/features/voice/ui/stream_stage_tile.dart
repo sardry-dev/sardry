@@ -179,47 +179,56 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: IgnorePointer(
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
-                        decoration: BoxDecoration(
-                          color: colors.background.withValues(alpha: 0.86),
-                          borderRadius: MvRadius.brPill,
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.accentSurface,
-                                borderRadius: MvRadius.brPill,
-                              ),
-                              child: Text(
-                                stream.sourceLabel(context.l10n),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.accentText,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // 狭い画面でズームリセットや操作ボタンが並ぶときは、
+                        // 種別バッジを省いて配信者名を優先し、行のオーバーフローを防ぐ。
+                        final showSourceBadge = constraints.maxWidth >= 112;
+                        return IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
+                            decoration: BoxDecoration(
+                              color: colors.background.withValues(alpha: 0.86),
+                              borderRadius: MvRadius.brPill,
+                              border: Border.all(color: colors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (showSourceBadge) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.accentSurface,
+                                      borderRadius: MvRadius.brPill,
+                                    ),
+                                    child: Text(
+                                      stream.sourceLabel(context.l10n),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.accentText,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    stream.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.user,
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                stream.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.user,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -264,19 +273,6 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                   ),
                   const SizedBox(width: 8),
                 ],
-                if (stream.hasAudio) ...[
-                  StreamAudioMuteButton(
-                    muted: stream.isAudioMuted,
-                    compact: widget.compact,
-                    onPressed: () => unawaited(
-                      controller.setStreamAudioMuted(
-                        stream.streamId,
-                        !stream.isAudioMuted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 if (canSwitch) ...[
                   StreamCameraSwitchButton(
                     key: const Key('voiceChannelView.switchCameraButton'),
@@ -286,6 +282,11 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                   ),
                   const SizedBox(width: 8),
                 ],
+                StreamMinimizeButton(
+                  compact: widget.compact,
+                  onPressed: () => controller.minimizeStream(stream.streamId),
+                ),
+                const SizedBox(width: 8),
                 StreamFullscreenButton(
                   compact: widget.compact,
                   onPressed: () => _openFullscreen(controller),
