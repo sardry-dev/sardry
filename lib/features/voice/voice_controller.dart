@@ -199,6 +199,9 @@ class VoiceController {
             cameraFacing: facing ?? current.cameraFacing,
           ),
         );
+        // トラック状態の再構築が先に _state を更新している場合があるため、
+        // ここでは常に同期する（updateVoiceFlags 側で同一値は無視される）。
+        _syncMembershipVoiceFlags();
       },
       onStreamStarted: _subscriptions.addLocalWatch,
       onStreamStopped: _subscriptions.removeLocalWatch,
@@ -226,6 +229,9 @@ class VoiceController {
                     : (sourceName ?? current.screenShareSourceName),
               ),
             );
+            // トラック状態の再構築が先に _state を更新している場合があるため、
+            // ここでは常に同期する（updateVoiceFlags 側で同一値は無視される）。
+            _syncMembershipVoiceFlags();
           },
       onLocalStreamStarted: _subscriptions.addLocalWatch,
       onLocalStreamStopped: _subscriptions.removeLocalWatch,
@@ -287,6 +293,7 @@ class VoiceController {
       applyOwnKeyIndex: _applyOwnKeyIndex,
       syncTrackSubscriptions: _syncTrackSubscriptions,
       rebuildParticipants: _rebuildParticipants,
+      onVoiceFlagsChanged: _syncMembershipVoiceFlags,
       applyRemoteVolume: _applyRemoteVolume,
       applyRemoteNoiseSuppression: _applyRemoteNoiseSuppression,
     );
@@ -768,6 +775,7 @@ class VoiceController {
             membershipConfig.useDelayedEvents &&
             await serverSupportsDelayedEvents(client),
       ),
+      initialVoiceFlags: _currentVoiceFlags(),
     );
     _membership = membership;
     _checkGen(gen);
@@ -1083,6 +1091,16 @@ class VoiceController {
   // ===================================================================
 
   void _rebuildParticipants() => _participants.rebuild();
+
+  RtcVoiceMemberFlags _currentVoiceFlags() => RtcVoiceMemberFlags(
+    isMuted: _selfMuted || _deafened,
+    isDeafened: _deafened,
+    isStreaming: _state.screenShareEnabled || _state.cameraEnabled,
+  );
+
+  void _syncMembershipVoiceFlags() {
+    _membership?.updateVoiceFlags(_currentVoiceFlags());
+  }
 
   /// サイドバー用: [room] の通話参加者。
   ///

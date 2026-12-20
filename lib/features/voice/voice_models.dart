@@ -113,6 +113,7 @@ class VoiceParticipant with _$VoiceParticipant {
     this.isSpeaking = false,
     this.isMuted = false,
     this.isDeafened = false,
+    this.isStreaming = false,
     this.quality = VoiceQuality.unknown,
     this.volume = kDefaultParticipantVolume,
     this.noiseSuppression = false,
@@ -130,6 +131,10 @@ class VoiceParticipant with _$VoiceParticipant {
   final bool isSpeaking;
   final bool isMuted;
   final bool isDeafened;
+
+  /// ライブ配信中（画面共有またはカメラ配信）かどうか。
+  /// 未参加ルームでもメンバーシップのフラグから分かる。
+  final bool isStreaming;
   final VoiceQuality quality;
 
   /// 参加者ごとの再生音量（0.0〜2.0、1.0 = 100%）。ローカルだけの設定。

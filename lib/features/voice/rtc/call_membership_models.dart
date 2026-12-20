@@ -32,6 +32,46 @@ const kStickyDurationMs = 60 * 60 * 1000;
 const kLivekitTransportType = 'm.livekit';
 const kLegacyLivekitTransportType = 'livekit';
 
+/// Sable 互換: ライブ配信中（画面共有・カメラ配信）フラグ。
+const kSableScreenSharingField = 'org.sable.screen_sharing';
+
+/// Sable 互換: スピーカーミュートフラグ。
+const kSableDeafenedField = 'org.sable.deafened';
+
+/// Sardry 独自: マイクミュートフラグ。
+const kSardryMutedField = 'com.tomadoi.app.sardry.muted';
+
+/// メンバーシップに載せる音声・配信状態フラグ（未参加ルーム表示用）。
+@immutable
+class RtcVoiceMemberFlags {
+  const RtcVoiceMemberFlags({
+    this.isMuted = false,
+    this.isDeafened = false,
+    this.isStreaming = false,
+  });
+
+  final bool isMuted;
+  final bool isDeafened;
+  final bool isStreaming;
+
+  /// false のキーは省略する（Sable の規約と同じ）。
+  Map<String, Object?> toApplicationData() => {
+    if (isMuted) kSardryMutedField: true,
+    if (isDeafened) kSableDeafenedField: true,
+    if (isStreaming) kSableScreenSharingField: true,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is RtcVoiceMemberFlags &&
+      other.isMuted == isMuted &&
+      other.isDeafened == isDeafened &&
+      other.isStreaming == isStreaming;
+
+  @override
+  int get hashCode => Object.hash(isMuted, isDeafened, isStreaming);
+}
+
 /// メンバーシップの元になったイベントの形式。
 enum RtcMembershipKind {
   /// `org.matrix.msc3401.call.member` のデバイスごとの content（現行の従来方式）。
@@ -178,6 +218,9 @@ class RtcCallMembership {
     this.membershipIdField,
     this.scope,
     this.callIntent,
+    this.isMuted = false,
+    this.isDeafened = false,
+    this.isStreaming = false,
   });
 
   final RtcMembershipKind kind;
@@ -215,6 +258,15 @@ class RtcCallMembership {
 
   /// `m.call.intent`（`audio` / `video`）または m.rtc.member の intent。
   final String? callIntent;
+
+  /// マイクミュート（`com.tomadoi.app.sardry.muted`）。
+  final bool isMuted;
+
+  /// スピーカーミュート（`org.sable.deafened`）。
+  final bool isDeafened;
+
+  /// ライブ配信中（`org.sable.screen_sharing`。画面共有・カメラ配信）。
+  final bool isStreaming;
 
   /// 元の content（旧形式の場合は配列の要素）。
   final Map<String, Object?> content;

@@ -81,6 +81,27 @@ class ParticipantTile extends StatelessWidget {
             ),
           ),
           Positioned(right: 10, bottom: 10, child: _StatusIcon(p: p)),
+          if (p.isStreaming)
+            Positioned(
+              left: 10,
+              top: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: const BoxDecoration(
+                  color: MvColors.danger,
+                  borderRadius: MvRadius.brPill,
+                ),
+                child: const Text(
+                  'LIVE',
+                  style: TextStyle(
+                    fontSize: 9,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
           if (p.quality == VoiceQuality.poor)
             Positioned(
               right: 10,

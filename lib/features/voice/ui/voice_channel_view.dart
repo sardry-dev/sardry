@@ -65,6 +65,9 @@ class VoiceChannelView extends ConsumerWidget {
         if (!watchedIds.contains(s.streamId)) s,
     ];
 
+    final unjoinedStreamingCount = participants
+        .where((p) => p.isStreaming)
+        .length;
     final statusLine = joined
         ? [
             switch (call.status) {
@@ -79,7 +82,11 @@ class VoiceChannelView extends ConsumerWidget {
           ].join(' ・ ')
         : participants.isEmpty
         ? l10n.voiceNoParticipants
-        : l10n.voiceParticipantsActive(participants.length);
+        : [
+            l10n.voiceParticipantsActive(participants.length),
+            if (unjoinedStreamingCount > 0)
+              l10n.voiceStreamCount(unjoinedStreamingCount),
+          ].join(' ・ ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -39,6 +39,7 @@ class VoiceAudioControlController {
     required Future<void> Function() applyOwnKeyIndex,
     required void Function() syncTrackSubscriptions,
     required void Function() rebuildParticipants,
+    void Function()? onVoiceFlagsChanged,
     required Future<void> Function(double volume, rtc.MediaStreamTrack track)
     applyRemoteVolume,
     required Future<bool> Function(
@@ -62,6 +63,7 @@ class VoiceAudioControlController {
        _applyOwnKeyIndex = applyOwnKeyIndex,
        _syncTrackSubscriptions = syncTrackSubscriptions,
        _rebuildParticipants = rebuildParticipants,
+       _onVoiceFlagsChanged = onVoiceFlagsChanged,
        _applyRemoteVolume = applyRemoteVolume,
        _applyRemoteNoiseSuppression = applyRemoteNoiseSuppression;
 
@@ -80,6 +82,7 @@ class VoiceAudioControlController {
   final Future<void> Function() _applyOwnKeyIndex;
   final void Function() _syncTrackSubscriptions;
   final void Function() _rebuildParticipants;
+  final void Function()? _onVoiceFlagsChanged;
 
   /// ネイティブへ変換済みのリニア振幅倍率（0.0〜2.0）を適用するコールバック。
   final Future<void> Function(double volume, rtc.MediaStreamTrack track)
@@ -119,6 +122,7 @@ class VoiceAudioControlController {
     await applyTransmit();
     await _micMeter.update();
     _rebuildParticipants();
+    _onVoiceFlagsChanged?.call();
   }
 
   Future<void> setDeafened(bool deafened) async {
@@ -139,6 +143,7 @@ class VoiceAudioControlController {
     await applyTransmit();
     await _micMeter.update();
     _rebuildParticipants();
+    _onVoiceFlagsChanged?.call();
   }
 
   Future<void> publishDeafenedAttribute() async {
