@@ -155,8 +155,9 @@ class _MxcImageState extends ConsumerState<MxcImage> {
   int _attempt = 0;
   int _reloadNonce = 0;
   Timer? _retryTimer;
-  bool _hasToken = false;
+  bool _hasClientIdentity = false;
   String? _lastToken;
+  Uri? _lastHomeserver;
   String? _scheduledFor;
   Future<Uri>? _uriFuture;
   String? _uriFutureKey;
@@ -233,8 +234,7 @@ class _MxcImageState extends ConsumerState<MxcImage> {
     });
   }
 
-  Future<Uri> _ensureUriFuture(Client client, int px, String cacheKey) {
-    final requestKey = '${client.homeserver ?? ''}|$cacheKey#$_reloadNonce';
+  Future<Uri> _ensureUriFuture(Client client, int px, String requestKey) {
     if (_uriFuture != null && _uriFutureKey == requestKey) {
       return _uriFuture!;
     }
@@ -253,12 +253,15 @@ class _MxcImageState extends ConsumerState<MxcImage> {
   Widget build(BuildContext context) {
     final client = ref.watch(clientProvider);
     final token = client.accessToken;
-    if (_hasToken && _lastToken != token) {
-      // アクセストークン更新時（null -> 非 null 含む）は即座に再試行する。
+    final homeserver = client.homeserver;
+    if (_hasClientIdentity &&
+        (_lastToken != token || _lastHomeserver != homeserver)) {
+      // アクセストークンやホームサーバー更新時は即座に再試行する。
       _resetRetry(bumpNonce: true);
     }
-    _hasToken = true;
+    _hasClientIdentity = true;
     _lastToken = token;
+    _lastHomeserver = homeserver;
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final px = (widget.size * dpr).round().clamp(32, 800);
@@ -266,19 +269,24 @@ class _MxcImageState extends ConsumerState<MxcImage> {
     final cacheKey =
         '${widget.uri}@$px#${widget.thumbnailMethod.name}'
         '${widget.animated ? '-animated' : ''}';
+    final futureKey = '${homeserver ?? ''}|$cacheKey#$_reloadNonce';
 
     return FutureBuilder<Uri>(
-      future: _ensureUriFuture(client, px, cacheKey),
+      key: ValueKey(futureKey),
+      future: _ensureUriFuture(client, px, futureKey),
       builder: (context, snap) {
+        // URI やサイズ切替直後の waiting 中に前 Future の snap.data が残ると、
+        // 古い HTTP URL が新しい cacheKey でキャッシュ汚染されるため待機中は fallback を返す。
+        if (snap.connectionState != ConnectionState.done) {
+          return fallback;
+        }
         if (snap.hasError) {
           _scheduleRetry(errorKey: 'uri:$cacheKey#$_reloadNonce');
           return fallback;
         }
         final httpUri = snap.data;
         if (httpUri == null || httpUri.toString().isEmpty) {
-          if (snap.connectionState == ConnectionState.done) {
-            _scheduleRetry(errorKey: 'empty:$cacheKey#$_reloadNonce');
-          }
+          _scheduleRetry(errorKey: 'empty:$cacheKey#$_reloadNonce');
           return fallback;
         }
         final url = httpUri.toString();
