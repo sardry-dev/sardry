@@ -63,6 +63,7 @@ class GeneralSettings with _$GeneralSettings {
     this.imageAutoLoadMode = ImageAutoLoadMode.always,
     this.autoWatchVideoStreams = false,
     this.autoResizeUploadImages = true,
+    this.convertUploadImagesToWebp = false,
   });
 
   factory GeneralSettings.fromJson(Map<String, Object?> j) => GeneralSettings(
@@ -73,16 +74,21 @@ class GeneralSettings with _$GeneralSettings {
     autoResizeUploadImages: j['autoResizeUploadImages'] is bool
         ? j['autoResizeUploadImages']! as bool
         : true,
+    convertUploadImagesToWebp: j['convertUploadImagesToWebp'] is bool
+        ? j['convertUploadImagesToWebp']! as bool
+        : false,
   );
 
   final ImageAutoLoadMode imageAutoLoadMode;
   final bool autoWatchVideoStreams;
   final bool autoResizeUploadImages;
+  final bool convertUploadImagesToWebp;
 
   Map<String, Object?> toJson() => {
     'imageAutoLoadMode': imageAutoLoadMode.name,
     'autoWatchVideoStreams': autoWatchVideoStreams,
     'autoResizeUploadImages': autoResizeUploadImages,
+    'convertUploadImagesToWebp': convertUploadImagesToWebp,
   };
 }
 

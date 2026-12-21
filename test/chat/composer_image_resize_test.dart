@@ -1,4 +1,4 @@
-// Composer 送信時の画像自動リサイズ（長辺 2048px 超の縮小・設定 ON/OFF）の Widget テスト。
+// Composer 送信時の画像自動リサイズ・WebP 変換（長辺 2048px 超の縮小・設定 ON/OFF）の Widget テスト。
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:logging/logging.dart' as lg;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
@@ -53,6 +54,29 @@ void main() {
     img.fill(image, color: img.ColorRgb8(120, 80, 200));
     return img.encodeJpg(image, quality: 80);
   }
+
+  Uint8List makePng(int width, int height) {
+    final image = img.Image(width: width, height: height);
+    img.fill(image, color: img.ColorRgb8(120, 80, 200));
+    return img.encodePng(image);
+  }
+
+  Uint8List makeApng(int width, int height) {
+    final first = img.Image(width: width, height: height)..frameDuration = 100;
+    img.fill(first, color: img.ColorRgb8(255, 0, 0));
+    final second = img.Image(width: width, height: height)..frameDuration = 100;
+    img.fill(second, color: img.ColorRgb8(0, 255, 0));
+    first.addFrame(second);
+    return img.encodePng(first);
+  }
+
+  bool isWebp(Uint8List bytes) =>
+      bytes.length >= 16 &&
+      String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+      String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
+
+  String webpChunk(Uint8List bytes) =>
+      String.fromCharCodes(bytes.sublist(12, 16));
 
   Future<void> attachFiles(
     WidgetTester tester,
@@ -120,6 +144,7 @@ void main() {
   testWidgets('テキストのみの送信は一般設定の読み込みを待たずに送信される', (tester) async {
     final settingsCompleter = Completer<GeneralSettings>();
     var textSent = false;
+    var processorCalls = 0;
     when(
       () => room.sendTextEvent(
         any(),
@@ -140,6 +165,15 @@ void main() {
             () => settingsCompleter.future,
           ),
         ),
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          processorCalls++;
+          return (bytes: bytes, name: name);
+        }),
       ],
     );
     addTearDown(container.dispose);
@@ -149,6 +183,7 @@ void main() {
     await tapSendAndWait(tester, () => textSent, reason: 'sendTextEvent');
 
     expect(textSent, isTrue);
+    expect(processorCalls, 0);
     expect(
       container.read(composerUiProvider('!room:example.org')).sending,
       isFalse,
@@ -165,12 +200,14 @@ void main() {
             () => settingsCompleter.future,
           ),
         ),
-        uploadImageResizerProvider.overrideWithValue((
+        uploadImageProcessorProvider.overrideWithValue((
           bytes, {
+          required name,
           required maxDimension,
+          required convertJpegAndPngToWebp,
         }) async {
           resizeCalls++;
-          return Uint8List.fromList([9]);
+          return (bytes: Uint8List.fromList([9]), name: name);
         }),
       ],
     );
@@ -221,12 +258,14 @@ void main() {
             () async => throw StateError('settings load failed'),
           ),
         ),
-        uploadImageResizerProvider.overrideWithValue((
+        uploadImageProcessorProvider.overrideWithValue((
           bytes, {
+          required name,
           required maxDimension,
+          required convertJpegAndPngToWebp,
         }) async {
           resizeCalls++;
-          return Uint8List.fromList([7, 7]);
+          return (bytes: Uint8List.fromList([7, 7]), name: name);
         }),
       ],
     );
@@ -250,9 +289,11 @@ void main() {
   testWidgets('リサイズ処理が例外を投げても元バイト列で送信しエラー通知しない', (tester) async {
     final container = ProviderContainer(
       overrides: [
-        uploadImageResizerProvider.overrideWithValue((
+        uploadImageProcessorProvider.overrideWithValue((
           bytes, {
+          required name,
           required maxDimension,
+          required convertJpegAndPngToWebp,
         }) async {
           throw StateError('resize failed');
         }),
@@ -325,12 +366,14 @@ void main() {
     var resizeCalls = 0;
     final container = ProviderContainer(
       overrides: [
-        uploadImageResizerProvider.overrideWithValue((
+        uploadImageProcessorProvider.overrideWithValue((
           bytes, {
+          required name,
           required maxDimension,
+          required convertJpegAndPngToWebp,
         }) async {
           resizeCalls++;
-          return Uint8List.fromList([0]);
+          return (bytes: Uint8List.fromList([0]), name: name);
         }),
       ],
     );
@@ -352,13 +395,15 @@ void main() {
     final maxDimensions = <int>[];
     final container = ProviderContainer(
       overrides: [
-        uploadImageResizerProvider.overrideWithValue((
+        uploadImageProcessorProvider.overrideWithValue((
           bytes, {
+          required name,
           required maxDimension,
+          required convertJpegAndPngToWebp,
         }) async {
           resizedInputs.add(bytes);
-          maxDimensions.add(maxDimension);
-          return Uint8List.fromList([...bytes, 0xFF]);
+          maxDimensions.add(maxDimension!);
+          return (bytes: Uint8List.fromList([...bytes, 0xFF]), name: name);
         }),
       ],
     );
@@ -395,11 +440,13 @@ void main() {
   ) async {
     final container = ProviderContainer(
       overrides: [
-        uploadImageResizerProvider.overrideWithValue((
+        uploadImageProcessorProvider.overrideWithValue((
           bytes, {
+          required name,
           required maxDimension,
+          required convertJpegAndPngToWebp,
         }) async {
-          return Uint8List.fromList([...bytes, 0xEE]);
+          return (bytes: Uint8List.fromList([...bytes, 0xEE]), name: name);
         }),
       ],
     );
@@ -450,8 +497,13 @@ void main() {
     final resizeCompleter = Completer<Uint8List>();
     final container = ProviderContainer(
       overrides: [
-        uploadImageResizerProvider.overrideWithValue(
-          (bytes, {required maxDimension}) => resizeCompleter.future,
+        uploadImageProcessorProvider.overrideWithValue(
+          (
+            bytes, {
+            required name,
+            required maxDimension,
+            required convertJpegAndPngToWebp,
+          }) async => (bytes: await resizeCompleter.future, name: name),
         ),
       ],
     );
@@ -540,10 +592,513 @@ void main() {
     );
   });
 
-  test('既定の uploadImageResizerProvider は破損・非画像データをそのまま返す', () async {
+  testWidgets(
+    'リサイズ OFF + WebP ON で長辺 2048px 超の JPEG / PNG が原寸のまま WebP 変換されて送信される',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'general_settings.v1':
+            '{"autoResizeUploadImages":false,"convertUploadImagesToWebp":true}',
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await attachFiles(tester, [
+        (name: 'large.jpg', bytes: makeJpeg(2100, 100)),
+        (name: 'large.png', bytes: makePng(2100, 100)),
+      ]);
+      final sentFiles = mockSendFileEvents();
+
+      await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+      expect(sentFiles.map((f) => f.name), ['large.webp', 'large.webp']);
+      for (final f in sentFiles) {
+        expect(f.mimeType, 'image/webp');
+        expect(isWebp(f.bytes), isTrue);
+        final decoded = img.decodeImage(f.bytes);
+        expect(decoded, isNotNull);
+        expect(decoded!.width, 2100);
+        expect(decoded.height, 100);
+      }
+      expect(webpChunk(sentFiles[0].bytes), 'VP8 ');
+      expect(webpChunk(sentFiles[1].bytes), 'VP8L');
+    },
+  );
+
+  testWidgets(
+    'リサイズ ON + WebP ON で長辺 2048px 超の JPEG / PNG が 1 パスで縮小・WebP 変換・.webp リネームされる',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'general_settings.v1': '{"convertUploadImagesToWebp":true}',
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await attachFiles(tester, [
+        (name: 'large.jpg', bytes: makeJpeg(2100, 100)),
+        (name: 'large.png', bytes: makePng(2100, 100)),
+      ]);
+      final sentFiles = mockSendFileEvents();
+
+      await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+      expect(sentFiles.map((f) => f.name), ['large.webp', 'large.webp']);
+      for (final f in sentFiles) {
+        expect(f.mimeType, 'image/webp');
+        expect(isWebp(f.bytes), isTrue);
+        final decoded = img.decodeImage(f.bytes);
+        expect(decoded, isNotNull);
+        expect(decoded!.width, 2048);
+        expect(decoded.height, lessThanOrEqualTo(2048));
+      }
+      expect(webpChunk(sentFiles[0].bytes), 'VP8 ');
+      expect(webpChunk(sentFiles[1].bytes), 'VP8L');
+    },
+  );
+
+  testWidgets('リサイズ ON + WebP ON で長辺 2048px 以下の JPEG / PNG が原寸 WebP で送信される', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1': '{"convertUploadImagesToWebp":true}',
+    });
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    final resize = container.read(uploadImageResizerProvider);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'small.jpg', bytes: makeJpeg(320, 240)),
+      (name: 'small.png', bytes: makePng(320, 240)),
+    ]);
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+    expect(sentFiles.map((f) => f.name), ['small.webp', 'small.webp']);
+    for (final f in sentFiles) {
+      expect(f.mimeType, 'image/webp');
+      expect(isWebp(f.bytes), isTrue);
+      final decoded = img.decodeImage(f.bytes);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, 320);
+      expect(decoded.height, 240);
+    }
+  });
+
+  testWidgets('APNG と非画像ファイルは WebP ON でもファイル名・バイト列そのままで送信される', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1': '{"convertUploadImagesToWebp":true}',
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'anim.png', bytes: makeApng(100, 100)),
+      (name: 'note.txt', bytes: Uint8List.fromList([1, 2, 3, 4])),
+    ]);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+    expect(sentFiles.map((f) => f.name), ['anim.png', 'note.txt']);
+    expect(sentFiles[0].bytes, orderedEquals(pending[0].bytes));
+    expect(sentFiles[1].bytes, orderedEquals(pending[1].bytes));
+  });
+
+  testWidgets('WebP 変換が例外を投げても警告ログを出して元のバイト列・元のファイル名で送信を継続する', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1': '{"convertUploadImagesToWebp":true}',
+    });
+    final records = <lg.LogRecord>[];
+    final sub = lg.Logger('chat').onRecord.listen(records.add);
+    addTearDown(sub.cancel);
+    final container = ProviderContainer(
+      overrides: [
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          throw StateError('webp failed');
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachImage(tester, container, makeJpeg(100, 100), name: 'photo.jpg');
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending
+        .single;
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.isNotEmpty);
+
+    expect(sentFiles.single.name, 'photo.jpg');
+    expect(sentFiles.single.bytes, orderedEquals(pending.bytes));
+    expect(
+      records.any(
+        (r) =>
+            r.level == lg.Level.WARNING &&
+            r.message.contains('画像の前処理に失敗したため元の画像を送信します'),
+      ),
+      isTrue,
+    );
+    expect(find.textContaining('送信できませんでした'), findsNothing);
+    expect(
+      container.read(composerUiProvider('!room:example.org')).pending,
+      isEmpty,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('リサイズ OFF + WebP OFF では画像プロセッサーが呼ばれず元のまま送信される', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1':
+          '{"autoResizeUploadImages":false,"convertUploadImagesToWebp":false}',
+    });
+    var processorCalls = 0;
+    final container = ProviderContainer(
+      overrides: [
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          processorCalls++;
+          return (bytes: Uint8List.fromList([0]), name: 'processed-$name');
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'first.jpg', bytes: makeJpeg(100, 100)),
+      (name: 'second.png', bytes: makePng(120, 120)),
+    ]);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+    expect(processorCalls, 0);
+    expect(sentFiles.map((f) => f.name), ['first.jpg', 'second.png']);
+    expect(sentFiles[0].bytes, orderedEquals(pending[0].bytes));
+    expect(sentFiles[1].bytes, orderedEquals(pending[1].bytes));
+  });
+
+  testWidgets('リサイズ ON + WebP OFF では各ファイルを 1 回ずつ 2048px・WebP 変換なしで処理して送信する', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1':
+          '{"autoResizeUploadImages":true,"convertUploadImagesToWebp":false}',
+    });
+    final calls = <({String name, int? maxDimension, bool convert})>[];
+    final container = ProviderContainer(
+      overrides: [
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          calls.add((
+            name: name,
+            maxDimension: maxDimension,
+            convert: convertJpegAndPngToWebp,
+          ));
+          return (
+            bytes: Uint8List.fromList([...bytes, 0xAA]),
+            name: 'processed-$name',
+          );
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'first.jpg', bytes: makeJpeg(100, 100)),
+      (name: 'second.png', bytes: makePng(120, 120)),
+    ]);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+    expect(calls, hasLength(2));
+    expect(calls.map((c) => c.name), ['first.jpg', 'second.png']);
+    for (final c in calls) {
+      expect(c.maxDimension, kDefaultMaxImageDimension);
+      expect(c.convert, isFalse);
+    }
+    expect(sentFiles.map((f) => f.name), [
+      'processed-first.jpg',
+      'processed-second.png',
+    ]);
+    expect(sentFiles[0].bytes, orderedEquals([...pending[0].bytes, 0xAA]));
+    expect(sentFiles[1].bytes, orderedEquals([...pending[1].bytes, 0xAA]));
+  });
+
+  testWidgets('リサイズ OFF + WebP ON では各ファイルを 1 回ずつ最大辺指定なし・WebP 変換ありで処理して送信する', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1':
+          '{"autoResizeUploadImages":false,"convertUploadImagesToWebp":true}',
+    });
+    final calls = <({String name, int? maxDimension, bool convert})>[];
+    final container = ProviderContainer(
+      overrides: [
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          calls.add((
+            name: name,
+            maxDimension: maxDimension,
+            convert: convertJpegAndPngToWebp,
+          ));
+          final stem = name.substring(0, name.lastIndexOf('.'));
+          return (
+            bytes: Uint8List.fromList([...bytes, 0xBB]),
+            name: '$stem.webp',
+          );
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'first.jpg', bytes: makeJpeg(100, 100)),
+      (name: 'second.png', bytes: makePng(120, 120)),
+    ]);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+    expect(calls, hasLength(2));
+    expect(calls.map((c) => c.name), ['first.jpg', 'second.png']);
+    for (final c in calls) {
+      expect(c.maxDimension, isNull);
+      expect(c.convert, isTrue);
+    }
+    expect(sentFiles.map((f) => f.name), ['first.webp', 'second.webp']);
+    expect(sentFiles[0].bytes, orderedEquals([...pending[0].bytes, 0xBB]));
+    expect(sentFiles[1].bytes, orderedEquals([...pending[1].bytes, 0xBB]));
+  });
+
+  testWidgets('リサイズ ON + WebP ON では各ファイルを 1 回ずつ 2048px・WebP 変換ありで処理して送信する', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1':
+          '{"autoResizeUploadImages":true,"convertUploadImagesToWebp":true}',
+    });
+    final calls = <({String name, int? maxDimension, bool convert})>[];
+    final container = ProviderContainer(
+      overrides: [
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          calls.add((
+            name: name,
+            maxDimension: maxDimension,
+            convert: convertJpegAndPngToWebp,
+          ));
+          final stem = name.substring(0, name.lastIndexOf('.'));
+          return (
+            bytes: Uint8List.fromList([...bytes, 0xCC]),
+            name: '$stem.webp',
+          );
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'first.jpg', bytes: makeJpeg(100, 100)),
+      (name: 'second.png', bytes: makePng(120, 120)),
+    ]);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+    expect(calls, hasLength(2));
+    expect(calls.map((c) => c.name), ['first.jpg', 'second.png']);
+    for (final c in calls) {
+      expect(c.maxDimension, kDefaultMaxImageDimension);
+      expect(c.convert, isTrue);
+    }
+    expect(sentFiles.map((f) => f.name), ['first.webp', 'second.webp']);
+    expect(sentFiles[0].bytes, orderedEquals([...pending[0].bytes, 0xCC]));
+    expect(sentFiles[1].bytes, orderedEquals([...pending[1].bytes, 0xCC]));
+  });
+
+  testWidgets('複数添付で 1 件目の WebP 変換だけ例外になっても 1 件目は元のまま・2 件目は変換結果で順番に送信する', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1': '{"convertUploadImagesToWebp":true}',
+    });
+    final records = <lg.LogRecord>[];
+    final sub = lg.Logger('chat').onRecord.listen(records.add);
+    addTearDown(sub.cancel);
+    var processorCalls = 0;
+    final container = ProviderContainer(
+      overrides: [
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          processorCalls++;
+          if (processorCalls == 1) {
+            throw StateError('first conversion failed');
+          }
+          final stem = name.substring(0, name.lastIndexOf('.'));
+          return (
+            bytes: Uint8List.fromList([...bytes, 0xDD]),
+            name: '$stem.webp',
+          );
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'first.jpg', bytes: makeJpeg(100, 100)),
+      (name: 'second.jpg', bytes: makeJpeg(120, 120)),
+    ]);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    final sentFiles = mockSendFileEvents();
+
+    await tapSendAndWait(tester, () => sentFiles.length == 2);
+
+    expect(processorCalls, 2);
+    expect(sentFiles.map((f) => f.name), ['first.jpg', 'second.webp']);
+    expect(sentFiles[0].bytes, orderedEquals(pending[0].bytes));
+    expect(sentFiles[1].bytes, orderedEquals([...pending[1].bytes, 0xDD]));
+    expect(
+      records.any(
+        (r) =>
+            r.level == lg.Level.WARNING &&
+            r.message.contains('画像の前処理に失敗したため元の画像を送信します (first.jpg)'),
+      ),
+      isTrue,
+    );
+    expect(find.textContaining('送信できませんでした'), findsNothing);
+    expect(
+      container.read(composerUiProvider('!room:example.org')).pending,
+      isEmpty,
+    );
+    expect(
+      container.read(composerUiProvider('!room:example.org')).sending,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('1 件目の送信待機中に Composer を dispose すると 2 件目の画像処理と送信を行わない', (
+    tester,
+  ) async {
+    var processorCalls = 0;
+    var sendCalls = 0;
+    final firstSendCompleter = Completer<EventId?>();
+    when(
+      () => room.sendFileEvent(
+        any(),
+        threadRootEventId: any(named: 'threadRootEventId'),
+        threadLastEventId: any(named: 'threadLastEventId'),
+      ),
+    ).thenAnswer((invocation) {
+      sendCalls++;
+      if (sendCalls == 1) return firstSendCompleter.future;
+      return Future.value(EventId('\$sent$sendCalls'));
+    });
+    final container = ProviderContainer(
+      overrides: [
+        uploadImageProcessorProvider.overrideWithValue((
+          bytes, {
+          required name,
+          required maxDimension,
+          required convertJpegAndPngToWebp,
+        }) async {
+          processorCalls++;
+          return (bytes: bytes, name: name);
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'first.jpg', bytes: makeJpeg(100, 100)),
+      (name: 'second.jpg', bytes: makeJpeg(120, 120)),
+    ]);
+
+    await tester.tap(find.byKey(const Key('composer.send')));
+    await waitForPump(
+      tester,
+      () => sendCalls == 1,
+      reason: 'first sendFileEvent',
+    );
+    expect(processorCalls, 1);
+
+    // 1 件目の送信待機中に Composer を破棄する。
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          scaffoldMessengerKey: rootMessengerKey,
+          home: const Scaffold(body: SizedBox.shrink()),
+        ),
+      ),
+    );
+
+    firstSendCompleter.complete(const EventId(r'$first'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(processorCalls, 1);
+    expect(sendCalls, 1);
+  });
+
+  test('既定の uploadImageProcessorProvider は破損・非画像データをそのまま返す', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final process = container.read(uploadImageProcessorProvider);
     final samples = [
       Uint8List.fromList([1, 2, 3, 4]),
       Uint8List.fromList([
@@ -561,11 +1116,14 @@ void main() {
       ]),
     ];
     for (final bytes in samples) {
-      final result = await resize(
+      final result = await process(
         bytes,
+        name: 'broken.png',
         maxDimension: kDefaultMaxImageDimension,
+        convertJpegAndPngToWebp: true,
       );
-      expect(result, orderedEquals(bytes));
+      expect(result.bytes, orderedEquals(bytes));
+      expect(result.name, 'broken.png');
     }
   });
 }

@@ -340,5 +340,87 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'convertUploadImagesToWebp は既定で false、JSON 往復でき、欠落・型不正は false になる',
+      () async {
+        const d = GeneralSettings();
+        expect(d.convertUploadImagesToWebp, isFalse);
+
+        final enabled = d.copyWith(convertUploadImagesToWebp: true);
+        expect(enabled.toJson()['convertUploadImagesToWebp'], isTrue);
+        expect(
+          GeneralSettings.fromJson(enabled.toJson()).convertUploadImagesToWebp,
+          isTrue,
+        );
+        expect(
+          GeneralSettings.fromJson(const {'convertUploadImagesToWebp': false})
+              .convertUploadImagesToWebp,
+          isFalse,
+        );
+
+        for (final raw in [
+          '{}',
+          '{"imageAutoLoadMode": "never"}',
+          '{"convertUploadImagesToWebp": "true"}',
+          '{"convertUploadImagesToWebp": 1}',
+          '{"convertUploadImagesToWebp": null}',
+        ]) {
+          SharedPreferences.setMockInitialValues({'general_settings.v1': raw});
+          final c = ProviderContainer();
+          addTearDown(c.dispose);
+          expect(
+            (await c.read(generalSettingsProvider.future))
+                .convertUploadImagesToWebp,
+            isFalse,
+            reason: raw,
+          );
+        }
+
+        SharedPreferences.setMockInitialValues({
+          'general_settings.v1':
+              '{"imageAutoLoadMode": "never", "autoWatchVideoStreams": true}',
+        });
+        final c = ProviderContainer();
+        addTearDown(c.dispose);
+        final loaded = await c.read(generalSettingsProvider.future);
+        expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
+        expect(loaded.autoWatchVideoStreams, isTrue);
+        expect(loaded.autoResizeUploadImages, isTrue);
+        expect(loaded.convertUploadImagesToWebp, isFalse);
+      },
+    );
+
+    test('GeneralSettingsNotifier が convertUploadImagesToWebp を SharedPreferences へ保存・復元する', () async {
+      SharedPreferences.setMockInitialValues({});
+      final c1 = ProviderContainer();
+      addTearDown(c1.dispose);
+      expect(
+        (await c1.read(generalSettingsProvider.future))
+            .convertUploadImagesToWebp,
+        isFalse,
+      );
+
+      await c1
+          .read(generalSettingsProvider.notifier)
+          .change((s) => s.copyWith(convertUploadImagesToWebp: true));
+      expect(
+        c1.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
+        isTrue,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('general_settings.v1'),
+        contains('"convertUploadImagesToWebp":true'),
+      );
+
+      final c2 = ProviderContainer();
+      addTearDown(c2.dispose);
+      expect(
+        (await c2.read(generalSettingsProvider.future))
+            .convertUploadImagesToWebp,
+        isTrue,
+      );
+    });
   });
 }

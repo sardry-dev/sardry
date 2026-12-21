@@ -181,6 +181,14 @@ class AppLocalizationsJa extends AppLocalizations {
       '長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします';
 
   @override
+  String get settingsGeneralConvertUploadImagesToWebp =>
+      'JPEG・PNG を WebP に変換してアップロードする';
+
+  @override
+  String get settingsGeneralConvertUploadImagesToWebpSub =>
+      '送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）';
+
+  @override
   String get settingsGeneralVoiceTitle => 'ボイスチャット';
 
   @override

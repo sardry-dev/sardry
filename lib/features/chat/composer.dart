@@ -319,15 +319,16 @@ class _ComposerState extends ConsumerState<Composer> {
     var textSent = false;
     try {
       var autoResizeUploadImages = false;
-      UploadImageResizer? resizeImage;
+      var convertUploadImagesToWebp = false;
+      UploadImageProcessor? processImage;
       if (files.isNotEmpty) {
-        // 添付がある場合のみ設定とリサイザーを解決する。テキストのみの送信は
-        // 設定の読み込み完了を待たない。
+        // 添付がある場合のみ設定と画像プロセッサーを解決する。テキストのみの
+        // 送信は設定の読み込み完了を待たない。
         final generalSettingsState = ref.read(generalSettingsProvider);
         final generalSettingsFuture = generalSettingsState.hasValue
             ? null
             : ref.read(generalSettingsProvider.future);
-        resizeImage = ref.read(uploadImageResizerProvider);
+        processImage = ref.read(uploadImageProcessorProvider);
         final generalSettings = generalSettingsState.hasValue
             ? generalSettingsState.requireValue
             : await generalSettingsFuture!.catchError(
@@ -335,23 +336,33 @@ class _ComposerState extends ConsumerState<Composer> {
               );
         if (!mounted) return;
         autoResizeUploadImages = generalSettings.autoResizeUploadImages;
+        convertUploadImagesToWebp = generalSettings.convertUploadImagesToWebp;
       }
       for (final f in files) {
+        if (!mounted) return;
         var uploadBytes = f.bytes;
-        if (autoResizeUploadImages) {
+        var uploadName = f.name;
+        if (autoResizeUploadImages || convertUploadImagesToWebp) {
           try {
-            uploadBytes = await resizeImage!(
+            final prepared = await processImage!(
               f.bytes,
-              maxDimension: kDefaultMaxImageDimension,
+              name: f.name,
+              maxDimension: autoResizeUploadImages
+                  ? kDefaultMaxImageDimension
+                  : null,
+              convertJpegAndPngToWebp: convertUploadImagesToWebp,
             );
+            uploadBytes = prepared.bytes;
+            uploadName = prepared.name;
           } catch (e, s) {
-            // リサイズは best-effort。失敗しても元バイト列で送信を続ける。
-            log('chat').warning('画像のリサイズに失敗したため元の画像を送信します (${f.name})', e, s);
+            // 画像前処理は best-effort。失敗しても元バイト列・元ファイル名で
+            // 送信を続ける。
+            log('chat').warning('画像の前処理に失敗したため元の画像を送信します (${f.name})', e, s);
           }
         }
         if (!mounted) return;
         await room.sendFileEvent(
-          MatrixFile.fromMimeType(bytes: uploadBytes, name: f.name),
+          MatrixFile.fromMimeType(bytes: uploadBytes, name: uploadName),
           threadRootEventId: threadRoot,
           threadLastEventId: threadLast,
         );

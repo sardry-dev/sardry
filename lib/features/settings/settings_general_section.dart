@@ -92,6 +92,42 @@ class SettingsGeneralSection extends ConsumerWidget {
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        MvCard(
+          shadow: false,
+          color: MvColors.cardRaised,
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          child: MergeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.settingsGeneralConvertUploadImagesToWebp,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      Text(
+                        l10n.settingsGeneralConvertUploadImagesToWebpSub,
+                        style: MvText.handle,
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  key: const Key('settings.convertUploadImagesToWebp'),
+                  value: s.convertUploadImagesToWebp,
+                  onChanged: (v) => unawaited(
+                    n.change(
+                      (cur) => cur.copyWith(convertUploadImagesToWebp: v),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         const SizedBox(height: 24),
         Text(l10n.settingsGeneralVoiceTitle, style: MvText.section),
         const SizedBox(height: 10),

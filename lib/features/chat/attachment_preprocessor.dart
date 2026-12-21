@@ -1,4 +1,4 @@
-// 添付ファイルの前処理（HEIC 変換・EXIF 除去・確認ダイアログ）と送信時の画像リサイズ。
+// 添付ファイルの前処理（HEIC 変換・EXIF 除去・確認ダイアログ）と送信時の画像リサイズ・WebP 変換。
 
 import 'dart:typed_data';
 
@@ -9,7 +9,8 @@ import 'package:sardry_image_tools/sardry_image_tools.dart'
         PreparedAttachment,
         RawAttachment,
         prepareAttachments,
-        resizeImageIfExceeds;
+        prepareImageForUpload,
+        replaceExtensionWithWebp;
 
 import '../../app/l10n.dart';
 import '../../core/logging.dart';
@@ -32,23 +33,38 @@ final attachmentPreprocessorProvider = Provider<ComposerAttachmentPreprocessor>(
   (ref) => prepareAttachmentsForComposer,
 );
 
-/// 送信時の画像自動リサイズ関数の型。
-typedef UploadImageResizer = Future<Uint8List> Function(
+/// 送信時に前処理された添付ファイル（バイト列とファイル名）。
+typedef PreparedUploadFile = ({Uint8List bytes, String name});
+
+/// 送信時の 1 パス画像変換（縮小・WebP 変換）関数の型。
+typedef UploadImageProcessor = Future<PreparedUploadFile> Function(
   Uint8List bytes, {
-  required int maxDimension,
+  required String name,
+  required int? maxDimension,
+  required bool convertJpegAndPngToWebp,
 });
 
-/// テストで差し替え可能な送信時の画像リサイズ処理。
-final uploadImageResizerProvider = Provider<UploadImageResizer>(
-  (ref) => (bytes, {required maxDimension}) async {
-    final result = await resizeImageIfExceeds(
-      bytes,
-      maxDimension: maxDimension,
-      onWarning: (message, [error, stackTrace]) =>
-          log('chat').warning(message, error, stackTrace),
-    );
-    return result.bytes;
-  },
+/// テストで差し替え可能な送信時の画像前処理。
+final uploadImageProcessorProvider = Provider<UploadImageProcessor>(
+  (ref) =>
+      (
+        bytes, {
+        required name,
+        required maxDimension,
+        required convertJpegAndPngToWebp,
+      }) async {
+        final result = await prepareImageForUpload(
+          bytes,
+          maxDimension: maxDimension,
+          convertJpegAndPngToWebp: convertJpegAndPngToWebp,
+          onWarning: (message, [error, stackTrace]) =>
+              log('chat').warning(message, error, stackTrace),
+        );
+        final nextName = result.convertedToWebp
+            ? replaceExtensionWithWebp(name)
+            : name;
+        return (bytes: result.bytes, name: nextName);
+      },
 );
 
 /// 未変換 HEIC の添付確認ダイアログ。承認なら `true`、拒否・外側タップなら `false` または `null`。
