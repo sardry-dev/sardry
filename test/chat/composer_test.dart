@@ -612,6 +612,76 @@ void main() {
           .pending;
       expect(pending.map((f) => f.name), ['second.txt']);
     });
+
+    testWidgets('各タイルの key は対応する PendingFile の ObjectKey である', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'first.txt', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'second.txt', bytes: Uint8List.fromList([2])),
+        FakePlatformFile(name: 'third.txt', bytes: Uint8List.fromList([3])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 3,
+        reason: 'PendingAttachmentTile x3',
+      );
+
+      final pending = container
+          .read(composerUiProvider('!room:example.org'))
+          .pending;
+      final tiles = tester
+          .widgetList<PendingAttachmentTile>(find.byType(PendingAttachmentTile))
+          .toList();
+      expect(tiles, hasLength(3));
+      for (var i = 0; i < tiles.length; i++) {
+        expect(tiles[i].key, ObjectKey(pending[i]));
+      }
+    });
+
+    testWidgets('先頭の添付を削除しても残りのタイルの Element が維持される', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'first.txt', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'second.txt', bytes: Uint8List.fromList([2])),
+        FakePlatformFile(name: 'third.txt', bytes: Uint8List.fromList([3])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 3,
+        reason: 'PendingAttachmentTile x3',
+      );
+
+      final tilesBefore = find
+          .byType(PendingAttachmentTile)
+          .evaluate()
+          .toList();
+      expect(tilesBefore, hasLength(3));
+      final keptElements = tilesBefore.sublist(1);
+
+      await tester.tap(
+        find.byKey(const Key('composer.pendingAttachment.remove.0')),
+      );
+      await tester.pumpAndSettle();
+
+      final remainingTiles = find.byType(PendingAttachmentTile);
+      expect(remainingTiles, findsNWidgets(2));
+      expect(tester.element(remainingTiles.at(0)), same(keptElements[0]));
+      expect(tester.element(remainingTiles.at(1)), same(keptElements[1]));
+      final pending = container
+          .read(composerUiProvider('!room:example.org'))
+          .pending;
+      expect(pending.map((f) => f.name), ['second.txt', 'third.txt']);
+    });
   });
 
   group('メンション補完', () {

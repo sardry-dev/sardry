@@ -72,6 +72,7 @@ class PendingAttachmentStrip extends StatelessWidget {
             for (var i = 0; i < files.length; i++) ...[
               if (i > 0) const SizedBox(width: 8),
               PendingAttachmentTile(
+                key: ObjectKey(files[i]),
                 index: i,
                 file: files[i],
                 onRemove: () => onRemove(files[i]),
