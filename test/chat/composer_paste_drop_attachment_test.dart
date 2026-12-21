@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/pending_attachment_strip.dart';
 import 'package:sardry/platform/heic_converter.dart';
 
 import 'composer_attachment_test_helpers.dart';
@@ -53,8 +54,8 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await waitForPump(
       tester,
-      () => find.byType(InputChip).evaluate().isNotEmpty,
-      reason: 'InputChip',
+      () => find.byType(PendingAttachmentTile).evaluate().isNotEmpty,
+      reason: 'PendingAttachmentTile',
     );
 
     expect(find.byType(AlertDialog), findsNothing);

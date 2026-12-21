@@ -21,12 +21,12 @@ import '../../app/theme.dart';
 import '../../core/logging.dart';
 import '../../platform/heic_converter.dart';
 import 'attachment_preprocessor.dart';
-import 'attachments.dart';
 import 'chat_settings.dart';
 import 'composer_state.dart';
 import 'composer_ui_state.dart';
 import 'mention_list.dart';
 import 'message_tile.dart';
+import 'pending_attachment_strip.dart';
 import 'pending_file.dart';
 import 'reactions.dart';
 import 'target_bar.dart';
@@ -415,25 +415,9 @@ class _ComposerState extends ConsumerState<Composer> {
           if (!target.isEmpty)
             TargetBar(target: target, onCancel: _cancelTarget),
           if (ui.pending.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final f in List.of(ui.pending))
-                    InputChip(
-                      avatar: const Icon(Icons.attach_file, size: 16),
-                      label: Text(
-                        '${f.name}（${formatBytes(f.bytes.length)}）',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onDeleted: () => _ui.removePending(f),
-                      backgroundColor: MvColors.cardRaised,
-                      side: const BorderSide(color: MvColors.border),
-                    ),
-                ],
-              ),
+            PendingAttachmentStrip(
+              files: ui.pending,
+              onRemove: _ui.removePending,
             ),
           TextField(
             key: const Key('composer.input'),

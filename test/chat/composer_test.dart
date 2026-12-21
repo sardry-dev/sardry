@@ -1,6 +1,7 @@
 // Composer の添付選択・送信失敗時の復元（Issue #7 / #39）の Widget テスト。
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +12,9 @@ import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/app.dart';
 import 'package:sardry/features/chat/attachment_preprocessor.dart';
 import 'package:sardry/features/chat/composer_state.dart';
+import 'package:sardry/features/chat/composer_ui_state.dart';
 import 'package:sardry/features/chat/mention_list.dart';
+import 'package:sardry/features/chat/pending_attachment_strip.dart';
 
 import 'composer_attachment_test_helpers.dart';
 
@@ -151,8 +154,11 @@ void main() {
     await tester.tap(find.byTooltip('ファイルを添付'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('first.png'), findsOneWidget);
-    expect(find.textContaining('second.png'), findsOneWidget);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending.map((f) => f.name), ['first.png', 'second.png']);
+    expect(find.byType(PendingAttachmentTile), findsNWidgets(2));
 
     await tester.enterText(
       find.byKey(const Key('composer.input')),
@@ -161,8 +167,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('first.png'), findsNothing);
-    expect(find.textContaining('second.png'), findsOneWidget);
+    final remaining = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(remaining.map((f) => f.name), ['second.png']);
+    expect(find.byType(PendingAttachmentTile), findsOneWidget);
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -202,7 +211,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('ok.txt'), findsNothing);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
+    expect(
+      container.read(composerUiProvider('!room:example.org')).pending,
+      isEmpty,
+    );
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -223,7 +236,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('bad.bin'), findsOneWidget); // SnackBar
-    expect(find.textContaining('good.txt'), findsOneWidget); // InputChip
+    expect(find.byType(PendingAttachmentTile), findsOneWidget);
+    expect(
+      container
+          .read(composerUiProvider('!room:example.org'))
+          .pending
+          .map((f) => f.name),
+      contains('good.txt'),
+    );
     expect(find.textContaining('ファイルを読み込めませんでした'), findsOneWidget);
   });
 
@@ -314,8 +334,11 @@ void main() {
       container.read(composerTargetProvider('!room:example.org')).isEmpty,
       isTrue,
     );
-    expect(find.textContaining('old.png'), findsOneWidget);
-    expect(find.textContaining('new.png'), findsOneWidget);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending.map((f) => f.name), ['old.png', 'new.png']);
+    expect(find.byType(PendingAttachmentTile), findsNWidgets(2));
   });
 
   testWidgets('添付送信成功後にテキスト送信のみ失敗した場合、送信済み添付は再添付されず本文と返信先のみ復元される', (
@@ -358,7 +381,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('sent.png'), findsNothing);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
+    expect(
+      container.read(composerUiProvider('!room:example.org')).pending,
+      isEmpty,
+    );
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -398,7 +425,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('only_file.png'), findsOneWidget);
+    expect(find.byType(PendingAttachmentTile), findsOneWidget);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending.single.name, 'only_file.png');
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -419,7 +450,7 @@ void main() {
     fakePicker.nextFiles = const [];
     await tester.tap(find.byTooltip('ファイルを添付'));
     await tester.pumpAndSettle();
-    expect(find.byType(InputChip), findsNothing);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
 
     // 例外送出
     fakePicker.pickError = Exception('picker error');
@@ -448,7 +479,139 @@ void main() {
 
     expect(find.textContaining('添付ファイルを処理できませんでした'), findsOneWidget);
     expect(find.textContaining('preprocess failed'), findsOneWidget);
-    expect(find.byType(InputChip), findsNothing);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
+  });
+
+  group('添付タイル表示', () {
+    testWidgets('画像添付はタイル内にサムネイルを表示しファイル名を表示しない', (tester) async {
+      final pngBytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      );
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'photo.png', bytes: pngBytes),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().isNotEmpty,
+        reason: 'PendingAttachmentTile',
+      );
+
+      expect(find.byType(PendingAttachmentTile), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PendingAttachmentTile),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('photo.png'), findsNothing);
+    });
+
+    testWidgets('非画像ファイルは種類別アイコンのみ表示しファイル名を表示しない', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'doc.pdf', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'clip.mp4', bytes: Uint8List.fromList([2])),
+        FakePlatformFile(name: 'voice.mp3', bytes: Uint8List.fromList([3])),
+        FakePlatformFile(name: 'data.bin', bytes: Uint8List.fromList([4])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 4,
+        reason: 'PendingAttachmentTile x4',
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(PendingAttachmentTile),
+          matching: find.byType(Image),
+        ),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.audiotrack), findsOneWidget);
+      expect(find.byIcon(Icons.insert_drive_file_outlined), findsOneWidget);
+      for (final name in ['doc.pdf', 'clip.mp4', 'voice.mp3', 'data.bin']) {
+        expect(find.textContaining(name), findsNothing);
+      }
+    });
+
+    testWidgets('壊れた画像ファイルはフォールバックアイコンを表示する', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(
+          name: 'broken.png',
+          bytes: Uint8List.fromList([1, 2, 3]),
+        ),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().isNotEmpty,
+        reason: 'PendingAttachmentTile',
+      );
+      await waitForPump(
+        tester,
+        () =>
+            find.byIcon(Icons.insert_drive_file_outlined).evaluate().isNotEmpty,
+        reason: 'fallback icon',
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(PendingAttachmentTile),
+          matching: find.byIcon(Icons.insert_drive_file_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('broken.png'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('タイルの削除ボタンで該当の添付だけ削除できる', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'first.txt', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'second.txt', bytes: Uint8List.fromList([2])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 2,
+        reason: 'PendingAttachmentTile x2',
+      );
+
+      await tester.tap(
+        find.byKey(const Key('composer.pendingAttachment.remove.0')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PendingAttachmentTile), findsOneWidget);
+      final pending = container
+          .read(composerUiProvider('!room:example.org'))
+          .pending;
+      expect(pending.map((f) => f.name), ['second.txt']);
+    });
   });
 
   group('メンション補完', () {
