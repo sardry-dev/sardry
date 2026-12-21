@@ -15,6 +15,7 @@ import 'package:sardry/features/chat/composer_state.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
 import 'package:sardry/features/chat/mention_list.dart';
 import 'package:sardry/features/chat/pending_attachment_strip.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'composer_attachment_test_helpers.dart';
 
@@ -26,6 +27,7 @@ void main() {
   late FakeFilePicker fakePicker;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     harness = ComposerTestHarness();
     room = harness.room;
     fakePicker = harness.fakePicker;
@@ -139,7 +141,6 @@ void main() {
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) async {
       callCount++;
@@ -187,7 +188,6 @@ void main() {
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) async => const EventId(r'$file1'));
     when(
@@ -296,7 +296,6 @@ void main() {
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) => completer.future);
 
@@ -353,7 +352,6 @@ void main() {
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) async => const EventId(r'$file_ok'));
     when(
@@ -406,7 +404,6 @@ void main() {
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenThrow(Exception('upload failed'));
 

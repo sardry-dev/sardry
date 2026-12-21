@@ -256,5 +256,89 @@ void main() {
       expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
       expect(loaded.autoWatchVideoStreams, isTrue);
     });
+
+    test(
+      '旧バージョン JSON（autoResizeUploadImages 欠落）は他の設定を保持しつつ既定で true になる',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'general_settings.v1':
+              '{"imageAutoLoadMode": "never", "autoWatchVideoStreams": true}',
+        });
+        final c = ProviderContainer();
+        addTearDown(c.dispose);
+        final loaded = await c.read(generalSettingsProvider.future);
+        expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
+        expect(loaded.autoWatchVideoStreams, isTrue);
+        expect(loaded.autoResizeUploadImages, isTrue);
+      },
+    );
+
+    test(
+      'autoResizeUploadImages は既定で true、JSON 往復でき、欠落・型不正は true になる',
+      () async {
+        const d = GeneralSettings();
+        expect(d.autoResizeUploadImages, isTrue);
+
+        final disabled = d.copyWith(autoResizeUploadImages: false);
+        expect(disabled.toJson()['autoResizeUploadImages'], isFalse);
+        expect(
+          GeneralSettings.fromJson(disabled.toJson()).autoResizeUploadImages,
+          isFalse,
+        );
+        expect(
+          GeneralSettings.fromJson(const {'autoResizeUploadImages': true})
+              .autoResizeUploadImages,
+          isTrue,
+        );
+
+        for (final raw in [
+          '{}',
+          '{"imageAutoLoadMode": "never"}',
+          '{"autoResizeUploadImages": "false"}',
+          '{"autoResizeUploadImages": 0}',
+          '{"autoResizeUploadImages": null}',
+        ]) {
+          SharedPreferences.setMockInitialValues({'general_settings.v1': raw});
+          final c = ProviderContainer();
+          addTearDown(c.dispose);
+          expect(
+            (await c.read(generalSettingsProvider.future))
+                .autoResizeUploadImages,
+            isTrue,
+            reason: raw,
+          );
+        }
+      },
+    );
+
+    test('GeneralSettingsNotifier が autoResizeUploadImages を SharedPreferences へ保存・復元する', () async {
+      SharedPreferences.setMockInitialValues({});
+      final c1 = ProviderContainer();
+      addTearDown(c1.dispose);
+      expect(
+        (await c1.read(generalSettingsProvider.future)).autoResizeUploadImages,
+        isTrue,
+      );
+
+      await c1
+          .read(generalSettingsProvider.notifier)
+          .change((s) => s.copyWith(autoResizeUploadImages: false));
+      expect(
+        c1.read(generalSettingsProvider).value?.autoResizeUploadImages,
+        isFalse,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('general_settings.v1'),
+        contains('"autoResizeUploadImages":false'),
+      );
+
+      final c2 = ProviderContainer();
+      addTearDown(c2.dispose);
+      expect(
+        (await c2.read(generalSettingsProvider.future)).autoResizeUploadImages,
+        isFalse,
+      );
+    });
   });
 }

@@ -1,17 +1,23 @@
-// 添付ファイルの前処理（HEIC 変換・EXIF 除去・確認ダイアログ）。
+// 添付ファイルの前処理（HEIC 変換・EXIF 除去・確認ダイアログ）と送信時の画像リサイズ。
+
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sardry_image_tools/sardry_image_tools.dart'
-    show PreparedAttachment, RawAttachment, prepareAttachments;
+    show
+        PreparedAttachment,
+        RawAttachment,
+        prepareAttachments,
+        resizeImageIfExceeds;
 
 import '../../app/l10n.dart';
 import '../../core/logging.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../platform/heic_converter.dart';
+import '../../platform/heic_converter.dart' show HeicToJpegConverter;
 
 export 'package:sardry_image_tools/sardry_image_tools.dart'
-    show PreparedAttachment, RawAttachment;
+    show PreparedAttachment, RawAttachment, kDefaultMaxImageDimension;
 
 /// 添付ファイルの前処理関数の型。
 typedef ComposerAttachmentPreprocessor =
@@ -24,6 +30,25 @@ typedef ComposerAttachmentPreprocessor =
 /// テストで差し替え可能な添付ファイルの前処理。
 final attachmentPreprocessorProvider = Provider<ComposerAttachmentPreprocessor>(
   (ref) => prepareAttachmentsForComposer,
+);
+
+/// 送信時の画像自動リサイズ関数の型。
+typedef UploadImageResizer = Future<Uint8List> Function(
+  Uint8List bytes, {
+  required int maxDimension,
+});
+
+/// テストで差し替え可能な送信時の画像リサイズ処理。
+final uploadImageResizerProvider = Provider<UploadImageResizer>(
+  (ref) => (bytes, {required maxDimension}) async {
+    final result = await resizeImageIfExceeds(
+      bytes,
+      maxDimension: maxDimension,
+      onWarning: (message, [error, stackTrace]) =>
+          log('chat').warning(message, error, stackTrace),
+    );
+    return result.bytes;
+  },
 );
 
 /// 未変換 HEIC の添付確認ダイアログ。承認なら `true`、拒否・外側タップなら `false` または `null`。

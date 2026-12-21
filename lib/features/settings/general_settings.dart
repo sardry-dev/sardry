@@ -62,6 +62,7 @@ class GeneralSettings with _$GeneralSettings {
   const GeneralSettings({
     this.imageAutoLoadMode = ImageAutoLoadMode.always,
     this.autoWatchVideoStreams = false,
+    this.autoResizeUploadImages = true,
   });
 
   factory GeneralSettings.fromJson(Map<String, Object?> j) => GeneralSettings(
@@ -69,14 +70,19 @@ class GeneralSettings with _$GeneralSettings {
     autoWatchVideoStreams: j['autoWatchVideoStreams'] is bool
         ? j['autoWatchVideoStreams']! as bool
         : false,
+    autoResizeUploadImages: j['autoResizeUploadImages'] is bool
+        ? j['autoResizeUploadImages']! as bool
+        : true,
   );
 
   final ImageAutoLoadMode imageAutoLoadMode;
   final bool autoWatchVideoStreams;
+  final bool autoResizeUploadImages;
 
   Map<String, Object?> toJson() => {
     'imageAutoLoadMode': imageAutoLoadMode.name,
     'autoWatchVideoStreams': autoWatchVideoStreams,
+    'autoResizeUploadImages': autoResizeUploadImages,
   };
 }
 

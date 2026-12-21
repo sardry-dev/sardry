@@ -187,6 +187,64 @@ void main() {
     );
   });
 
+  testWidgets('画像のアップロード自動リサイズスイッチを切り替え・永続化できる', (tester) async {
+    final container = await pumpSettings(tester);
+
+    expect(find.text(l10n.settingsGeneralImageUploadTitle), findsOneWidget);
+    expect(
+      find.text(l10n.settingsGeneralAutoResizeUploadImages),
+      findsOneWidget,
+    );
+    expect(
+      find.text(l10n.settingsGeneralAutoResizeUploadImagesSub),
+      findsOneWidget,
+    );
+    expect(
+      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+      isTrue,
+    );
+
+    final toggle = find.byKey(const Key('settings.autoResizeUploadImages'));
+    await tester.ensureVisible(toggle);
+    final switchWidget = tester.widget<Switch>(toggle);
+    expect(switchWidget.value, isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+      isFalse,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('general_settings.v1'),
+      contains('"autoResizeUploadImages":false'),
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+      isTrue,
+    );
+  });
+
+  testWidgets('画像のアップロードセクションは画像の読み込みの直後に表示される', (tester) async {
+    await pumpSettings(tester);
+
+    final imageLoadY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralImageLoadTitle))
+        .dy;
+    final imageUploadY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralImageUploadTitle))
+        .dy;
+    final voiceY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralVoiceTitle))
+        .dy;
+    expect(imageLoadY, lessThan(imageUploadY));
+    expect(imageUploadY, lessThan(voiceY));
+  });
+
   testWidgets('広い画面でボイスチャット映像配信の自動再生スイッチを切り替え・永続化できる', (tester) async {
     final container = await pumpSettings(tester);
 

@@ -397,6 +397,24 @@ abstract class AppLocalizations {
   /// **'すべての回線で画像を自動で読み込まず、ボタンから表示します'**
   String get imageAutoLoadNeverDescription;
 
+  /// No description provided for @settingsGeneralImageUploadTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'画像のアップロード'**
+  String get settingsGeneralImageUploadTitle;
+
+  /// No description provided for @settingsGeneralAutoResizeUploadImages.
+  ///
+  /// In ja, this message translates to:
+  /// **'大きい画像を自動でリサイズする'**
+  String get settingsGeneralAutoResizeUploadImages;
+
+  /// No description provided for @settingsGeneralAutoResizeUploadImagesSub.
+  ///
+  /// In ja, this message translates to:
+  /// **'長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします'**
+  String get settingsGeneralAutoResizeUploadImagesSub;
+
   /// No description provided for @settingsGeneralVoiceTitle.
   ///
   /// In ja, this message translates to:
