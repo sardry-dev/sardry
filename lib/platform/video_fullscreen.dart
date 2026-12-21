@@ -1,6 +1,6 @@
 // 動画配信のフルスクリーン表示で OS 側のウィンドウ／システム UI を切り替える。
 //
-// - デスクトップ（Linux / Windows）: OS ウィンドウを真のフルスクリーンにする。
+// - デスクトップ（Linux / Windows / macOS）: OS ウィンドウを真のフルスクリーンにする。
 //   Flutter の最大化ではなく [Window.isFullScreen] を使い、入る前の状態を保存して
 //   自分が変更したときだけ終了時に戻す。
 // - Android: システム UI を隠す immersiveSticky にし、終了時に edgeToEdge へ戻す。
@@ -66,7 +66,7 @@ class _AndroidVideoFullscreenSession extends VideoFullscreenSession {
 
 /// 動画配信のフルスクリーン表示に入り、終了用のセッションを返す。
 Future<VideoFullscreenSession> enterVideoFullscreen() async {
-  if (!kIsWeb && (Platform.isLinux || Platform.isWindows)) {
+  if (!kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS)) {
     try {
       final window = WindowManager.instance.getCurrent();
       if (window != null) {

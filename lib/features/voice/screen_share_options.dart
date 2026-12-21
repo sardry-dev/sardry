@@ -130,16 +130,21 @@ lk.VideoParameters _screenShareVideoParameters(
 };
 
 /// [BroadcastSettings] から画面共有のキャプチャオプションを組み立てる。
+///
+/// [captureAudio] はシステム音声をキャプチャできるプラットフォームかを呼び出し側が
+/// 判定して渡す（macOS の flutter_webrtc はシステム音声キャプチャ未対応）。
+/// null なら [BroadcastSettings.screenShareAudioEnabled] をそのまま使う。
 MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
   BroadcastSettings settings, {
   required String sourceId,
+  bool? captureAudio,
 }) {
   final resolution = settings.screenShareResolution;
   return MvScreenShareCaptureOptions(
     sourceId: sourceId,
     maxFrameRate: clampScreenShareFps(settings.screenShareFps).toDouble(),
     params: _screenShareVideoParameters(resolution),
-    captureScreenAudio: settings.screenShareAudioEnabled,
+    captureScreenAudio: captureAudio ?? settings.screenShareAudioEnabled,
     maxWidth: resolution.maxWidth,
     maxHeight: resolution.maxHeight,
     showCursor: settings.screenShareShowCursor,

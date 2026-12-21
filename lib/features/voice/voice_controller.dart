@@ -148,6 +148,7 @@ class VoiceController {
     CameraNetworkMonitor? cameraNetworkMonitor,
     ScreenShareTracksFactory? screenShareTracksFactory,
     DesktopSourcesFetcher? desktopSourcesFetcher,
+    bool? screenShareAudioSupported,
     VoiceSoundEffectPlayer? soundEffects,
     AppLocalizations Function()? l10n,
     Future<bool> Function()? requestBluetoothPermission,
@@ -210,6 +211,7 @@ class VoiceController {
     _screenShare = VoiceScreenShareController(
       tracksFactory: screenShareTracksFactory,
       desktopSourcesFetcher: desktopSourcesFetcher,
+      audioSupported: screenShareAudioSupported,
       room: () => _lkRoom,
       isConnected: () => _state.status == VoiceConnectionStatus.connected,
       generation: () => _generation,

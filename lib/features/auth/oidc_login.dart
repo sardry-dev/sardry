@@ -191,6 +191,8 @@ String defaultDeviceName() {
       ? 'Android'
       : Platform.isWindows
       ? 'Windows'
+      : Platform.isMacOS
+      ? 'macOS'
       : Platform.isLinux
       ? 'Linux'
       : Platform.operatingSystem;

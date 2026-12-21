@@ -205,6 +205,9 @@ void main() {
           screenShareUiSupported,
         ),
         voiceScreenShareNativePickerProvider.overrideWithValue(nativePicker),
+        voiceScreenShareAudioSupportedProvider.overrideWithValue(true),
+        voiceScreenShareNeedsScreenRecordingPermissionProvider
+            .overrideWithValue(false),
         screenShareNativePreviewBuilderProvider.overrideWithValue(
           (_) => const SizedBox.shrink(),
         ),
@@ -236,6 +239,8 @@ void main() {
     Size size = const Size(900, 1000),
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
     bool nativePicker = false,
+    bool audioSupported = true,
+    bool screenRecordingPermissionHint = false,
     Widget Function(lk.LocalVideoTrack track)? nativePreviewBuilder,
     ValueChanged<ScreenSharePickerResult?>? onResult,
   }) async {
@@ -251,6 +256,11 @@ void main() {
           () => _FixedBroadcastSettingsNotifier(broadcastSettings),
         ),
         voiceScreenShareNativePickerProvider.overrideWithValue(nativePicker),
+        voiceScreenShareAudioSupportedProvider.overrideWithValue(
+          audioSupported,
+        ),
+        voiceScreenShareNeedsScreenRecordingPermissionProvider
+            .overrideWithValue(screenRecordingPermissionHint),
       ],
     );
     addTearDown(container.dispose);
@@ -292,6 +302,7 @@ void main() {
     WidgetTester tester, {
     required bool screenShareUiSupported,
     BroadcastSettings initial = const BroadcastSettings(),
+    bool audioSupported = true,
     Size size = const Size(1000, 900),
   }) async {
     tester.view.physicalSize = size;
@@ -311,6 +322,9 @@ void main() {
         voiceCameraUiSupportedProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(
           screenShareUiSupported,
+        ),
+        voiceScreenShareAudioSupportedProvider.overrideWithValue(
+          audioSupported,
         ),
       ],
     );
@@ -832,6 +846,25 @@ void main() {
       );
     });
 
+    testWidgets('システム音声に未対応なら音声トグルを出さない', (tester) async {
+      await pumpPicker(tester, audioSupported: false);
+
+      expect(
+        find.byKey(const Key('screenSharePicker.audioToggle')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('画面収録の許可が必要な環境では一覧の有無にかかわらずヒントを出す', (tester) async {
+      await pumpPicker(tester, screenRecordingPermissionHint: true);
+
+      expect(
+        find.byKey(const Key('screenSharePicker.macPermissionHint')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.voiceScreenShareMacPermissionHint), findsOneWidget);
+    });
+
     testWidgets('解像度・FPS・ビットレート・コーデック・音声の変更が設定へ保存される', (tester) async {
       final container = await pumpPicker(tester);
 
@@ -1281,6 +1314,25 @@ void main() {
 
       expect(find.text(l10n.settingsSectionScreenShare), findsNothing);
       expect(find.byType(ScreenShareSettingsPage), findsNothing);
+    });
+
+    testWidgets('システム音声に未対応なら音声トグルを出さない', (tester) async {
+      await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+        audioSupported: false,
+      );
+      await tester.tap(find.text(l10n.settingsSectionScreenShare));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('screenShareSettings.audioToggle')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('screenShareSettings.cursorToggle')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('対応環境ではナビに出て、開くと設定項目が並ぶ', (tester) async {

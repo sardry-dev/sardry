@@ -1,7 +1,7 @@
 # Sardry
 
 チャットと常設のボイスチャンネルを備えた [Matrix](https://matrix.org) クライアントです。
-Flutter で書かれ、Linux・Windows・Android で動きます。
+Flutter で書かれ、Linux・Windows・macOS・Android で動きます。
 
 - **スペース = サーバー、ルーム = チャンネル**として表示します。スペースのサブスペースはカテゴリになります。
 - **ボイスチャンネル**は MatrixRTC（MSC4143）と LiveKit で動き、Element Call / Element X / Element Web と同じ通話に入れます。
@@ -33,14 +33,17 @@ Flutter で書かれ、Linux・Windows・Android で動きます。
 - **Linux / キーストア:** Secret Service（GNOME Keyring / KWallet）がない環境では、トークンを OS のキーストアに保存しません。
 - **Linux / 音声:** PulseAudio または PipeWire が必要です。音声デバイスがない環境では通話に参加できず、エラーが表示されます。
 - **Android:** バックグラウンドで通話を続けるため、通話中は通知を常に表示します（フォアグラウンドサービス）。メッセージ通知はアプリが動いている間だけ届きます。プッシュ通知（UnifiedPush / FCM）には未対応です。
+- **macOS:** 画面共有のシステム音声（ループバック）は未対応です。RNNoise と入力ゲインも未対応で、WebRTC のノイズ抑制にフォールバックします。Push-to-Talk のグローバルホットキーは未対応で、アプリにフォーカスがあるときだけ効きます。画面共有の「カーソルを表示」は常に有効です。初回の通話・画面共有で、マイクと画面収録の許可を求められます。配布物はアドホック署名のみ（Developer ID 署名・公証なし）のため、初回起動時に Gatekeeper の警告が出ます。Nightly を更新すると、Keychain のアクセス許可を再度求められることがあります。
 
 ## Nightly ビルドと更新の通知
 
-main の最新のコミットからビルドしたテスト版を、GitHub Releases の [`nightly`](https://github.com/shiroha-a/niboshi/releases/tag/nightly)（プレリリース）で配布しています。ダウンロードに GitHub のログインは要りません。Nightly は表示名 `Sardry Nightly`、アプリ ID `com.tomadoi.app.sardry.nightly` で、バージョンは `YYYY.MM.DD+<コミット数>` です。
+main の最新のコミットからビルドしたテスト版を、GitHub Releases の [`nightly`](https://github.com/shiroha-a/niboshi/releases/tag/nightly)（プレリリース）で配布しています。ダウンロードに GitHub のログインは要りません。Nightly は表示名 `Sardry Nightly`、アプリ ID `com.tomadoi.app.sardry.nightly`（macOS を除く）で、バージョンは `YYYY.MM.DD+<コミット数>` です。
 
 Android の arm64-v8a 向け Nightly は、自前の F-Droid リポジトリ `https://sardry-dev.github.io/sardry/repo` からもインストール・更新できます。F-Droid で配布するのは arm64-v8a のみで、それ以外の ABI（x86_64）は GitHub Releases の `nightly` に置かれます。設定と注意点は [docs/fdroid-repo.md](docs/fdroid-repo.md) を参照してください。
 
 Linux 向け Nightly は、tar.gz に加えて Debian 12（bookworm）以降で使える `.deb`（amd64 / arm64）も配布しています。パッケージ名は `sardry-nightly` で、`sardry` などほかのチャンネルと並べてインストールできます。
+
+macOS 向け Nightly は、Apple Silicon（arm64）向けの `.app` をまとめた dmg（`sardry-v<バージョン>-macos-arm64.dmg`）で配布しています。dmg をマウントし、実行中の Sardry を終了してから `Sardry.app` を Applications にドラッグするとインストールできます（既存の Sardry がある場合は Finder が置き換えを確認します）。完了後は dmg をイジェクトしてください。配布物は arm64 のみのため、Intel Mac では起動できません。macOS は PR / Nightly / Release で表示名とアプリ ID が共通（`Sardry` / `com.tomadoi.app.sardry`）のため、同じ Mac に複数チャンネルを並べて入れると上書きされます。アドホック署名のみで公証はしていないため、初回起動時に Gatekeeper の警告が出ます（システム設定 > プライバシーとセキュリティ から許可してください）。
 
 以前のアプリ（アプリ ID `dev.ast.matrixvoice`）からは自動更新されず、別アプリとしてインストールされます。ログイン状態や E2EE の鍵は引き継がれないため、必要なら先にバックアップし、旧アプリをアンインストールしてください。
 

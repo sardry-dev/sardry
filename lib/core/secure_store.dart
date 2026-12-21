@@ -2,7 +2,8 @@
 //
 // matrix SDK のデータベースに渡すと、トークン類を DB と OS のキーストアの両方に
 // 保存し、読むときはキーストアを優先する（DB が壊れても復旧できる）。
-// Linux は libsecret、Windows は資格情報マネージャー、Android は Keystore を使う。
+// Linux は libsecret、Windows は資格情報マネージャー、macOS は Keychain、
+// Android は Keystore を使う。
 
 import 'dart:io';
 
@@ -14,10 +15,18 @@ import 'logging.dart';
 
 class SecureStore {
   SecureStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? _defaultStorage;
+
+  static const _prefix = 'sardry.';
+
+  /// macOS は Data Protection Keychain を避け、provisioning 不要の通常 Keychain を使う。
+  /// Data Protection Keychain はアプリに Keychain アクセスグループ（署名・
+  /// entitlement）を要求するため、未署名の配布でも動く通常 Keychain を選ぶ。
+  static const _defaultStorage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
 
   final FlutterSecureStorage _storage;
-  static const _prefix = 'sardry.';
 
   /// Linux で Secret Service（GNOME Keyring / KWallet など）が使えるか。
   /// 使えない環境で libsecret を呼ぶとネイティブ側で異常終了するため、先に確認する。

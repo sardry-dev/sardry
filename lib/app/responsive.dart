@@ -12,12 +12,13 @@ import 'theme.dart';
 bool isCompactLayout(BuildContext context) =>
     MediaQuery.sizeOf(context).width < MvSize.desktopBreakpoint;
 
-/// デスクトップ（Linux / Windows）で動作しているか。
+/// デスクトップ（Linux / Windows / macOS）で動作しているか。
 ///
 /// ウィジェット内で `Platform` を直接見るとテストできないため、
 /// このプロバイダー経由で判定する（テストでは override する）。
 final isDesktopPlatformProvider = Provider<bool>(
-  (_) => !kIsWeb && (Platform.isLinux || Platform.isWindows),
+  (_) =>
+      !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS),
 );
 
 /// モバイル（Android / iOS）で動作しているか。

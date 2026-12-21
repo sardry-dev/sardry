@@ -1,8 +1,10 @@
 // 画面共有の設定（解像度・フレームレート・ビットレート・コーデック・システム音声・
 // カーソル）。
 //
-// 画面共有はデスクトップ（Linux / Windows）専用の機能だが、表示制御は
+// 画面共有はデスクトップ（Linux / Windows / macOS）専用の機能だが、表示制御は
 // SettingsPage 側で行い、このウィジェット自体はプラットフォーム分岐を持たない。
+// システム音声トグルの表示だけは、キャプチャに対応したプラットフォームかを
+// プロバイダー経由で判定する。
 // 値は [broadcastSettingsProvider] と同期し、変更のたびに保存する
 // （配信中のフレームレート・ビットレートは VoiceController 側で即時反映される）。
 
@@ -30,6 +32,8 @@ class ScreenShareSettingsPage extends ConsumerWidget {
     final l10n = context.l10n;
     final settings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
+    // macOS などシステム音声をキャプチャできないプラットフォームではトグルを出さない。
+    final audioSupported = ref.watch(voiceScreenShareAudioSupportedProvider);
     void update(BroadcastSettings Function(BroadcastSettings) change) {
       // 変更は即時保存する（画面を離れる前に確定させる）。
       unawaited(ref.read(broadcastSettingsProvider.notifier).change(change));
@@ -67,17 +71,19 @@ class ScreenShareSettingsPage extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 14),
-        KeyedSubtree(
-          key: const Key('screenShareSettings.audioToggle'),
-          child: VoiceSettingsToggleCard(
-            title: l10n.voiceScreenShareAudioTitle,
-            sub: l10n.voiceScreenShareAudioSub,
-            value: settings.screenShareAudioEnabled,
-            onChanged: (v) =>
-                update((s) => s.copyWith(screenShareAudioEnabled: v)),
+        if (audioSupported) ...[
+          KeyedSubtree(
+            key: const Key('screenShareSettings.audioToggle'),
+            child: VoiceSettingsToggleCard(
+              title: l10n.voiceScreenShareAudioTitle,
+              sub: l10n.voiceScreenShareAudioSub,
+              value: settings.screenShareAudioEnabled,
+              onChanged: (v) =>
+                  update((s) => s.copyWith(screenShareAudioEnabled: v)),
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
+        ],
         KeyedSubtree(
           key: const Key('screenShareSettings.cursorToggle'),
           child: VoiceSettingsToggleCard(

@@ -195,7 +195,7 @@ class ControlsState extends ConsumerState<Controls> {
               ),
             ),
           ],
-          // 画面共有はデスクトップ専用（Linux / Windows）。共有中は停止、
+          // 画面共有はデスクトップ専用（Linux / Windows / macOS）。共有中は停止、
           // 未共有ならピッカーを開いて開始する。
           if (screenShareUiSupported) ...[
             const SizedBox(width: 14),

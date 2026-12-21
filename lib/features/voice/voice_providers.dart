@@ -16,6 +16,7 @@ import '../../platform/android_bluetooth_permission.dart';
 import '../settings/general_settings.dart';
 import 'audio_settings.dart';
 import 'broadcast_settings.dart';
+import 'controller/voice_screen_share_controller.dart';
 import 'ptt_service.dart';
 import 'voice_controller.dart';
 import 'voice_models.dart';
@@ -64,11 +65,29 @@ final voiceCameraUiSupportedProvider = Provider<bool>(
 
 /// 画面共有 UI（設定・通話ボタン）を表示するプラットフォームか。
 ///
-/// 画面共有はデスクトップ専用（Linux / Windows）で、`voiceCameraUiSupportedProvider`
-/// とは対象が重ならない。ウィジェット内で `Platform` を直接見ないよう、
-/// このプロバイダー経由で判定する（テストでは override する）。
+/// 画面共有はデスクトップ専用（Linux / Windows / macOS）で、
+/// `voiceCameraUiSupportedProvider` とは対象が重ならない。ウィジェット内で
+/// `Platform` を直接見ないよう、このプロバイダー経由で判定する（テストでは override する）。
 final voiceScreenShareUiSupportedProvider = Provider<bool>(
-  (_) => !kIsWeb && (Platform.isLinux || Platform.isWindows),
+  (_) =>
+      !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS),
+);
+
+/// 画面共有でシステム音声（ループバック）を送信できるプラットフォームか。
+///
+/// macOS の flutter_webrtc はシステム音声キャプチャ未対応のため false。UI はこの値が
+/// false のときシステム音声トグルを隠す（テストでは override する）。
+final voiceScreenShareAudioSupportedProvider = Provider<bool>(
+  (_) => screenShareAudioSupported,
+);
+
+/// 画面共有のキャプチャ元一覧を出す前に画面収録の許可が必要な環境か。
+///
+/// macOS はシステム設定で「画面収録」を許可するまでキャプチャ元が空になる。
+/// Linux / Windows は OS のポータルや初回プロンプトに任せるため案内しない
+/// （テストでは override する）。
+final voiceScreenShareNeedsScreenRecordingPermissionProvider = Provider<bool>(
+  (_) => !kIsWeb && Platform.isMacOS,
 );
 
 /// 画面共有のソース選択を OS のネイティブポータルに委ねる環境（Linux Wayland）か。

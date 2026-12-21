@@ -7,6 +7,7 @@
 - **Flutter** — バージョンは [`.fvmrc`](../.fvmrc) で固定しています。CI も同じバージョンを使います。
 - **Rust**（rustup） — vodozemac のビルドに使います。
 - **Android をビルドする場合** — 必要な SDK・JDK・NDK は [Android](#android) にまとめています。
+- **macOS をビルドする場合** — Xcode と CocoaPods が必要です（Linux ホストではビルドできません）。詳しくは [macOS](#macos) を参照してください。
 
 [FVM](https://fvm.app/) を使う場合は、先に `fvm install` で固定したバージョンを入れ、以下のコマンドの `flutter` を `fvm flutter` に、`dart` を `fvm dart` に読み替えてください。
 
@@ -122,6 +123,7 @@ CI では成果物のファイル名にバージョンを含めます。
 - Linux: `sardry-v<version>-linux-x64.tar.gz` と `sardry-v<version>-linux-arm64.tar.gz`。例: `sardry-v2026.12.17+123-linux-x64.tar.gz`
 - Debian: `<パッケージ>_<version>-1_<arch>.deb`（`arch` は `amd64` または `arm64`、パッケージは release が `sardry`、nightly が `sardry-nightly`、debug が `sardry-debug`）。例: `sardry-nightly_2026.12.17+123-1_amd64.deb`、`sardry-debug_1.0.0+1-1_arm64.deb`
 - Windows: `sardry-v<version>-windows-x64.zip`。例: `sardry-v2026.12.17+123-windows-x64.zip`
+- macOS: `sardry-v<version>-macos-arm64.dmg`。例: `sardry-v2026.12.17+123-macos-arm64.dmg`
 
 ### リリース署名
 
@@ -161,6 +163,35 @@ flutter build windows --release --dart-define=MV_BUILD_CHANNEL=nightly "--dart-d
 # → 表示名は Sardry Nightly、アプリ ID は com.tomadoi.app.sardry.nightly
 ```
 
+## macOS
+
+Xcode（最新の安定版）と CocoaPods が必要です。Rust の `flutter_vodozemac` をビルドするため、`rustup` で `aarch64-apple-darwin` ターゲットを追加してください。macOS は arm64（Apple Silicon）のみを対象とし、Intel Mac は対象外です。Linux ホストでは macOS 向けにビルドできません。
+
+macOS の依存管理は CocoaPods（`macos/Podfile`）に固定しています。`pubspec.yaml` の `flutter: config: enable-swift-package-manager: false` により Swift Package Manager を無効化しており、初回ビルドで Xcode プロジェクトが自動書き換えされることはありません。初回ビルド時に `macos/Podfile.lock` と `macos/Runner.xcworkspace` の Pods 参照が生成されるので、差分を確認してコミットしてください。
+
+```sh
+rustup target add aarch64-apple-darwin
+flutter build macos --release --dart-define=MV_BUILD_CHANNEL=release "--dart-define=MV_APP_NAME=Sardry"
+# → build/macos/Build/Products/Release/Sardry.app（arm64）
+```
+
+配布用の release / profile を arm64 単一にするため、`pubspec.yaml` の `flutter: config: enable-macos-arm64-only: true` を外さないでください（外すと universal に戻ります）。Xcode GUI から直接 Release ビルドすると Pods が universal を要求し、`x86_64-apple-darwin` ターゲットが無いため失敗します。macOS のビルドは必ず `flutter build macos` を使ってください。
+
+macOS は表示名とアプリ ID が全チャンネルで固定です（`PRODUCT_NAME = Sardry`、`com.tomadoi.app.sardry`）。`--dart-define=MV_APP_NAME=...` は Dart 側の表示名にだけ効き、Finder・メニューバー・Dock の名前やアプリ ID は変わりません。同じ Mac に PR / Nightly / Release を並べて入れると上書きされ、ログイン状態や E2EE の鍵も共有されます。
+
+配布物はアドホック署名のみで、Developer ID 署名・公証は未対応です。手元でビルドした `.app` を配る場合は、Gatekeeper の警告が出ることを前提にしてください。アドホック署名はビルドごとに変わるため、Nightly を更新すると Keychain のアクセス許可を再度求められることがあります。
+
+ローカルの `flutter build macos` は `.app` を出力するだけです。CI はその `.app` を `.dmg` にまとめて配布します。dmg には `Sardry.app` と `/Applications` へのシンボリックリンクが入っており、マウントしてアプリを Applications にドラッグするとインストールできます。dmg のボリューム名はチャンネルごと（PR は `Sardry Debug`、Nightly は `Sardry Nightly`）ですが、中のアプリは常に `Sardry.app` です。
+
+手元で同じ形の dmg を作る場合:
+
+```sh
+staging="$(mktemp -d)"
+ditto "build/macos/Build/Products/Release/Sardry.app" "$staging/Sardry.app"
+ln -s /Applications "$staging/Applications"
+hdiutil create -volname "Sardry" -srcfolder "$staging" -ov -format UDZO "sardry-macos.dmg"
+```
+
 ## テスト
 
 ```sh
@@ -192,18 +223,18 @@ GitHub Actions のワークフローは用途別に 3 つあります。
 - `analyze-test` で `dart format` の整形チェック・`flutter analyze`・`flutter test`・統合テスト（xvfb）を実行します。
 - `build-linux` は `ubuntu-24.04`（x64）と `ubuntu-24.04-arm`（arm64）のマトリクスで、どちらも `debian:bookworm` コンテナ内でビルドします。Debian 12 の glibc 2.36 を対象にした tar.gz と `.deb` を作ります。x64 の Flutter SDK は `subosito/flutter-action@v2`、arm64 は公式の Linux SDK が x64 向けのみのため、`.fvmrc` のタグを git clone して `bin/flutter` をブートストラップし、`actions/cache` でキャッシュします。
 - `verify-deb` は `build-linux` の成果物を使い、Debian `bookworm` / `trixie` × `x64` / `arm64` のマトリクスで `.deb` を `apt-get install` して依存解決を確認します。`ldd` で実行ファイルと同梱ライブラリに未解決の依存がないこと、デスクトップエントリ（`desktop-file-validate`）・シンボリックリンク・アイコン・`copyright` を検証します。
-- `build-android`・`build-windows` はそれぞれ `--release` でビルドします。PR ビルドはデバッグモードではなく、デバッグチャンネルの識別情報（表示名 `Sardry Debug`、アプリ ID `com.tomadoi.app.sardry.debug`）を持つリリースビルドです。Android は `pr` フレーバーのリリースビルドをデバッグ鍵で署名します。リリース鍵は使いません。
-- Artifact 名は Linux が `sardry-pr-linux-x64` と `sardry-pr-linux-arm64`、Android が `sardry-pr-android`、Windows が `sardry-pr-windows-x64` です（Nightly の `sardry-nightly-*` と区別しています）。Linux の各 Artifact には `sardry-v<version>-linux-<arch>.tar.gz` と `sardry-debug_<version>-1_<debarch>.deb` が入ります。Android は `sardry-v<version>-<abi>.apk`、Windows は `sardry-v<version>-windows-x64.zip` です。
+- `build-android`・`build-windows`・`build-macos` はそれぞれ `--release` でビルドします。PR ビルドはデバッグモードではなく、デバッグチャンネルの識別情報（表示名 `Sardry Debug`、アプリ ID `com.tomadoi.app.sardry.debug`）を持つリリースビルドです。Android は `pr` フレーバーのリリースビルドをデバッグ鍵で署名します。リリース鍵は使いません。macOS は識別情報が全チャンネル固定（`Sardry` / `com.tomadoi.app.sardry`）で、`macos-14` で arm64 の `.app` を作り、`/Applications` へのシンボリックリンクを入れた `.dmg` にまとめます。Developer ID 署名・公証はしません（アドホック署名のみ）。
+- Artifact 名は Linux が `sardry-pr-linux-x64` と `sardry-pr-linux-arm64`、Android が `sardry-pr-android`、Windows が `sardry-pr-windows-x64`、macOS が `sardry-pr-macos-arm64` です（Nightly の `sardry-nightly-*` と区別しています）。Linux の各 Artifact には `sardry-v<version>-linux-<arch>.tar.gz` と `sardry-debug_<version>-1_<debarch>.deb` が入ります。Android は `sardry-v<version>-<abi>.apk`、Windows は `sardry-v<version>-windows-x64.zip`、macOS は `sardry-v<version>-macos-arm64.dmg` です。
 - Android は `--flavor pr --split-per-abi --target-platform android-arm64,android-x64` のリリースビルドで、`SARDRY_CHANNEL=debug` によりリリース鍵が存在しても常にデバッグ鍵で署名します。ビルドする ABI は `arm64-v8a` と `x86_64` です。APK は `sardry-v<version>-<abi>.apk` にリネームしてアップロードします。
 - コミット数を数えず、バージョンは `pubspec.yaml` の値（現在 `1.0.0+1`）をそのまま使います。`--build-name` / `--build-number` は渡さず、表示用に `pubspec.yaml` の値を `MV_BUILD_VERSION_NAME` として埋め込みます。
 - `MV_BUILD_CHANNEL=debug`・`MV_APP_NAME=Sardry Debug` を渡すため、PR ビルドは更新の確認も通知もしません。
 
 ### Nightly ビルド（build-nightly.yaml）
 
-- `main` に push されるたびに、Linux・Android・Windows 向けに Nightly をビルドし、GitHub Releases の [`nightly`](https://github.com/shiroha-a/niboshi/releases/tag/nightly)（プレリリース）を差し替えます。ダウンロードに GitHub のログインは要りません。Linux は PR ビルドと同じく `debian:bookworm` コンテナ内で x64 / arm64 をビルドし、tar.gz と `.deb` を作ります。
-- `analyze-test` の内容は PR ビルドと同じです。それが通ると各ビルドジョブが並行して動き、最後に `publish-nightly` が成果物を集めて `nightly` リリースを差し替えます。
+- `main` に push されるたびに、Linux・Android・Windows・macOS 向けに Nightly をビルドし、GitHub Releases の [`nightly`](https://github.com/shiroha-a/niboshi/releases/tag/nightly)（プレリリース）を差し替えます。ダウンロードに GitHub のログインは要りません。Linux は PR ビルドと同じく `debian:bookworm` コンテナ内で x64 / arm64 をビルドし、tar.gz と `.deb` を作ります。
+- `analyze-test` の内容は PR ビルドと同じです。それが通ると各ビルドジョブが並行して動き、最後に `publish-nightly` が成果物を集めて `nightly` リリースを差し替えます。`publish-nightly` は macOS を含む全ビルドの成功を待つため、macOS のビルドが失敗すると Nightly の公開も止まります（macOS 対応の劣化を早く検知するための意図的な設定です）。
 - `publish-nightly` が `nightly` を公開したあと、`publish-fdroid` が arm64-v8a の APK だけを使って F-Droid リポジトリを更新し、GitHub Pages に公開します。詳しい仕組みと初回設定は [F-Droid リポジトリの設定](fdroid-repo.md) を参照してください。
-- Artifact 名は Linux が `sardry-nightly-linux-x64` と `sardry-nightly-linux-arm64`、Android が `sardry-nightly-android`、Windows が `sardry-nightly-windows-x64` です。Linux の各 Artifact には `sardry-v<version>-linux-<arch>.tar.gz` と `sardry-nightly_<version>-1_<debarch>.deb` が入ります。`publish-nightly` は全 Artifact を `dist/` にまとめて `dist/*` をリリースに添付するため、`.deb` もそのまま公開されます。Android は `--flavor nightly --split-per-abi --target-platform android-arm64,android-x64` のリリースビルドで、ビルドする ABI は `arm64-v8a` と `x86_64` です。既存のリリース鍵で署名・検証します。APK は `sardry-v<version>-<abi>.apk`、Windows は `sardry-v<version>-windows-x64.zip` です。
+- Artifact 名は Linux が `sardry-nightly-linux-x64` と `sardry-nightly-linux-arm64`、Android が `sardry-nightly-android`、Windows が `sardry-nightly-windows-x64`、macOS が `sardry-nightly-macos-arm64` です。Linux の各 Artifact には `sardry-v<version>-linux-<arch>.tar.gz` と `sardry-nightly_<version>-1_<debarch>.deb` が入ります。`publish-nightly` は全 Artifact を `dist/` にまとめて `dist/*` をリリースに添付するため、`.deb` もそのまま公開されます。Android は `--flavor nightly --split-per-abi --target-platform android-arm64,android-x64` のリリースビルドで、ビルドする ABI は `arm64-v8a` と `x86_64` です。既存のリリース鍵で署名・検証します。APK は `sardry-v<version>-<abi>.apk`、Windows は `sardry-v<version>-windows-x64.zip`、macOS は Developer ID 署名・公証なし（アドホック署名のみ）の `sardry-v<version>-macos-arm64.dmg` です。
 - `.deb` のインストール検証は PR ビルドの `verify-deb` で行います。
 
 ### バージョンとビルド番号

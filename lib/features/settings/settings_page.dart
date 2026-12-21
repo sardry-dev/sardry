@@ -70,7 +70,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final wide = MediaQuery.sizeOf(context).width >= 760;
-    // カメラは Android / iOS、画面共有は Linux / Windows でのみ意味があるため、
+    // カメラは Android / iOS、画面共有は Linux / Windows / macOS でのみ意味があるため、
     // 非対応プラットフォームでは節ごと隠す。
     final showCamera = ref.watch(voiceCameraUiSupportedProvider);
     final showScreenShare = ref.watch(voiceScreenShareUiSupportedProvider);

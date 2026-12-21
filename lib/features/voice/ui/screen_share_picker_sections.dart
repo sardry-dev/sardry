@@ -11,6 +11,7 @@ import '../broadcast_settings.dart';
 import '../voice_controller.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
+import '../voice_providers.dart';
 import 'screen_share_picker_provider.dart';
 import 'screen_share_quality_controls.dart';
 import 'source_card.dart';
@@ -415,7 +416,7 @@ class SourceArea extends StatelessWidget {
   }
 }
 
-class QuickSettings extends StatelessWidget {
+class QuickSettings extends ConsumerWidget {
   const QuickSettings({
     super.key,
     required this.settings,
@@ -434,8 +435,15 @@ class QuickSettings extends StatelessWidget {
   final ValueChanged<bool> onAudioChanged;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    // macOS などシステム音声をキャプチャできないプラットフォームではトグルを出さない。
+    final audioSupported = ref.watch(voiceScreenShareAudioSupportedProvider);
+    // macOS は画面収録の許可がないと、一覧に黒いサムネイルが並んだり取得に失敗する。
+    // 共有開始時に OS のプロンプトが出るため、ピッカーを開いた時点で案内しておく。
+    final needsScreenRecordingPermission = ref.watch(
+      voiceScreenShareNeedsScreenRecordingPermissionProvider,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -466,16 +474,26 @@ class QuickSettings extends StatelessWidget {
           onChanged: onCodecChanged,
           labelStyle: MvText.dim,
         ),
-        const SizedBox(height: 12),
-        KeyedSubtree(
-          key: const Key('screenSharePicker.audioToggle'),
-          child: VoiceSettingsToggleCard(
-            title: l10n.voiceScreenShareAudioTitle,
-            sub: l10n.voiceScreenShareAudioSub,
-            value: settings.screenShareAudioEnabled,
-            onChanged: onAudioChanged,
+        if (audioSupported) ...[
+          const SizedBox(height: 12),
+          KeyedSubtree(
+            key: const Key('screenSharePicker.audioToggle'),
+            child: VoiceSettingsToggleCard(
+              title: l10n.voiceScreenShareAudioTitle,
+              sub: l10n.voiceScreenShareAudioSub,
+              value: settings.screenShareAudioEnabled,
+              onChanged: onAudioChanged,
+            ),
           ),
-        ),
+        ],
+        if (needsScreenRecordingPermission) ...[
+          const SizedBox(height: 10),
+          Text(
+            l10n.voiceScreenShareMacPermissionHint,
+            key: const Key('screenSharePicker.macPermissionHint'),
+            style: const TextStyle(fontSize: 11, color: MvColors.textDim),
+          ),
+        ],
       ],
     );
   }

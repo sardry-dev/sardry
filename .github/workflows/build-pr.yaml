@@ -310,3 +310,55 @@ jobs:
         with:
           name: sardry-pr-windows-x64
           path: sardry-v${{ env.MV_BUILD_VERSION_NAME }}-windows-x64.zip
+
+  build-macos:
+    needs: analyze-test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: pubspec のバージョンを読む
+        shell: bash
+        run: |
+          version="$(awk '/^version:/{print $2; exit}' pubspec.yaml)"
+          echo "MV_BUILD_VERSION_NAME=$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: macOS のアプリをビルド
+        shell: bash
+        run: |
+          flutter build macos --release \
+            --dart-define=MV_BUILD_CHANNEL=debug \
+            "--dart-define=MV_APP_NAME=Sardry Debug" \
+            "--dart-define=MV_BUILD_VERSION_NAME=${MV_BUILD_VERSION_NAME}" \
+            "--dart-define=MV_BUILD_SHA=${{ github.sha }}" \
+            "--dart-define=MV_BUILD_REPO=${{ github.repository }}"
+      - name: dmg を作成して検証
+        shell: bash
+        run: |
+          : "${MV_BUILD_VERSION_NAME:?MV_BUILD_VERSION_NAME が未設定です}"
+          dmg="sardry-v${MV_BUILD_VERSION_NAME}-macos-arm64.dmg"
+          archs="$(lipo -archs "build/macos/Build/Products/Release/Sardry.app/Contents/MacOS/Sardry")"
+          test "$archs" = "arm64"
+          staging="$(mktemp -d)"
+          mountpoint="$(mktemp -d)"
+          trap 'hdiutil detach "$mountpoint" >/dev/null 2>&1 || true; rm -rf "$staging" "$mountpoint"' EXIT
+          ditto \
+            "build/macos/Build/Products/Release/Sardry.app" \
+            "$staging/Sardry.app"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname "Sardry Debug" -srcfolder "$staging" \
+            -ov -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$dmg"
+          test -d "$mountpoint/Sardry.app"
+          test -L "$mountpoint/Applications"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sardry-pr-macos-arm64
+          path: sardry-v${{ env.MV_BUILD_VERSION_NAME }}-macos-arm64.dmg
+          if-no-files-found: error

@@ -1651,6 +1651,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceScreenShareSourcesError => '共有できる画面を取得できません';
 
   @override
+  String get voiceScreenShareMacPermissionHint =>
+      '画面収録の許可が必要な場合があります（システム設定 > プライバシーとセキュリティ > 画面収録）';
+
+  @override
   String get voiceScreenShareStartAction => '共有を開始';
 
   @override
@@ -1738,6 +1742,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voicePttWaylandNote => '※ Wayland ではアプリにフォーカスがあるときのみ動作します';
+
+  @override
+  String get voicePttMacosNote =>
+      '※ macOS ではアプリにフォーカスがあるときのみ動作します（グローバルホットキーは未対応）';
 
   @override
   String get voicePttGlobalNote => '※ 他のアプリを使っていても動作します（グローバルホットキー）';

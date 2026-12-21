@@ -1130,6 +1130,7 @@
   "voiceScreenShareReselectNativeAction": "画面を選び直す",
   "voiceScreenShareNativeSelected": "共有する画面を選択済みです",
   "voiceScreenShareSourcesError": "共有できる画面を取得できません",
+  "voiceScreenShareMacPermissionHint": "画面収録の許可が必要な場合があります（システム設定 > プライバシーとセキュリティ > 画面収録）",
   "voiceScreenShareStartAction": "共有を開始",
   "voiceScreenShareRetry": "再試行",
   "voiceScreenShareQuickSettingsTitle": "開始前の設定",
@@ -1181,6 +1182,7 @@
   "voicePttPressKey": "キーを押してください…",
   "voicePttAndroidNote": "※ Android では通話画面の PTT ボタンを使います",
   "voicePttWaylandNote": "※ Wayland ではアプリにフォーカスがあるときのみ動作します",
+  "voicePttMacosNote": "※ macOS ではアプリにフォーカスがあるときのみ動作します（グローバルホットキーは未対応）",
   "voicePttGlobalNote": "※ 他のアプリを使っていても動作します（グローバルホットキー）",
   "trayTooltipInCall": "{appName} — 通話中: {roomName}",
   "@trayTooltipInCall": {

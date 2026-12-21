@@ -75,6 +75,13 @@ bool isLinuxWaylandSession({bool? isLinux, Map<String, String>? environment}) {
       waylandDisplay.isNotEmpty;
 }
 
+/// 画面共有でシステム音声（ループバック）をキャプチャできるプラットフォームか。
+///
+/// macOS の flutter_webrtc はシステム音声キャプチャに対応していないため、
+/// Linux / Windows のみ true を返す。映像の共有自体は macOS でも可能。
+bool get screenShareAudioSupported =>
+    !kIsWeb && (Platform.isLinux || Platform.isWindows);
+
 /// `desktopCapturer.getSources` に渡すソース種別一覧。
 ///
 /// Linux Wayland では `SourceType.Window` を渡すと `libwebrtc` 内で SIGSEGV するため、
@@ -90,11 +97,13 @@ List<rtc.SourceType> desktopCaptureSourceTypes({
 
 /// 既定の画面共有キャプチャ元の列挙。
 ///
-/// 画面共有はデスクトップ（Linux / Windows）専用なので、それ以外では空を返す。
+/// 画面共有はデスクトップ（Linux / Windows / macOS）専用なので、それ以外では空を返す。
 /// サムネイルは全ソース分を並列で要求し、失敗したソースは thumbnail を null にして
 /// 一覧から落とさない（一部のウィンドウだけ取得できない環境がある）。
 Future<List<VoiceScreenShareSource>> _defaultDesktopSourcesFetcher() async {
-  if (kIsWeb || !(Platform.isLinux || Platform.isWindows)) return const [];
+  if (kIsWeb || !(Platform.isLinux || Platform.isWindows || Platform.isMacOS)) {
+    return const [];
+  }
   final sources = await rtc.desktopCapturer.getSources(
     types: desktopCaptureSourceTypes(),
   );
@@ -138,6 +147,7 @@ class VoiceScreenShareController {
   VoiceScreenShareController({
     ScreenShareTracksFactory? tracksFactory,
     DesktopSourcesFetcher? desktopSourcesFetcher,
+    bool? audioSupported,
     required lk.Room? Function() room,
     required bool Function() isConnected,
     required int Function() generation,
@@ -152,6 +162,7 @@ class VoiceScreenShareController {
   }) : _tracksFactory = tracksFactory ?? _defaultScreenShareTracksFactory,
        _desktopSourcesFetcher =
            desktopSourcesFetcher ?? _defaultDesktopSourcesFetcher,
+       _audioSupported = audioSupported ?? screenShareAudioSupported,
        _room = room,
        _isConnected = isConnected,
        _generation = generation,
@@ -166,6 +177,9 @@ class VoiceScreenShareController {
 
   final ScreenShareTracksFactory _tracksFactory;
   final DesktopSourcesFetcher _desktopSourcesFetcher;
+
+  /// システム音声のキャプチャに対応したプラットフォームか（テストで差し替え可能）。
+  final bool _audioSupported;
   final lk.Room? Function() _room;
   final bool Function() _isConnected;
   final int Function() _generation;
@@ -228,9 +242,11 @@ class VoiceScreenShareController {
   /// ビットレート調整を終えてから [startPrepared] で公開する。
   /// キャンセル時は必ず [discardPrepared] を呼ぶこと。
   Future<PreparedScreenShare> prepare({String sourceId = '0'}) async {
+    final settings = _broadcastSettings();
     final options = buildScreenShareCaptureOptions(
-      _broadcastSettings(),
+      settings,
       sourceId: sourceId,
+      captureAudio: settings.screenShareAudioEnabled && _audioSupported,
     );
     List<lk.LocalTrack> tracks;
     try {
@@ -380,9 +396,11 @@ class VoiceScreenShareController {
     // 生成待ちの間に停止要求・退出があったら公開せず破棄する。
     bool shouldAbort() => gen != _generation() || _stopRequested;
 
+    final settings = _broadcastSettings();
     final options = buildScreenShareCaptureOptions(
-      _broadcastSettings(),
+      settings,
       sourceId: sourceId,
+      captureAudio: settings.screenShareAudioEnabled && _audioSupported,
     );
     List<lk.LocalTrack> tracks;
     try {

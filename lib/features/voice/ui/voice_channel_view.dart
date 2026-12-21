@@ -1,5 +1,5 @@
 // ボイスチャンネルの画面（参加者のアバターグリッド・ビデオ配信視聴・通話コントロール）。
-// 映像は受信視聴に加え、Android / iOS では自分のカメラを、Linux / Windows では
+// 映像は受信視聴に加え、Android / iOS では自分のカメラを、Linux / Windows / macOS では
 // 画面共有を LiveKit へ配信できる。
 
 import 'dart:io';

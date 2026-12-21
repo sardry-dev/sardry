@@ -3025,6 +3025,12 @@ abstract class AppLocalizations {
   /// **'共有できる画面を取得できません'**
   String get voiceScreenShareSourcesError;
 
+  /// No description provided for @voiceScreenShareMacPermissionHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'画面収録の許可が必要な場合があります（システム設定 > プライバシーとセキュリティ > 画面収録）'**
+  String get voiceScreenShareMacPermissionHint;
+
   /// No description provided for @voiceScreenShareStartAction.
   ///
   /// In ja, this message translates to:
@@ -3186,6 +3192,12 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'※ Wayland ではアプリにフォーカスがあるときのみ動作します'**
   String get voicePttWaylandNote;
+
+  /// No description provided for @voicePttMacosNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'※ macOS ではアプリにフォーカスがあるときのみ動作します（グローバルホットキーは未対応）'**
+  String get voicePttMacosNote;
 
   /// No description provided for @voicePttGlobalNote.
   ///

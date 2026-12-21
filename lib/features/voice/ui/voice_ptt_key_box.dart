@@ -39,6 +39,8 @@ class _VoicePttKeyBoxState extends State<VoicePttKeyBox> {
         ? context.l10n.voicePttAndroidNote
         : isWayland
         ? context.l10n.voicePttWaylandNote
+        : Platform.isMacOS
+        ? context.l10n.voicePttMacosNote
         : context.l10n.voicePttGlobalNote;
     return MvCard(
       shadow: false,

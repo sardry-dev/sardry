@@ -1,8 +1,10 @@
-// デスクトップ（Linux / Windows）: トレイアイコンとウィンドウ。
+// デスクトップ（Linux / Windows / macOS）: トレイアイコンとウィンドウ。
 //
 // - ウィンドウを閉じると（設定が有効なら）トレイに格納し、通話は続ける
 // - トレイメニュー: 表示 / ミュート / 切断 / 終了
 // - 終了時は通話から抜けてからプロセスを終える
+// - macOS はメニューの「終了」など OS 側から終了要求が来るため、ネイティブから
+//   `beginShutdown` を受けて同じ終了処理を実行する
 
 import 'dart:async';
 import 'dart:io';
@@ -19,10 +21,11 @@ import '../l10n/generated/app_localizations.dart';
 
 final _log = log('desktop');
 
-/// ネイティブ側（Linux / Windows）に終了開始を伝えるチャネル。
+/// ネイティブ側（Linux / Windows / macOS）と終了開始をやり取りするチャネル。
 const _lifecycleChannel = MethodChannel('com.tomadoi.app.sardry/lifecycle');
 
-bool get isDesktop => !kIsWeb && (Platform.isLinux || Platform.isWindows);
+bool get isDesktop =>
+    !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
 
 /// トレイの表示に使う通話の状態。
 class TrayCallState {
@@ -77,6 +80,7 @@ class DesktopShell {
   bool get isFocused => _focused;
 
   Future<void> start() async {
+    _lifecycleChannel.setMethodCallHandler(_handleLifecycleCall);
     final w = _window = WindowManager.instance.getCurrent();
     if (w != null) {
       w.minimumSize = const Size(400, 560).toNative();
@@ -235,6 +239,18 @@ class DesktopShell {
     }
   }
 
+  /// ネイティブ側からの終了要求。macOS のメニュー「終了」や Dock の終了などで届く。
+  Future<void> _handleLifecycleCall(MethodCall call) async {
+    switch (call.method) {
+      case 'beginShutdown':
+        // ネイティブ側は既に終了待ちに入っているので、いつもどおり終了処理を行う。
+        unawaited(quit());
+        return;
+      default:
+        throw MissingPluginException('未対応のライフサイクル要求: ${call.method}');
+    }
+  }
+
   /// ネイティブ側に「終了中」を伝える。テスト環境などプラグインが無い場合は
   /// 失敗するが、終了処理そのものは続ける。
   Future<void> _notifyNativeQuitting() async {
@@ -280,6 +296,7 @@ class DesktopShell {
   }
 
   Future<void> dispose() async {
+    _lifecycleChannel.setMethodCallHandler(null);
     _cleanupNativeResources();
   }
 }

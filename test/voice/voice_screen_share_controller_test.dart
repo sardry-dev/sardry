@@ -202,11 +202,13 @@ void main() {
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
     required ScreenShareTracksFactory tracksFactory,
     DesktopSourcesFetcher? sourcesFetcher,
+    bool? screenShareAudioSupported,
   }) => VoiceController(
     client,
     broadcastSettings: broadcastSettings,
     screenShareTracksFactory: tracksFactory,
     desktopSourcesFetcher: sourcesFetcher,
+    screenShareAudioSupported: screenShareAudioSupported,
   );
 
   final localStreamId = '@me:example.org|DEV0|screenShare';
@@ -622,6 +624,31 @@ void main() {
       verify(() => audio.stop()).called(1);
       verify(() => audio.dispose()).called(1);
       expect(vc.state.screenShareEnabled, isFalse);
+    });
+
+    test('システム音声に未対応のプラットフォームでは設定が ON でも音声を取得しない', () async {
+      final video = screenShareVideoTrack();
+      final publication = videoPublication('TR_SHARE', track: video);
+      MvScreenShareCaptureOptions? capturedOptions;
+      final vc = createController(
+        broadcastSettings: const BroadcastSettings(
+          screenShareAudioEnabled: true,
+        ),
+        screenShareAudioSupported: false,
+        tracksFactory: (options) async {
+          capturedOptions = options;
+          return [video];
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      when(() => participant.videoTrackPublications).thenReturn([publication]);
+      stubPublishVideo(publication);
+
+      await vc.startScreenShare(sourceId: 'screen:1');
+
+      expect(capturedOptions!.captureScreenAudio, isFalse);
+      expect(vc.state.screenShareEnabled, isTrue);
     });
 
     test('音声の publish に失敗しても映像の共有は続き、共有 MediaStream を壊さず音声だけ止める', () async {

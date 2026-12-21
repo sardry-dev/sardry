@@ -657,6 +657,15 @@ void main() {
       expect(options.maxHeight, 720);
     });
 
+    test('captureAudio: false を渡すと設定が有効でもシステム音声を取得しない', () {
+      final options = buildScreenShareCaptureOptions(
+        const BroadcastSettings(screenShareAudioEnabled: true),
+        sourceId: 'screen:1',
+        captureAudio: false,
+      );
+      expect(options.captureScreenAudio, isFalse);
+    });
+
     test('fps は 5 / 30 / 60 に正規化してから渡す', () {
       final low = buildScreenShareCaptureOptions(
         const BroadcastSettings(screenShareFps: 1),
