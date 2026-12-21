@@ -72,6 +72,7 @@ class PendingAttachmentStrip extends StatelessWidget {
             for (var i = 0; i < files.length; i++) ...[
               if (i > 0) const SizedBox(width: 8),
               PendingAttachmentTile(
+                key: ObjectKey(files[i]),
                 index: i,
                 file: files[i],
                 onRemove: () => onRemove(files[i]),
@@ -145,8 +146,8 @@ class PendingAttachmentTile extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: 4,
-              right: 4,
+              top: 0,
+              right: 0,
               child: _RemoveAttachmentButton(
                 buttonKey: index != null
                     ? Key('composer.pendingAttachment.remove.$index')
@@ -161,8 +162,15 @@ class PendingAttachmentTile extends StatelessWidget {
   }
 }
 
+/// 見た目 20×20 の円を保ちつつ、48×48 のタップ領域を持つ削除ボタン。
+///
+/// タップ領域はタイル右上（top: 0, right: 0）に置き、その内側の
+/// top: 4, right: 4 に 20×20 の円を描画する。
 class _RemoveAttachmentButton extends StatelessWidget {
   const _RemoveAttachmentButton({required this.onTap, this.buttonKey});
+
+  static const _tapSize = 48.0;
+  static const _visualSize = 20.0;
 
   final VoidCallback onTap;
   final Key? buttonKey;
@@ -171,19 +179,40 @@ class _RemoveAttachmentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: MaterialLocalizations.of(context).deleteButtonTooltip,
-      child: Material(
-        color: MvColors.background.withValues(alpha: 0.82),
-        shape: const CircleBorder(
-          side: BorderSide(color: MvColors.borderStrong),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: buttonKey,
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: const SizedBox.square(
-            dimension: 20,
-            child: Icon(Icons.close, size: 12, color: MvColors.textStrong),
+      child: SizedBox.square(
+        dimension: _tapSize,
+        child: Semantics(
+          button: true,
+          child: GestureDetector(
+            key: buttonKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4, right: 4),
+                child: Material(
+                  color: MvColors.background.withValues(alpha: 0.82),
+                  shape: const CircleBorder(
+                    side: BorderSide(color: MvColors.borderStrong),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    excludeFromSemantics: true,
+                    onTap: onTap,
+                    child: const SizedBox.square(
+                      dimension: _visualSize,
+                      child: Icon(
+                        Icons.close,
+                        size: 12,
+                        color: MvColors.textStrong,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
