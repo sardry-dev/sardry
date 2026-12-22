@@ -3,6 +3,8 @@
 // カテゴリの並び順が変わったときや、別のスペースへ切り替えたときに、
 // 折りたたみ状態が別のカテゴリへ移らないことを確認する（Issue #27）。
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,6 +64,22 @@ _MockRoom _spaceRoom(String id, String name, List<SpaceChild> children) {
   return room;
 }
 
+/// 参加済みの通常ルーム（チャンネル）。
+_MockRoom _joinedChannelRoom(String id, String name) {
+  final room = _MockRoom();
+  when(() => room.id).thenReturn(RoomId(id));
+  when(() => room.membership).thenReturn(Membership.join);
+  when(() => room.isSpace).thenReturn(false);
+  when(() => room.getLocalizedDisplayname()).thenReturn(name);
+  when(() => room.spaceChildren).thenReturn(const []);
+  when(() => room.notificationCount).thenReturn(0);
+  when(() => room.highlightCount).thenReturn(0);
+  when(() => room.encrypted).thenReturn(false);
+  when(() => room.topic).thenReturn('');
+  when(() => room.getState(EventTypes.RoomCreate)).thenReturn(null);
+  return room;
+}
+
 /// スペースの Room だけを返し、子ルームは階層プロバイダに任せる Client。
 _MockClient _clientWith(Map<String, Room> rooms) {
   final client = _MockClient();
@@ -77,6 +95,8 @@ Future<ProviderContainer> _pumpSidebar(
   required Client client,
   required Map<String, Map<String, SpaceRoomInfo>> hierarchies,
   required String spaceId,
+  Future<Map<String, SpaceRoomInfo>> Function(String spaceId)? loadHierarchy,
+  bool settle = true,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -86,9 +106,10 @@ Future<ProviderContainer> _pumpSidebar(
         const AsyncData(VoiceCallState()),
       ),
       // 毎回新しい Map を返し、invalidate のたびに確実に再描画させる。
-      spaceHierarchyProvider.overrideWith(
-        (ref, id) async => Map<String, SpaceRoomInfo>.of(hierarchies[id] ?? {}),
-      ),
+      spaceHierarchyProvider.overrideWith((ref, id) async {
+        if (loadHierarchy != null) return loadHierarchy(id);
+        return Map<String, SpaceRoomInfo>.of(hierarchies[id] ?? {});
+      }),
     ],
   );
   addTearDown(container.dispose);
@@ -108,7 +129,8 @@ Future<ProviderContainer> _pumpSidebar(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await tester.pump();
+  if (settle) await tester.pumpAndSettle();
   return container;
 }
 
@@ -319,5 +341,253 @@ void main() {
 
     expect(find.text('スペース B'), findsOneWidget);
     expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+  });
+
+  testWidgets('初回取得中は参加済みルームを描画せず、完了後に同時に描画する', (tester) async {
+    final space = _spaceRoom(_spaceA, 'スペース A', [
+      // 参加済みを order 'b'、未参加を order 'a' にして、参加済みだけを
+      // 先に描画した場合に並び順が崩れる状態を作る。
+      _spaceChild(_channelA, 'b'),
+      _spaceChild(_channelB, 'a'),
+    ]);
+    final client = _clientWith({
+      _spaceA: space,
+      _channelA: _joinedChannelRoom(_channelA, '参加済みチャンネル'),
+    });
+    final completer = Completer<Map<String, SpaceRoomInfo>>();
+
+    await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      loadHierarchy: (_) => completer.future,
+      settle: false,
+    );
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('スペース A'), findsOneWidget);
+    expect(find.text('参加済みチャンネル'), findsNothing);
+
+    completer.complete({
+      _channelB: const SpaceRoomInfo(id: _channelB, name: '未参加チャンネル'),
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('参加済みチャンネル'), findsOneWidget);
+    expect(find.text('未参加チャンネル'), findsOneWidget);
+    // 取得完了後は order 順どおり未参加ルームが上に来る。
+    expect(
+      tester.getTopLeft(find.text('未参加チャンネル')).dy,
+      lessThan(tester.getTopLeft(find.text('参加済みチャンネル')).dy),
+    );
+  });
+
+  testWidgets('別スペースへの切り替え時も取得完了まで参加済みルームを描画しない', (tester) async {
+    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_channelA, 'a')]);
+    final spaceB = _spaceRoom(_spaceB, 'スペース B', [
+      _spaceChild(_channelB, 'a'),
+      _spaceChild(_channelC, 'b'),
+    ]);
+    final client = _clientWith({
+      _spaceA: spaceA,
+      _spaceB: spaceB,
+      _channelB: _joinedChannelRoom(_channelB, 'B の参加済み'),
+    });
+    final completerB = Completer<Map<String, SpaceRoomInfo>>();
+
+    final container = await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      loadHierarchy: (id) {
+        if (id == _spaceA) {
+          return Future.value({
+            _channelA: const SpaceRoomInfo(id: _channelA, name: 'A の未参加'),
+          });
+        }
+        return completerB.future;
+      },
+    );
+
+    expect(find.text('A の未参加'), findsOneWidget);
+
+    container.read(navProvider.notifier).selectSpace(_spaceB);
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('スペース B'), findsOneWidget);
+    expect(find.text('B の参加済み'), findsNothing);
+    expect(find.text('A の未参加'), findsNothing);
+
+    completerB.complete({
+      _channelC: const SpaceRoomInfo(id: _channelC, name: 'B の未参加'),
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('B の参加済み'), findsOneWidget);
+    expect(find.text('B の未参加'), findsOneWidget);
+  });
+
+  testWidgets('再取得中は直前のルーム一覧を維持する', (tester) async {
+    final space = _spaceRoom(_spaceA, 'スペース A', [
+      _spaceChild(_channelA, 'a'),
+      _spaceChild(_channelB, 'b'),
+    ]);
+    final client = _clientWith({
+      _spaceA: space,
+      _channelA: _joinedChannelRoom(_channelA, '参加済みチャンネル'),
+    });
+    var calls = 0;
+    final refreshCompleter = Completer<Map<String, SpaceRoomInfo>>();
+
+    final container = await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      loadHierarchy: (_) {
+        calls++;
+        if (calls == 1) {
+          return Future.value({
+            _channelB: const SpaceRoomInfo(id: _channelB, name: '未参加・旧名'),
+          });
+        }
+        return refreshCompleter.future;
+      },
+    );
+
+    expect(find.text('参加済みチャンネル'), findsOneWidget);
+    expect(find.text('未参加・旧名'), findsOneWidget);
+
+    container.invalidate(spaceHierarchyProvider(_spaceA));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('参加済みチャンネル'), findsOneWidget);
+    expect(find.text('未参加・旧名'), findsOneWidget);
+
+    refreshCompleter.complete({
+      _channelB: const SpaceRoomInfo(id: _channelB, name: '未参加・新名'),
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('未参加・新名'), findsOneWidget);
+    expect(find.text('未参加・旧名'), findsNothing);
+  });
+
+  testWidgets('初回取得に失敗した場合は参加済みルームでフォールバックする', (tester) async {
+    final space = _spaceRoom(_spaceA, 'スペース A', [
+      _spaceChild(_channelA, 'a'),
+      _spaceChild(_channelB, 'b'),
+    ]);
+    final client = _clientWith({
+      _spaceA: space,
+      _channelA: _joinedChannelRoom(_channelA, '参加済みチャンネル'),
+    });
+    var calls = 0;
+    final retryCompleter = Completer<Map<String, SpaceRoomInfo>>();
+
+    await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      loadHierarchy: (_) async {
+        calls++;
+        if (calls == 1) throw Exception('offline');
+        return retryCompleter.future;
+      },
+    );
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.text('参加済みチャンネル'), findsOneWidget);
+    expect(find.text('未参加チャンネル'), findsNothing);
+
+    // Pull-to-Refresh で再取得を開始し、完了を保留する。
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // 再試行中もフォールバック表示と RefreshIndicator を維持する。
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('参加済みチャンネル'), findsOneWidget);
+    expect(find.text('未参加チャンネル'), findsNothing);
+
+    retryCompleter.complete({
+      _channelB: const SpaceRoomInfo(id: _channelB, name: '未参加チャンネル'),
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('参加済みチャンネル'), findsOneWidget);
+    expect(find.text('未参加チャンネル'), findsOneWidget);
+  });
+
+  testWidgets('スペース A の更新中にスペース B へ切り替えると B 側に更新表示が残らない', (tester) async {
+    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_channelA, 'a')]);
+    final spaceB = _spaceRoom(_spaceB, 'スペース B', [_spaceChild(_channelB, 'a')]);
+    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+    var aCalls = 0;
+    final refreshCompleter = Completer<Map<String, SpaceRoomInfo>>();
+
+    final container = await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      loadHierarchy: (id) {
+        if (id == _spaceA) {
+          aCalls++;
+          if (aCalls == 1) {
+            return Future.value({
+              _channelA: const SpaceRoomInfo(id: _channelA, name: 'A の未参加'),
+            });
+          }
+          return refreshCompleter.future;
+        }
+        return Future.value({
+          _channelB: const SpaceRoomInfo(id: _channelB, name: 'B の未参加'),
+        });
+      },
+    );
+
+    expect(find.text('A の未参加'), findsOneWidget);
+
+    // B の階層を先に読み込んでおき、切り替え時に初回ローディングを挟まず
+    // RefreshIndicator の State が再利用される状況を作る。
+    final keepB = container.listen(
+      spaceHierarchyProvider(_spaceB),
+      (previous, next) {},
+      fireImmediately: true,
+    );
+    addTearDown(keepB.close);
+    await tester.pumpAndSettle();
+    expect(find.text('A の未参加'), findsOneWidget);
+
+    // A で Pull-to-Refresh を開始し、完了を保留する。
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+    expect(aCalls, 2);
+
+    // B へ切り替えると、A の更新状態を引き継がず refresh 表示が消える。
+    container.read(navProvider.notifier).selectSpace(_spaceB);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('スペース B'), findsOneWidget);
+    expect(find.text('B の未参加'), findsOneWidget);
+    expect(find.byType(RefreshProgressIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    refreshCompleter.complete(const {});
+    await tester.pumpAndSettle();
   });
 }

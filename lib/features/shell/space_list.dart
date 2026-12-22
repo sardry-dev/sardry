@@ -30,48 +30,66 @@ class SpaceList extends ConsumerWidget {
         child: Text(context.l10n.shellSpaceNotFound, style: text.dim),
       );
     }
-    final hierarchy =
-        ref.watch(spaceHierarchyProvider(spaceId)).value ?? const {};
-    final tree = buildSpaceTree(
-      space,
-      client,
-      l10n: context.l10n,
-      hierarchy: hierarchy,
-    );
-    final canManage = space.canChangeStateEvent(EventTypes.SpaceChild);
+    final hierarchyAsync = ref.watch(spaceHierarchyProvider(spaceId));
+    // 初回取得中は参加済みルームだけを先に描画しない（未参加ルームとの
+    // 取得タイミング差による並びのずれ・誤タップを防ぐ）。
+    // 初回失敗後の再試行中は AsyncError のまま isLoading になるため、
+    // フォールバック表示と RefreshIndicator を維持する。
+    final initialLoading =
+        hierarchyAsync.isLoading &&
+        !hierarchyAsync.hasValue &&
+        !hierarchyAsync.hasError;
+
+    final Widget content;
+    if (initialLoading) {
+      content = const Center(child: CircularProgressIndicator());
+    } else {
+      // 表示中の再取得は直前のツリーを維持し、初回失敗時は参加済みルームのみで
+      // フォールバックする（オフラインでも利用可能にする）。
+      final hierarchy = hierarchyAsync.value ?? const {};
+      final tree = buildSpaceTree(
+        space,
+        client,
+        l10n: context.l10n,
+        hierarchy: hierarchy,
+      );
+      final canManage = space.canChangeStateEvent(EventTypes.SpaceChild);
+      content = RefreshIndicator(
+        // スペース切替時に RefreshIndicator の State が再利用され、
+        // 前のスペースの refresh future を待ち続けないようにする。
+        key: ValueKey(spaceId),
+        onRefresh: () async {
+          ref.invalidate(spaceHierarchyProvider(spaceId));
+          try {
+            await ref.read(spaceHierarchyProvider(spaceId).future);
+          } catch (_) {
+            // 一時的な通信エラー時は直前の表示を維持してリフレッシュを終了する。
+          }
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+          children: [
+            for (final cat in tree)
+              if (cat.channels.isNotEmpty || (cat.isDefault && canManage))
+                CategorySection(
+                  key: ValueKey((spaceId, cat.id)),
+                  category: cat,
+                  space: space,
+                  canManage: canManage,
+                  onNavigate: onNavigate,
+                ),
+          ],
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SpaceHeader(space: space),
         const Divider(),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(spaceHierarchyProvider(spaceId));
-              try {
-                await ref.read(spaceHierarchyProvider(spaceId).future);
-              } catch (_) {
-                // 一時的な通信エラー時は直前の表示を維持してリフレッシュを終了する。
-              }
-            },
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-              children: [
-                for (final cat in tree)
-                  if (cat.channels.isNotEmpty || (cat.isDefault && canManage))
-                    CategorySection(
-                      key: ValueKey((spaceId, cat.id)),
-                      category: cat,
-                      space: space,
-                      canManage: canManage,
-                      onNavigate: onNavigate,
-                    ),
-              ],
-            ),
-          ),
-        ),
+        Expanded(child: content),
       ],
     );
   }
