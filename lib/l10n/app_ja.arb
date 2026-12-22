@@ -1403,11 +1403,8 @@
     }
   },
   "settingsThemeModeSystem": "システムに従う",
-  "settingsThemeModeSystemSub": "OS の設定に合わせる",
   "settingsThemeModeLight": "ライト",
-  "settingsThemeModeLightSub": "明るい配色",
   "settingsThemeModeDark": "ダーク",
-  "settingsThemeModeDarkSub": "暗い配色",
   "settingsThemeColorTitle": "カラーテーマ",
   "settingsThemeBuiltinGreen": "グリーン",
   "settingsThemeBuiltinPink": "ピンク",

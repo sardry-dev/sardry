@@ -3505,35 +3505,17 @@ abstract class AppLocalizations {
   /// **'システムに従う'**
   String get settingsThemeModeSystem;
 
-  /// No description provided for @settingsThemeModeSystemSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'OS の設定に合わせる'**
-  String get settingsThemeModeSystemSub;
-
   /// No description provided for @settingsThemeModeLight.
   ///
   /// In ja, this message translates to:
   /// **'ライト'**
   String get settingsThemeModeLight;
 
-  /// No description provided for @settingsThemeModeLightSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'明るい配色'**
-  String get settingsThemeModeLightSub;
-
   /// No description provided for @settingsThemeModeDark.
   ///
   /// In ja, this message translates to:
   /// **'ダーク'**
   String get settingsThemeModeDark;
-
-  /// No description provided for @settingsThemeModeDarkSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'暗い配色'**
-  String get settingsThemeModeDarkSub;
 
   /// No description provided for @settingsThemeColorTitle.
   ///

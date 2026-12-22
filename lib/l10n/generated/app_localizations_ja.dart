@@ -1935,19 +1935,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsThemeModeSystem => 'システムに従う';
 
   @override
-  String get settingsThemeModeSystemSub => 'OS の設定に合わせる';
-
-  @override
   String get settingsThemeModeLight => 'ライト';
 
   @override
-  String get settingsThemeModeLightSub => '明るい配色';
-
-  @override
   String get settingsThemeModeDark => 'ダーク';
-
-  @override
-  String get settingsThemeModeDarkSub => '暗い配色';
 
   @override
   String get settingsThemeColorTitle => 'カラーテーマ';

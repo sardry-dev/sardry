@@ -17,13 +17,6 @@ String _modeTitle(AppLocalizations l10n, AppThemeMode mode) => switch (mode) {
   AppThemeMode.dark => l10n.settingsThemeModeDark,
 };
 
-String _modeSubtitle(AppLocalizations l10n, AppThemeMode mode) =>
-    switch (mode) {
-      AppThemeMode.system => l10n.settingsThemeModeSystemSub,
-      AppThemeMode.light => l10n.settingsThemeModeLightSub,
-      AppThemeMode.dark => l10n.settingsThemeModeDarkSub,
-    };
-
 String _builtinThemeName(AppLocalizations l10n, String id) => switch (id) {
   AppBuiltinThemes.greenId => l10n.settingsThemeBuiltinGreen,
   AppBuiltinThemes.pinkId => l10n.settingsThemeBuiltinPink,
@@ -65,7 +58,6 @@ class SettingsAppearanceSection extends ConsumerWidget {
           SettingsChoiceCard(
             selected: settings.mode == mode,
             title: _modeTitle(l10n, mode),
-            subtitle: _modeSubtitle(l10n, mode),
             tapKey: Key('settings.themeMode.${mode.name}'),
             onTap: () => unawaited(_runUpdate(context, notifier.setMode(mode))),
           ),
