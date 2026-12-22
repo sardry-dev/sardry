@@ -16,7 +16,6 @@ export 'theme/theme_editor_notifier.dart';
 export 'theme/theme_editor_page.dart';
 export 'theme/theme_editor_state.dart';
 export 'theme/theme_file.dart';
-export 'theme/theme_generate.dart';
 export 'theme/theme_ids.dart';
 export 'theme/theme_preview_card.dart';
 export 'theme/theme_settings.dart';

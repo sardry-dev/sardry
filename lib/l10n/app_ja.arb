@@ -1459,7 +1459,6 @@
       }
     }
   },
-  "settingsThemeEditorGenerateFromOther": "もう一方から生成",
   "settingsThemeEditorMainColorsTitle": "主要カラー",
   "settingsThemeEditorMainColorsHint": "色をタップして編集",
   "settingsThemeEditorDetailsOpen": "詳細設定を開く",

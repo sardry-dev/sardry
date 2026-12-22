@@ -48,5 +48,4 @@
   - `lib/app/theme/theme_contrast_summary.dart`: コントラスト警告サマリー
   - `lib/app/theme/theme_preview_card.dart`: ライブプレビューカード
 - エディタではテーマ名、ダーク / ライトのタブ、主要 5 色と全 28 トークン、コントラスト警告、ライブプレビューを扱います。色はスウォッチをタップして `ColorPicker` を開いて編集します。エディタ行の hex 入力欄は削除済みで、ピッカーにも hex 入力はありません（`hexInputBar: false`）。`shadow` のみ alpha スライダーを有効にし、それ以外のトークンは不透明に固定します。プリセットからの選択にも対応しています。
-- 「もう一方から生成」は `deriveOtherPalette`（`lib/app/theme/theme_generate.dart`）で HSL の明度反転とアクセント調整を決定的に行います。
 - ファイル入出力は `ThemeFileService` / `ThemeFilePicker`（`lib/app/theme/theme_file.dart`）に分離し、`file_picker` を利用します。結果は Freezed の sealed union（`ThemeImportResult` / `ThemeExportResult` の success / cancelled / failure）で返します。

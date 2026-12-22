@@ -155,16 +155,6 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
           ),
         ],
       ),
-      const SizedBox(height: 10),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          key: const Key('themeEditor.generateFromOther'),
-          onPressed: notifier.generateFromOther,
-          icon: const Icon(Icons.auto_fix_high, size: 16),
-          label: Text(l10n.settingsThemeEditorGenerateFromOther),
-        ),
-      ),
       const SizedBox(height: 18),
       Text(l10n.settingsThemeEditorMainColorsTitle, style: text.section),
       const SizedBox(height: 2),

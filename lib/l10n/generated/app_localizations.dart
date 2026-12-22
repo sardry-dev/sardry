@@ -3697,12 +3697,6 @@ abstract class AppLocalizations {
   /// **'ID: {id}'**
   String settingsThemeEditorId(String id);
 
-  /// No description provided for @settingsThemeEditorGenerateFromOther.
-  ///
-  /// In ja, this message translates to:
-  /// **'もう一方から生成'**
-  String get settingsThemeEditorGenerateFromOther;
-
   /// No description provided for @settingsThemeEditorMainColorsTitle.
   ///
   /// In ja, this message translates to:

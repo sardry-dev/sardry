@@ -7,7 +7,6 @@ import 'app_builtin_themes.dart';
 import 'app_color_token.dart';
 import 'app_palette.dart';
 import 'theme_editor_state.dart';
-import 'theme_generate.dart';
 import 'theme_ids.dart';
 import 'theme_settings.dart';
 
@@ -74,15 +73,6 @@ class ThemeEditorNotifier extends Notifier<ThemeEditorState> {
     state = state.copyWith(
       dark: state.editing == Brightness.dark ? updated : state.dark,
       light: state.editing == Brightness.light ? updated : state.light,
-    );
-  }
-
-  /// 現在のモードのパレットからもう一方のモードを生成する。
-  void generateFromOther() {
-    final generated = deriveOtherPalette(state.currentPalette);
-    state = state.copyWith(
-      dark: state.editing == Brightness.light ? generated : state.dark,
-      light: state.editing == Brightness.dark ? generated : state.light,
     );
   }
 

@@ -82,22 +82,6 @@ void main() {
     expect(notifier.state.dark.card, AppBuiltinThemes.green.dark.card);
   });
 
-  test('generateFromOther はもう一方のモードを決定的に生成する', () async {
-    final (_, notifier) = await makeNotifier();
-    notifier.setToken(AppColorToken.accent, const Color(0xFF112233));
-    final dark = notifier.state.dark;
-    notifier.generateFromOther();
-    expect(notifier.state.dark, dark);
-    expect(notifier.state.light, deriveOtherPalette(dark));
-
-    notifier.setEditing(Brightness.light);
-    notifier.setToken(AppColorToken.accent, const Color(0xFF445566));
-    final light = notifier.state.light;
-    notifier.generateFromOther();
-    expect(notifier.state.light, light);
-    expect(notifier.state.dark, deriveOtherPalette(light));
-  });
-
   test('setEditing / toggleDetails が UI 状態を切り替える', () async {
     final (_, notifier) = await makeNotifier();
     expect(notifier.state.showDetails, isFalse);

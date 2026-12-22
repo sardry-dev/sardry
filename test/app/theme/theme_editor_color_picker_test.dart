@@ -11,31 +11,6 @@ import 'theme_editor_test_support.dart';
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));
 
-  testWidgets('もう一方のモードからパレットを生成できる', (tester) async {
-    final container = await pumpThemeEditor(tester);
-    await enterThemeName(tester, 'Gen');
-    await tester.tap(find.byKey(const Key('themeEditor.color.accent.picker')));
-    await tester.pumpAndSettle();
-    tester
-        .widget<ColorPicker>(find.byKey(const Key('themeEditor.picker')))
-        .onColorChanged(const Color(0xFF112233));
-    await tester.pump();
-    await tester.tap(find.text(l10n.commonClose));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('themeEditor.generateFromOther')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('themeEditor.save')));
-    await tester.pumpAndSettle();
-
-    final def = container
-        .read(themeSettingsProvider)
-        .value!
-        .customThemes
-        .single;
-    expect(def.dark.accent, const Color(0xFF112233));
-    expect(def.light, deriveOtherPalette(def.dark));
-  });
-
   testWidgets('カラーピッカーを開いて色変更・プリセットを即時反映できる', (tester) async {
     await pumpThemeEditor(tester);
     await tester.tap(find.byKey(const Key('themeEditor.color.accent.picker')));

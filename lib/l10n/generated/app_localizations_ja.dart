@@ -2037,9 +2037,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get settingsThemeEditorGenerateFromOther => 'もう一方から生成';
-
-  @override
   String get settingsThemeEditorMainColorsTitle => '主要カラー';
 
   @override
