@@ -36,6 +36,9 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final cat = widget.category;
     final nav = ref.watch(navProvider);
     final client = ref.watch(clientProvider);
@@ -54,7 +57,7 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                   onTap: () => setState(() => _collapsed = !_collapsed),
                   child: Text(
                     '${_collapsed ? '▶' : '▼'} ${cat.name}',
-                    style: MvText.category,
+                    style: text.category,
                   ),
                 ),
               ),
@@ -69,9 +72,9 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                       kind: cat.kind ?? ChannelKind.text,
                     ),
                   ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(2),
-                    child: Icon(Icons.add, size: 16, color: MvColors.textDim),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(Icons.add, size: 16, color: colors.textDim),
                   ),
                 ),
             ],

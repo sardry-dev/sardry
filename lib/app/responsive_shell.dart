@@ -39,6 +39,8 @@ class _DesktopShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final nav = ref.watch(navProvider);
     final roomId = nav.roomId;
     final showRight =
@@ -48,7 +50,7 @@ class _DesktopShell extends ConsumerWidget {
         nav.mainView == MainView.voice &&
         nav.showVoiceChatPane;
     return Scaffold(
-      backgroundColor: MvColors.base,
+      backgroundColor: colors.base,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(MvSize.gap),
@@ -175,18 +177,20 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     ref.listen<NavState>(navProvider, _onNavChanged);
     final nav = ref.watch(navProvider);
     final width = MediaQuery.sizeOf(context).width;
     final roomId = nav.roomId;
     return Scaffold(
       key: _scaffold,
-      backgroundColor: MvColors.base,
+      backgroundColor: colors.base,
       // 画面の端からだけでなく広い範囲でスワイプできるようにする。
       drawerEdgeDragWidth: width * 0.45,
       drawer: Drawer(
         width: MvSize.serverRail + MvSize.channelSidebar + MvSize.gap * 3,
-        backgroundColor: MvColors.base,
+        backgroundColor: colors.base,
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(MvSize.gap),
@@ -209,7 +213,7 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
               onDismissed: _onEndDrawerDismissed,
               child: Drawer(
                 width: 320,
-                backgroundColor: MvColors.base,
+                backgroundColor: colors.base,
                 child: SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.all(MvSize.gap),
@@ -308,33 +312,33 @@ class _Welcome extends StatelessWidget {
   final VoidCallback? onOpenDrawer;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      if (onOpenDrawer != null)
-        Positioned(
-          left: 8,
-          top: 8,
-          child: IconButton(
-            onPressed: onOpenDrawer,
-            icon: const Icon(Icons.menu),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+    return Stack(
+      children: [
+        if (onOpenDrawer != null)
+          Positioned(
+            left: 8,
+            top: 8,
+            child: IconButton(
+              onPressed: onOpenDrawer,
+              icon: const Icon(Icons.menu),
+            ),
+          ),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.forum_outlined, size: 48, color: colors.accentBright),
+              const SizedBox(height: 12),
+              Text(context.l10n.shellWelcomeTitle, style: text.header),
+              const SizedBox(height: 4),
+              Text(context.l10n.shellWelcomeBody, style: text.dim),
+            ],
           ),
         ),
-      Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.forum_outlined,
-              size: 48,
-              color: MvColors.accentBright,
-            ),
-            const SizedBox(height: 12),
-            Text(context.l10n.shellWelcomeTitle, style: MvText.header),
-            const SizedBox(height: 4),
-            Text(context.l10n.shellWelcomeBody, style: MvText.dim),
-          ],
-        ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

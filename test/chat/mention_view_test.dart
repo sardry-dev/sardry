@@ -208,6 +208,7 @@ void main() {
     });
 
     Widget wrap(Widget child) => MaterialApp(
+      theme: buildAppTheme(AppBuiltinThemes.green.dark),
       locale: const Locale('ja'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -658,6 +659,7 @@ void main() {
         emojiCatalogProvider(room.id).overrideWithValue(EmojiCatalog.empty),
       ],
       child: MaterialApp(
+        theme: buildAppTheme(AppBuiltinThemes.green.dark),
         locale: const Locale('ja'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -678,7 +680,8 @@ void main() {
         final fg = container.foregroundDecoration;
         if (fg is BoxDecoration) {
           final border = fg.border;
-          if (border is Border && border.left.color == MvColors.accentBright) {
+          if (border is Border &&
+              border.left.color == AppBuiltinThemes.green.dark.accentBright) {
             return true;
           }
         }

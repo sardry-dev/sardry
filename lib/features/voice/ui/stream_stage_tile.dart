@@ -98,7 +98,8 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
 
   Widget _buildVideo(VoiceController controller) {
     final stream = widget.stream;
-    final video = buildLivekitVideo(controller, stream);
+    final colors = context.appColors;
+    final video = buildLivekitVideo(context, controller, stream);
     if (!widget.zoomable) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -112,7 +113,7 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
         child: ClipRRect(
           borderRadius: MvRadius.brXl,
           child: ColoredBox(
-            color: MvColors.background,
+            color: colors.background,
             child: SizedBox.expand(child: video),
           ),
         ),
@@ -138,6 +139,9 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final controller = ref.read(voiceControllerProvider);
     final stream = widget.stream;
     final zoomed = widget.zoomable && _zoom > kMinVideoZoom + 0.01;
@@ -148,11 +152,11 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
       widget.cameraBusy,
     );
     final borderColor = widget.zoomable
-        ? MvColors.accent.withValues(alpha: 0.75)
-        : MvColors.borderStrong;
+        ? colors.accent.withValues(alpha: 0.75)
+        : colors.borderStrong;
 
     return Material(
-      color: MvColors.background,
+      color: colors.background,
       shape: RoundedRectangleBorder(
         borderRadius: MvRadius.brXl,
         side: BorderSide(
@@ -179,9 +183,9 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                       child: Container(
                         padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
                         decoration: BoxDecoration(
-                          color: MvColors.background.withValues(alpha: 0.86),
+                          color: colors.background.withValues(alpha: 0.86),
                           borderRadius: MvRadius.brPill,
-                          border: Border.all(color: MvColors.border),
+                          border: Border.all(color: colors.border),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -191,16 +195,16 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                                 horizontal: 8,
                                 vertical: 2,
                               ),
-                              decoration: const BoxDecoration(
-                                color: MvColors.accentSurface,
+                              decoration: BoxDecoration(
+                                color: colors.accentSurface,
                                 borderRadius: MvRadius.brPill,
                               ),
                               child: Text(
                                 stream.sourceLabel(context.l10n),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: MvColors.accentText,
+                                  color: colors.accentText,
                                 ),
                               ),
                             ),
@@ -210,7 +214,7 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                                 stream.displayName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: MvText.user,
+                                style: text.user,
                               ),
                             ),
                           ],
@@ -224,9 +228,9 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                   Tooltip(
                     message: context.l10n.voiceZoomReset,
                     child: Material(
-                      color: MvColors.accentSurface,
-                      shape: const StadiumBorder(
-                        side: BorderSide(color: MvColors.accentBright),
+                      color: colors.accentSurface,
+                      shape: StadiumBorder(
+                        side: BorderSide(color: colors.accentBright),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
@@ -241,16 +245,16 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                             children: [
                               Text(
                                 '${_zoom.toStringAsFixed(1)}x',
-                                style: MvText.code.copyWith(
-                                  color: MvColors.accentText,
+                                style: text.code.copyWith(
+                                  color: colors.accentText,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              const Icon(
+                              Icon(
                                 Icons.refresh,
                                 size: 14,
-                                color: MvColors.accentText,
+                                color: colors.accentText,
                               ),
                             ],
                           ),
@@ -317,14 +321,14 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: MvColors.background.withValues(alpha: 0.74),
+                      color: colors.background.withValues(alpha: 0.74),
                       borderRadius: MvRadius.brPill,
                     ),
                     child: Text(
                       context.l10n.voiceZoomHint,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: MvText.dim,
+                      style: text.dim,
                     ),
                   ),
                 ),

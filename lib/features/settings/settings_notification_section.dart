@@ -16,6 +16,9 @@ class SettingsNotificationSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final s =
         ref.watch(notificationSettingsProvider).value ??
@@ -31,7 +34,7 @@ class SettingsNotificationSection extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: MvCard(
         shadow: false,
-        color: MvColors.cardRaised,
+        color: colors.cardRaised,
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
         child: Row(
           children: [
@@ -43,10 +46,10 @@ class SettingsNotificationSection extends ConsumerWidget {
                     title,
                     style: TextStyle(
                       fontSize: 13,
-                      color: enabled ? null : MvColors.textMuted,
+                      color: enabled ? null : colors.textMuted,
                     ),
                   ),
-                  Text(sub, style: MvText.handle),
+                  Text(sub, style: text.handle),
                 ],
               ),
             ),
@@ -91,7 +94,7 @@ class SettingsNotificationSection extends ConsumerWidget {
             (v) => s.copyWith(closeToTray: v),
           ),
         const SizedBox(height: 8),
-        Text(l10n.settingsNotificationsFocusedNote, style: MvText.dim),
+        Text(l10n.settingsNotificationsFocusedNote, style: text.dim),
       ],
     );
   }

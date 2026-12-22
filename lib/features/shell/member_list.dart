@@ -37,6 +37,8 @@ class RightColumn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.appText;
+
     final l10n = context.l10n;
     final nav = ref.watch(navProvider);
     final threadRootId = nav.threadRootId;
@@ -76,7 +78,7 @@ class RightColumn extends ConsumerWidget {
                                   : l10n.shellMembersTab,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: MvText.header,
+                              style: text.header,
                             ),
                           ),
                         ],
@@ -114,6 +116,9 @@ class MemberList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
     final members = ref.watch(roomMembersProvider(roomId));
@@ -167,19 +172,19 @@ class MemberList extends ConsumerWidget {
                     u.id == client.userID ? l10n.shellSelf(name) : name,
                     overflow: TextOverflow.ellipsis,
                     style: on
-                        ? MvText.user
-                        : MvText.user.copyWith(
-                            color: MvColors.textDim,
+                        ? text.user
+                        : text.user.copyWith(
+                            color: colors.textDim,
                             fontWeight: FontWeight.w500,
                           ),
                   ),
                   if (call != null)
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.volume_up,
                           size: 11,
-                          color: MvColors.accentText,
+                          color: colors.accentText,
                         ),
                         const SizedBox(width: 3),
                         Flexible(
@@ -188,9 +193,9 @@ class MemberList extends ConsumerWidget {
                                 ? l10n.shellInCallMuted(call)
                                 : l10n.shellInCall(call),
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
-                              color: MvColors.accentText,
+                              color: colors.accentText,
                             ),
                           ),
                         ),
@@ -213,11 +218,12 @@ class MemberList extends ConsumerWidget {
             child: Center(child: CircularProgressIndicator()),
           ),
         if (online.isNotEmpty) ...[
-          _header(l10n.shellOnlineSection(online.length)),
+          _header(context, l10n.shellOnlineSection(online.length)),
           for (final u in online) tile(u, on: true),
         ],
         if (offline.isNotEmpty) ...[
           _header(
+            context,
             online.isEmpty
                 ? l10n.shellMembersSection(offline.length)
                 : l10n.shellOfflineSection(offline.length),
@@ -233,9 +239,9 @@ class MemberList extends ConsumerWidget {
       .toLowerCase()
       .compareTo(b.calcDisplayname().toLowerCase());
 
-  Widget _header(String t) => Padding(
+  Widget _header(BuildContext context, String t) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-    child: Text(t, style: MvText.category),
+    child: Text(t, style: context.appText.category),
   );
 }
 
@@ -246,6 +252,9 @@ class RoomInfoWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
     final room = client.getRoomById(RoomId(roomId));
@@ -258,7 +267,7 @@ class RoomInfoWidget extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Text(k, style: MvText.dim),
+          Text(k, style: text.dim),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -266,7 +275,7 @@ class RoomInfoWidget extends ConsumerWidget {
               maxLines: 1,
               textAlign: TextAlign.right,
               overflow: TextOverflow.ellipsis,
-              style: MvText.code,
+              style: text.code,
             ),
           ),
         ],
@@ -281,10 +290,10 @@ class RoomInfoWidget extends ConsumerWidget {
         children: [
           Text(
             l10n.shellRoomInfo,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: MvColors.accentText,
+              color: colors.accentText,
             ),
           ),
           const SizedBox(height: 6),

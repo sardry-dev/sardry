@@ -51,7 +51,7 @@ Future<void> _pump(
             .overrideWith((ref) => Stream.value(participants)),
       ],
       child: MaterialApp(
-        theme: buildMvTheme(),
+        theme: buildAppTheme(AppBuiltinThemes.green.dark),
         locale: const Locale('ja'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -327,7 +327,7 @@ void main() {
               .overrideWith((ref) => Stream.value([_p('alice')])),
         ],
         child: MaterialApp(
-          theme: buildMvTheme(),
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
           locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,

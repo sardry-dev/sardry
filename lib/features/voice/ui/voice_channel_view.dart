@@ -37,6 +37,9 @@ class VoiceChannelView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final client = ref.watch(clientProvider);
     ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
@@ -102,7 +105,7 @@ class VoiceChannelView extends ConsumerWidget {
                     onPressed: onOpenDrawer,
                     icon: const Icon(Icons.menu),
                   ),
-                const Icon(Icons.volume_up, color: MvColors.accentBright),
+                Icon(Icons.volume_up, color: colors.accentBright),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -112,16 +115,14 @@ class VoiceChannelView extends ConsumerWidget {
                       Text(
                         room.getLocalizedDisplayname(),
                         overflow: TextOverflow.ellipsis,
-                        style: MvText.header.copyWith(fontSize: 16),
+                        style: text.header.copyWith(fontSize: 16),
                       ),
                       Text(
                         statusLine,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: MvText.dim.copyWith(
-                          color: joined
-                              ? MvColors.accentText
-                              : MvColors.textMuted,
+                        style: text.dim.copyWith(
+                          color: joined ? colors.accentText : colors.textMuted,
                         ),
                       ),
                     ],
@@ -145,8 +146,8 @@ class VoiceChannelView extends ConsumerWidget {
           Container(
             margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             padding: const EdgeInsets.all(10),
-            decoration: const BoxDecoration(
-              color: MvColors.dangerSurface,
+            decoration: BoxDecoration(
+              color: colors.dangerSurface,
               borderRadius: MvRadius.brLg,
             ),
             child: Text(call.error!, style: const TextStyle(fontSize: 12.5)),

@@ -20,6 +20,8 @@ class StreamAudioMuteButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final size = compact ? 32.0 : 36.0;
     final label = muted
         ? context.l10n.voiceStreamAudioUnmute
@@ -32,11 +34,11 @@ class StreamAudioMuteButton extends StatelessWidget {
         message: label,
         child: Material(
           color: muted
-              ? MvColors.dangerSurface
-              : MvColors.background.withValues(alpha: 0.84),
+              ? colors.dangerSurface
+              : colors.background.withValues(alpha: 0.84),
           shape: CircleBorder(
             side: BorderSide(
-              color: muted ? MvColors.danger : MvColors.borderStrong,
+              color: muted ? colors.danger : colors.borderStrong,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -48,7 +50,7 @@ class StreamAudioMuteButton extends StatelessWidget {
               child: Icon(
                 muted ? Icons.volume_off : Icons.volume_up,
                 size: compact ? 16 : 18,
-                color: muted ? MvColors.danger : MvColors.text,
+                color: muted ? colors.danger : colors.text,
               ),
             ),
           ),
@@ -75,6 +77,8 @@ class StreamFullscreenButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final size = compact ? 32.0 : 36.0;
     final label = fullscreen
         ? context.l10n.voiceExitFullscreen
@@ -86,10 +90,8 @@ class StreamFullscreenButton extends StatelessWidget {
       child: Tooltip(
         message: label,
         child: Material(
-          color: MvColors.background.withValues(alpha: 0.84),
-          shape: const CircleBorder(
-            side: BorderSide(color: MvColors.borderStrong),
-          ),
+          color: colors.background.withValues(alpha: 0.84),
+          shape: CircleBorder(side: BorderSide(color: colors.borderStrong)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
@@ -99,7 +101,7 @@ class StreamFullscreenButton extends StatelessWidget {
               child: Icon(
                 fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
                 size: compact ? 16 : 18,
-                color: MvColors.text,
+                color: colors.text,
               ),
             ),
           ),
@@ -124,6 +126,8 @@ class StreamCameraSwitchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final size = compact ? 32.0 : 36.0;
     final enabled = onPressed != null;
     final label = context.l10n.voiceCameraSwitch;
@@ -134,10 +138,8 @@ class StreamCameraSwitchButton extends StatelessWidget {
       child: Tooltip(
         message: label,
         child: Material(
-          color: MvColors.background.withValues(alpha: 0.84),
-          shape: const CircleBorder(
-            side: BorderSide(color: MvColors.borderStrong),
-          ),
+          color: colors.background.withValues(alpha: 0.84),
+          shape: CircleBorder(side: BorderSide(color: colors.borderStrong)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
@@ -147,7 +149,7 @@ class StreamCameraSwitchButton extends StatelessWidget {
               child: Icon(
                 Icons.cameraswitch_outlined,
                 size: compact ? 16 : 18,
-                color: enabled ? MvColors.text : MvColors.textDim,
+                color: enabled ? colors.text : colors.textDim,
               ),
             ),
           ),
@@ -174,6 +176,8 @@ class StreamStopWatchingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final size = compact ? 32.0 : 36.0;
     final label = tooltip ?? context.l10n.voiceStreamStopWatching;
     return Semantics(
@@ -182,10 +186,8 @@ class StreamStopWatchingButton extends StatelessWidget {
       child: Tooltip(
         message: label,
         child: Material(
-          color: MvColors.background.withValues(alpha: 0.84),
-          shape: const CircleBorder(
-            side: BorderSide(color: MvColors.borderStrong),
-          ),
+          color: colors.background.withValues(alpha: 0.84),
+          shape: CircleBorder(side: BorderSide(color: colors.borderStrong)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
@@ -195,7 +197,7 @@ class StreamStopWatchingButton extends StatelessWidget {
               child: Icon(
                 Icons.close,
                 size: compact ? 16 : 18,
-                color: MvColors.text,
+                color: colors.text,
               ),
             ),
           ),

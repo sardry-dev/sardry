@@ -62,20 +62,23 @@ class TextChannelTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final unread = entry.unread > 0 || entry.highlight > 0;
     final style = selected
-        ? MvText.channel.copyWith(
-            color: MvColors.accentText,
+        ? text.channel.copyWith(
+            color: colors.accentText,
             fontWeight: FontWeight.w700,
           )
         : unread
-        ? MvText.channel.copyWith(
-            color: MvColors.textStrong,
+        ? text.channel.copyWith(
+            color: colors.textStrong,
             fontWeight: FontWeight.w700,
           )
         : entry.joined
-        ? MvText.channel
-        : MvText.channel.copyWith(color: MvColors.textDim);
+        ? text.channel
+        : text.channel.copyWith(color: colors.textDim);
     return SidebarTile(
       selected: selected,
       onTap: () async {
@@ -87,7 +90,7 @@ class TextChannelTile extends ConsumerWidget {
         style: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w700,
-          color: selected ? MvColors.accentBright : MvColors.textDim,
+          color: selected ? colors.accentBright : colors.textDim,
         ),
       ),
       unreadDot: unread && !selected,
@@ -95,15 +98,11 @@ class TextChannelTile extends ConsumerWidget {
       trailing: [
         if (entry.highlight > 0) MvCountBadge(entry.highlight),
         if (selected && entry.encrypted)
-          const Icon(
-            Icons.lock_outline,
-            size: 14,
-            color: MvColors.accentBright,
-          ),
+          Icon(Icons.lock_outline, size: 14, color: colors.accentBright),
         if (!entry.joined)
           Text(
             context.l10n.shellJoin,
-            style: const TextStyle(fontSize: 10.5, color: MvColors.textDim),
+            style: TextStyle(fontSize: 10.5, color: colors.textDim),
           ),
       ],
     );
@@ -124,6 +123,9 @@ class VoiceChannelTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final participants =
         ref.watch(roomVoiceParticipantsProvider(entry.roomId)).value ??
         const [];
@@ -146,31 +148,31 @@ class VoiceChannelTile extends ConsumerWidget {
       leading: Icon(
         Icons.volume_up_outlined,
         size: 17,
-        color: inThis || selected ? MvColors.accentBright : MvColors.textDim,
+        color: inThis || selected ? colors.accentBright : colors.textDim,
       ),
       title: Text(
         entry.name,
         overflow: TextOverflow.ellipsis,
         style: inThis || selected
-            ? MvText.channel.copyWith(
-                color: MvColors.accentText,
+            ? text.channel.copyWith(
+                color: colors.accentText,
                 fontWeight: FontWeight.w700,
               )
             : entry.joined
-            ? MvText.channel
-            : MvText.channel.copyWith(color: MvColors.textDim),
+            ? text.channel
+            : text.channel.copyWith(color: colors.textDim),
       ),
       trailing: [
         if (!entry.joined && !inThis)
           Text(
             context.l10n.shellJoin,
-            style: const TextStyle(fontSize: 10.5, color: MvColors.textDim),
+            style: TextStyle(fontSize: 10.5, color: colors.textDim),
           ),
         if (active)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
             decoration: BoxDecoration(
-              color: inThis ? MvColors.accentSurface : MvColors.input,
+              color: inThis ? colors.accentSurface : colors.input,
               borderRadius: MvRadius.brPill,
             ),
             child: Text(
@@ -178,7 +180,7 @@ class VoiceChannelTile extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
-                color: inThis ? MvColors.accentText : MvColors.textMuted,
+                color: inThis ? colors.accentText : colors.textMuted,
               ),
             ),
           ),
@@ -202,17 +204,17 @@ class VoiceChannelTile extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         color: inThis
-            ? MvColors.accentSurface.withValues(alpha: 0.35)
+            ? colors.accentSurface.withValues(alpha: 0.35)
             : selected
-            ? MvColors.accentSurface.withValues(alpha: 0.2)
-            : MvColors.cardRaised,
+            ? colors.accentSurface.withValues(alpha: 0.2)
+            : colors.cardRaised,
         borderRadius: MvRadius.brLg,
         border: Border.all(
           color: inThis
-              ? MvColors.accent
+              ? colors.accent
               : selected
-              ? MvColors.accent.withValues(alpha: 0.6)
-              : MvColors.border,
+              ? colors.accent.withValues(alpha: 0.6)
+              : colors.border,
           width: inThis
               ? 1.5
               : selected

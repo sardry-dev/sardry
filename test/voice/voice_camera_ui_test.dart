@@ -232,7 +232,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: buildMvTheme(),
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
           locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -723,8 +723,8 @@ void main() {
 
       final button = cameraButton(tester);
       expect(button.icon, Icons.videocam);
-      expect(button.background, MvColors.accentSurface);
-      expect(button.foreground, MvColors.accentText);
+      expect(button.background, AppBuiltinThemes.green.dark.accentSurface);
+      expect(button.foreground, AppBuiltinThemes.green.dark.accentText);
       expect(button.onPressed, isNotNull);
     });
 

@@ -373,17 +373,19 @@ class MentionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return Semantics(
       label: label,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
         decoration: BoxDecoration(
-          color: highlight ? MvColors.accentSurface : MvColors.cardRaised,
+          color: highlight ? colors.accentSurface : colors.cardRaised,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
             color: highlight
-                ? MvColors.accent.withValues(alpha: 0.8)
-                : MvColors.info.withValues(alpha: 0.55),
+                ? colors.accent.withValues(alpha: 0.8)
+                : colors.info.withValues(alpha: 0.55),
           ),
         ),
         child: Text(
@@ -393,7 +395,7 @@ class MentionPill extends StatelessWidget {
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
-            color: highlight ? MvColors.accentText : MvColors.info,
+            color: highlight ? colors.accentText : colors.info,
             height: 1.2,
           ),
         ),

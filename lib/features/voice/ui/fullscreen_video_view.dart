@@ -56,6 +56,9 @@ class _FullscreenVideoViewState extends State<FullscreenVideoView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final stream = widget.stream;
     final zoomed = _zoom > kMinVideoZoom + 0.01;
     return CallbackShortcuts(
@@ -107,12 +110,12 @@ class _FullscreenVideoViewState extends State<FullscreenVideoView> {
                                         5,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: MvColors.background.withValues(
+                                        color: colors.background.withValues(
                                           alpha: 0.86,
                                         ),
                                         borderRadius: MvRadius.brPill,
                                         border: Border.all(
-                                          color: MvColors.border,
+                                          color: colors.border,
                                         ),
                                       ),
                                       child: Row(
@@ -123,16 +126,16 @@ class _FullscreenVideoViewState extends State<FullscreenVideoView> {
                                               horizontal: 8,
                                               vertical: 2,
                                             ),
-                                            decoration: const BoxDecoration(
-                                              color: MvColors.accentSurface,
+                                            decoration: BoxDecoration(
+                                              color: colors.accentSurface,
                                               borderRadius: MvRadius.brPill,
                                             ),
                                             child: Text(
                                               stream.sourceLabel(context.l10n),
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w700,
-                                                color: MvColors.accentText,
+                                                color: colors.accentText,
                                               ),
                                             ),
                                           ),
@@ -142,7 +145,7 @@ class _FullscreenVideoViewState extends State<FullscreenVideoView> {
                                               stream.displayName,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
-                                              style: MvText.user,
+                                              style: text.user,
                                             ),
                                           ),
                                         ],
@@ -188,7 +191,7 @@ class _FullscreenVideoViewState extends State<FullscreenVideoView> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: MvColors.background.withValues(
+                                    color: colors.background.withValues(
                                       alpha: 0.74,
                                     ),
                                     borderRadius: MvRadius.brPill,
@@ -197,7 +200,7 @@ class _FullscreenVideoViewState extends State<FullscreenVideoView> {
                                     context.l10n.voiceZoomHint,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: MvText.dim,
+                                    style: text.dim,
                                   ),
                                 ),
                               ),
@@ -223,36 +226,38 @@ class _ZoomResetPill extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: context.l10n.voiceZoomReset,
-    child: Material(
-      color: MvColors.accentSurface,
-      shape: const StadiumBorder(
-        side: BorderSide(color: MvColors.accentBright),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${zoom.toStringAsFixed(1)}x',
-                style: MvText.code.copyWith(
-                  color: MvColors.accentText,
-                  fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+    return Tooltip(
+      message: context.l10n.voiceZoomReset,
+      child: Material(
+        color: colors.accentSurface,
+        shape: StadiumBorder(side: BorderSide(color: colors.accentBright)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${zoom.toStringAsFixed(1)}x',
+                  style: text.code.copyWith(
+                    color: colors.accentText,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(Icons.refresh, size: 14, color: MvColors.accentText),
-            ],
+                const SizedBox(width: 4),
+                Icon(Icons.refresh, size: 14, color: colors.accentText),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// フルスクリーン表示のルート。対象の配信が終了した／通話から退出した／
@@ -341,7 +346,7 @@ class _FullscreenVideoPageState extends ConsumerState<FullscreenVideoPage> {
     final controller = ref.read(voiceControllerProvider);
     return FullscreenVideoView(
       stream: stream,
-      video: buildLivekitVideo(controller, stream),
+      video: buildLivekitVideo(context, controller, stream),
       hasAudio: stream.hasAudio,
       isAudioMuted: stream.isAudioMuted,
       onToggleAudioMute: () => unawaited(

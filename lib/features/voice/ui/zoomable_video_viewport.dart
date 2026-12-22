@@ -206,6 +206,8 @@ class ZoomableVideoViewportState extends State<ZoomableVideoViewport> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
@@ -216,7 +218,7 @@ class ZoomableVideoViewportState extends State<ZoomableVideoViewport> {
           child: ClipRRect(
             borderRadius: widget.borderRadius,
             child: ColoredBox(
-              color: MvColors.background,
+              color: colors.background,
               child: InteractiveViewer(
                 transformationController: _controller,
                 minScale: widget.minScale,

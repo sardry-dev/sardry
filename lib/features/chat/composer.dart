@@ -376,6 +376,9 @@ class _ComposerState extends ConsumerState<Composer> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final target = ref.watch(composerTargetProvider(_key));
     final ui = ref.watch(composerUiProvider(_key));
     final chatSettings =
@@ -401,10 +404,10 @@ class _ComposerState extends ConsumerState<Composer> {
 
     final box = Container(
       decoration: BoxDecoration(
-        color: MvColors.input,
+        color: colors.input,
         borderRadius: MvRadius.brXl,
         border: Border.all(
-          color: ui.dragging ? MvColors.accentBright : MvColors.border,
+          color: ui.dragging ? colors.accentBright : colors.border,
           width: ui.dragging ? 1.5 : 1,
         ),
       ),
@@ -428,7 +431,7 @@ class _ComposerState extends ConsumerState<Composer> {
             maxLines: 8,
             keyboardType: TextInputType.multiline,
             textInputAction: TextInputAction.newline,
-            style: const TextStyle(fontSize: 14, color: MvColors.text),
+            style: TextStyle(fontSize: 14, color: colors.text),
             decoration: InputDecoration(
               hintText: canSend
                   ? hint
@@ -488,11 +491,11 @@ class _ComposerState extends ConsumerState<Composer> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: MvColors.cardRaised,
+                    color: colors.cardRaised,
                     borderRadius: MvRadius.brPill,
-                    border: Border.all(color: MvColors.border),
+                    border: Border.all(color: colors.border),
                   ),
-                  child: Text('MD', style: MvText.handle),
+                  child: Text('MD', style: text.handle),
                 ),
                 const Spacer(),
                 Tooltip(

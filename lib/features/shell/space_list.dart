@@ -20,12 +20,14 @@ class SpaceList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.appText;
+
     final client = ref.watch(clientProvider);
     ref.watch(syncTickProvider);
     final space = client.getRoomById(RoomId(spaceId));
     if (space == null) {
       return Center(
-        child: Text(context.l10n.shellSpaceNotFound, style: MvText.dim),
+        child: Text(context.l10n.shellSpaceNotFound, style: text.dim),
       );
     }
     final hierarchy =
@@ -81,6 +83,9 @@ class SpaceHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     return PopupMenuButton<String>(
       tooltip: l10n.shellSpaceMenu,
@@ -139,7 +144,7 @@ class SpaceHeader extends ConsumerWidget {
           value: 'leave',
           child: Text(
             l10n.shellLeaveSpace,
-            style: const TextStyle(color: MvColors.danger),
+            style: TextStyle(color: colors.danger),
           ),
         ),
       ],
@@ -153,14 +158,10 @@ class SpaceHeader extends ConsumerWidget {
                 child: Text(
                   space.getLocalizedDisplayname(),
                   overflow: TextOverflow.ellipsis,
-                  style: MvText.header.copyWith(fontSize: 15),
+                  style: text.header.copyWith(fontSize: 15),
                 ),
               ),
-              const Icon(
-                Icons.expand_more,
-                size: 18,
-                color: MvColors.textMuted,
-              ),
+              Icon(Icons.expand_more, size: 18, color: colors.textMuted),
             ],
           ),
         ),

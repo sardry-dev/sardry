@@ -50,6 +50,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsSectionGeneral => '一般';
 
   @override
+  String get settingsSectionTheme => '外観';
+
+  @override
   String get settingsSectionAccount => 'アカウント';
 
   @override
@@ -1919,4 +1922,377 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get updateErrorConnectionFailed => 'GitHub に接続できません';
+
+  @override
+  String get settingsThemeDescription => 'アプリの明るさと配色を選びます。';
+
+  @override
+  String get settingsThemeModeTitle => '外観モード';
+
+  @override
+  String settingsThemeModeCurrent(String mode) {
+    return '現在: $mode';
+  }
+
+  @override
+  String get settingsThemeModeSystem => 'システムに従う';
+
+  @override
+  String get settingsThemeModeSystemSub => 'OS の設定に合わせる';
+
+  @override
+  String get settingsThemeModeLight => 'ライト';
+
+  @override
+  String get settingsThemeModeLightSub => '明るい配色';
+
+  @override
+  String get settingsThemeModeDark => 'ダーク';
+
+  @override
+  String get settingsThemeModeDarkSub => '暗い配色';
+
+  @override
+  String get settingsThemeColorTitle => 'カラーテーマ';
+
+  @override
+  String get settingsThemeColorDescription => 'アプリ全体の配色を選びます。タップで即時に切り替わります。';
+
+  @override
+  String get settingsThemeBuiltinGreen => 'グリーン';
+
+  @override
+  String get settingsThemeBuiltinPink => 'ピンク';
+
+  @override
+  String get settingsThemeBuiltinBlue => 'ブルー';
+
+  @override
+  String get settingsThemeBuiltinOrange => 'オレンジ';
+
+  @override
+  String get settingsThemeBuiltinPurple => 'パープル';
+
+  @override
+  String get settingsThemeBuiltinGray => 'グレー';
+
+  @override
+  String get settingsThemeCustomTitle => 'カスタムテーマ';
+
+  @override
+  String get settingsThemeCustomEmpty => 'カスタムテーマはまだありません。';
+
+  @override
+  String get settingsThemeCustomMeta => 'ダーク / ライト ・ カスタム';
+
+  @override
+  String get settingsThemeCustomNote => 'カスタムテーマは JSON ファイルとして書き出し・読み込みできます。';
+
+  @override
+  String get settingsThemeCreate => '新規作成';
+
+  @override
+  String get settingsThemeImport => 'ファイルから読み込む';
+
+  @override
+  String get settingsThemeEdit => '編集';
+
+  @override
+  String get settingsThemeExport => '書き出す';
+
+  @override
+  String get settingsThemeDuplicate => '複製';
+
+  @override
+  String get settingsThemeDelete => '削除';
+
+  @override
+  String get settingsThemeDeleteConfirmTitle => 'テーマを削除しますか？';
+
+  @override
+  String settingsThemeDeleteConfirmBody(String name) {
+    return '「$name」を削除します。この操作は取り消せません。';
+  }
+
+  @override
+  String settingsThemeCopyName(String name) {
+    return '$nameのコピー';
+  }
+
+  @override
+  String get settingsThemeEditorTitleNew => 'テーマを新規作成';
+
+  @override
+  String get settingsThemeEditorTitleEdit => 'テーマを編集';
+
+  @override
+  String get settingsThemeEditorUntitled => '新しいテーマ';
+
+  @override
+  String get settingsThemeEditorNameLabel => 'テーマ名';
+
+  @override
+  String settingsThemeEditorId(String id) {
+    return 'ID: $id';
+  }
+
+  @override
+  String get settingsThemeEditorGenerateFromOther => 'もう一方から生成';
+
+  @override
+  String get settingsThemeEditorMainColorsTitle => '主要カラー';
+
+  @override
+  String get settingsThemeEditorMainColorsHint => '色をタップして編集';
+
+  @override
+  String get settingsThemeEditorDetailsOpen => '詳細設定を開く';
+
+  @override
+  String get settingsThemeEditorDetailsClose => '詳細設定を閉じる';
+
+  @override
+  String get settingsThemeEditorDetailsTitle => '詳細カラー（28 トークン）';
+
+  @override
+  String get settingsThemeEditorSaveNote => '保存するとダーク・ライト両方のパレットが保存されます。';
+
+  @override
+  String get settingsThemeEditorNameInvalid => 'テーマ名は 1〜40 文字で入力してください';
+
+  @override
+  String settingsThemeEditorPreviewTitle(String name, String mode) {
+    return 'ライブプレビュー（$name・$mode）';
+  }
+
+  @override
+  String get settingsThemeEditorPreviewChannelGeneral => '一般';
+
+  @override
+  String get settingsThemeEditorPreviewChannelRandom => '雑談';
+
+  @override
+  String get settingsThemeEditorPreviewChannelNotice => 'お知らせ';
+
+  @override
+  String get settingsThemeEditorPreviewChannelVoice => 'ボイス';
+
+  @override
+  String get settingsThemeEditorPreviewUser => 'あおい';
+
+  @override
+  String get settingsThemeEditorPreviewMessage => 'こんにちは、サンプルメッセージです';
+
+  @override
+  String get settingsThemeEditorPreviewInput => 'メッセージを送信';
+
+  @override
+  String get settingsThemeEditorPreviewButton => '送信';
+
+  @override
+  String get settingsThemeTokenBackground => '背景';
+
+  @override
+  String get settingsThemeTokenBase => '下地';
+
+  @override
+  String get settingsThemeTokenCard => 'カード';
+
+  @override
+  String get settingsThemeTokenCardRaised => 'カード内パネル';
+
+  @override
+  String get settingsThemeTokenInput => '入力欄';
+
+  @override
+  String get settingsThemeTokenHover => 'ホバー';
+
+  @override
+  String get settingsThemeTokenBorder => '境界線';
+
+  @override
+  String get settingsThemeTokenBorderStrong => '強い境界線';
+
+  @override
+  String get settingsThemeTokenTextStrong => '強調テキスト';
+
+  @override
+  String get settingsThemeTokenText => 'テキスト';
+
+  @override
+  String get settingsThemeTokenTextSoft => 'ソフトテキスト';
+
+  @override
+  String get settingsThemeTokenTextMuted => '補助テキスト';
+
+  @override
+  String get settingsThemeTokenTextDim => '淡いテキスト';
+
+  @override
+  String get settingsThemeTokenAccent => 'アクセント';
+
+  @override
+  String get settingsThemeTokenAccentBright => '明るいアクセント';
+
+  @override
+  String get settingsThemeTokenAccentGradientEnd => 'グラデーション終端';
+
+  @override
+  String get settingsThemeTokenAccentText => 'アクセント文字';
+
+  @override
+  String get settingsThemeTokenAccentCode => 'コード文字';
+
+  @override
+  String get settingsThemeTokenAccentSurface => 'アクセント面';
+
+  @override
+  String get settingsThemeTokenAccentSurfaceDeep => 'アクセント面（濃）';
+
+  @override
+  String get settingsThemeTokenOnAccent => 'アクセント上の文字';
+
+  @override
+  String get settingsThemeTokenDanger => '危険';
+
+  @override
+  String get settingsThemeTokenDangerSurface => '危険の面';
+
+  @override
+  String get settingsThemeTokenWarning => '警告';
+
+  @override
+  String get settingsThemeTokenInfo => '情報';
+
+  @override
+  String get settingsThemeTokenOnline => 'オンライン';
+
+  @override
+  String get settingsThemeTokenIdle => '離席';
+
+  @override
+  String get settingsThemeTokenShadow => '影';
+
+  @override
+  String get settingsThemeTokenGroupSurfaces => '面';
+
+  @override
+  String get settingsThemeTokenGroupText => 'テキスト';
+
+  @override
+  String get settingsThemeTokenGroupAccent => 'アクセント';
+
+  @override
+  String get settingsThemeTokenGroupStatus => 'ステータス';
+
+  @override
+  String get settingsThemeTokenGroupEffect => '効果';
+
+  @override
+  String settingsThemePickerTitle(String label) {
+    return '$labelを選択';
+  }
+
+  @override
+  String get settingsThemePickerPresets => 'プリセット';
+
+  @override
+  String settingsThemePickerContrast(String ratio) {
+    return 'コントラスト: $ratio:1';
+  }
+
+  @override
+  String get settingsThemeContrastTitle => 'コントラスト';
+
+  @override
+  String get settingsThemeContrastBodyCard => '本文 / カード';
+
+  @override
+  String get settingsThemeContrastAccentTextCard => 'アクセント文字 / カード';
+
+  @override
+  String get settingsThemeContrastAccentTextSurface => 'アクセント文字 / アクセント面';
+
+  @override
+  String get settingsThemeContrastOnAccent => 'アクセント上の文字 / 明るいアクセント';
+
+  @override
+  String get settingsThemeContrastGood => '良好';
+
+  @override
+  String get settingsThemeContrastLow => '不足';
+
+  @override
+  String settingsThemeContrastLowDetail(String ratio) {
+    return 'コントラスト不足 ($ratio:1)';
+  }
+
+  @override
+  String get settingsThemeEditorExport => 'ファイルに書き出す';
+
+  @override
+  String get settingsThemeEditorPreviewChannelLounge => 'ラウンジ';
+
+  @override
+  String get settingsThemeExportDialogTitle => 'テーマを書き出す';
+
+  @override
+  String settingsThemeExportSuccess(String fileName) {
+    return '$fileName を書き出しました';
+  }
+
+  @override
+  String settingsThemeExportFailed(String error) {
+    return '書き出しに失敗しました: $error';
+  }
+
+  @override
+  String get settingsThemeImportDialogTitle => 'テーマファイルを読み込む';
+
+  @override
+  String settingsThemeImportSuccess(String name) {
+    return '「$name」を読み込みました';
+  }
+
+  @override
+  String settingsThemeImportFailed(String error) {
+    return '読み込みに失敗しました: $error';
+  }
+
+  @override
+  String get settingsThemeErrorReadFailed => 'ファイルを読み込めませんでした';
+
+  @override
+  String get settingsThemeErrorInvalidJson => 'JSON ファイルとして読み込めませんでした';
+
+  @override
+  String get settingsThemeErrorSchema => 'テーマファイルの形式（schema）が一致しません';
+
+  @override
+  String get settingsThemeErrorVersion => '対応していないテーマファイルのバージョンです';
+
+  @override
+  String get settingsThemeErrorMissingToken => 'テーマの色設定が不足しています';
+
+  @override
+  String get settingsThemeErrorInvalidColor =>
+      '色の形式が正しくありません（#RRGGBB または #AARRGGBB）';
+
+  @override
+  String get settingsThemeErrorInvalidName => 'テーマ名が正しくありません（1〜40 文字）';
+
+  @override
+  String get settingsThemeErrorInvalidId => 'テーマ ID が正しくありません';
+
+  @override
+  String get settingsThemeErrorInvalidStructure => 'テーマファイルの構造が正しくありません';
+
+  @override
+  String get settingsThemeErrorWriteFailed => 'ファイルを書き出せませんでした';
+
+  @override
+  String get settingsThemeErrorSaveFailed => 'テーマ設定を保存できませんでした';
+
+  @override
+  String get settingsThemeEditorPreviewMessage2 => 'ここにメッセージが表示されます';
 }

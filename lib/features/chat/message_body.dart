@@ -143,9 +143,12 @@ class MarkdownText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final mono = MvFonts.monoStyle.copyWith(
       fontSize: 12.5,
-      color: MvColors.accentCode,
+      color: colors.accentCode,
     );
     final resolvedCatalog = catalog ?? EmojiCatalog.empty;
     final hasEmotes =
@@ -180,36 +183,27 @@ class MarkdownText extends StatelessWidget {
           }
         },
         styleSheet: MarkdownStyleSheet(
-          p: MvText.message,
-          a: MvText.message.copyWith(color: MvColors.info),
-          code: mono.copyWith(backgroundColor: MvColors.input),
-          codeblockDecoration: const BoxDecoration(
-            color: MvColors.background,
+          p: text.message,
+          a: text.message.copyWith(color: colors.info),
+          code: mono.copyWith(backgroundColor: colors.input),
+          codeblockDecoration: BoxDecoration(
+            color: colors.background,
             borderRadius: MvRadius.brMd,
           ),
           codeblockPadding: const EdgeInsets.all(10),
-          blockquoteDecoration: const BoxDecoration(
+          blockquoteDecoration: BoxDecoration(
             border: Border(
-              left: BorderSide(color: MvColors.borderStrong, width: 3),
+              left: BorderSide(color: colors.borderStrong, width: 3),
             ),
           ),
           blockquotePadding: const EdgeInsets.only(left: 10),
-          listBullet: MvText.message,
-          h1: MvText.message.copyWith(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-          ),
-          h2: MvText.message.copyWith(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-          ),
-          h3: MvText.message.copyWith(
-            fontSize: 15,
+          listBullet: text.message,
+          h1: text.message.copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+          h2: text.message.copyWith(fontSize: 17, fontWeight: FontWeight.w800),
+          h3: text.message.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+          strong: TextStyle(
             fontWeight: FontWeight.w700,
-          ),
-          strong: const TextStyle(
-            fontWeight: FontWeight.w700,
-            color: MvColors.textStrong,
+            color: colors.textStrong,
           ),
           del: const TextStyle(decoration: TextDecoration.lineThrough),
         ),
@@ -224,21 +218,24 @@ class ItalicText extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 14, color: MvColors.textDim),
-      const SizedBox(width: 6),
-      Flexible(
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontStyle: FontStyle.italic,
-            color: MvColors.textDim,
-            fontSize: 13,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: colors.textDim),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontStyle: FontStyle.italic,
+              color: colors.textDim,
+              fontSize: 13,
+            ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

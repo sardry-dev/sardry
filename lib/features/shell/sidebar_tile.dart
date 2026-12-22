@@ -25,21 +25,23 @@ class SidebarTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Material(
         color: selected
-            ? MvColors.accentSurface.withValues(alpha: 0.5)
+            ? colors.accentSurface.withValues(alpha: 0.5)
             : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: MvRadius.brMd,
           side: selected
-              ? const BorderSide(color: MvColors.accent, width: 1.3)
+              ? BorderSide(color: colors.accent, width: 1.3)
               : BorderSide.none,
         ),
         child: InkWell(
           borderRadius: MvRadius.brMd,
-          hoverColor: MvColors.hover,
+          hoverColor: colors.hover,
           onTap: onTap,
           child: SizedBox(
             height: 34,
@@ -52,8 +54,8 @@ class SidebarTile extends StatelessWidget {
                           child: Container(
                             width: 5,
                             height: 5,
-                            decoration: const BoxDecoration(
-                              color: MvColors.accentBright,
+                            decoration: BoxDecoration(
+                              color: colors.accentBright,
                               shape: BoxShape.circle,
                             ),
                           ),

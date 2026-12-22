@@ -22,16 +22,20 @@ lk.VideoViewMirrorMode resolveVideoMirrorMode(VoiceVideoStream stream) =>
     : lk.VideoViewMirrorMode.off;
 
 /// 配信の LiveKit 映像トラックを描画する。購読完了前はローディングを表示する。
-Widget buildLivekitVideo(VoiceController controller, VoiceVideoStream stream) {
+Widget buildLivekitVideo(
+  BuildContext context,
+  VoiceController controller,
+  VoiceVideoStream stream,
+) {
   final track = controller.videoTrackFor(stream.streamId);
   if (track == null) {
-    return const Center(
+    return Center(
       child: SizedBox(
         width: 28,
         height: 28,
         child: CircularProgressIndicator(
           strokeWidth: 2.5,
-          color: MvColors.textSoft,
+          color: context.appColors.textSoft,
         ),
       ),
     );

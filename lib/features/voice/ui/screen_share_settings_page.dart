@@ -27,6 +27,9 @@ class ScreenShareSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final settings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
@@ -43,9 +46,10 @@ class ScreenShareSettingsPage extends ConsumerWidget {
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 2),
-        Text(l10n.voiceScreenShareSettingsDescription, style: MvText.dim),
+        Text(l10n.voiceScreenShareSettingsDescription, style: text.dim),
         const SizedBox(height: 20),
         _buildCard(
+          colors,
           child: ScreenShareQualityControls(
             keyPrefix: 'screenShareSettings',
             settings: settings,
@@ -59,6 +63,7 @@ class ScreenShareSettingsPage extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
         _buildCard(
+          colors,
           child: ScreenShareCodecControls(
             keyPrefix: 'screenShareSettings',
             value: settings.screenShareCodec,
@@ -91,11 +96,11 @@ class ScreenShareSettingsPage extends ConsumerWidget {
         const SizedBox(height: 12),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Text(
             l10n.voiceScreenShareApplyNote,
-            style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+            style: TextStyle(fontSize: 11, color: colors.textMuted),
           ),
         ),
       ],
@@ -110,9 +115,9 @@ class ScreenShareSettingsPage extends ConsumerWidget {
           );
   }
 
-  Widget _buildCard({required Widget child}) => MvCard(
+  Widget _buildCard(AppPalette colors, {required Widget child}) => MvCard(
     shadow: false,
-    color: MvColors.cardRaised,
+    color: colors.cardRaised,
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
     child: child,
   );

@@ -16,6 +16,8 @@ class SettingsChatSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.appText;
+
     final l10n = context.l10n;
     final s = ref.watch(chatSettingsProvider).value ?? const ChatSettings();
     final n = ref.read(chatSettingsProvider.notifier);
@@ -23,7 +25,7 @@ class SettingsChatSection extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(l10n.settingsChatSendKeyTitle, style: MvText.section),
+        Text(l10n.settingsChatSendKeyTitle, style: text.section),
         const SizedBox(height: 10),
         for (final mode in SendKeyMode.values)
           SettingsChoiceCard(
@@ -35,7 +37,7 @@ class SettingsChatSection extends ConsumerWidget {
                 unawaited(n.change((cur) => cur.copyWith(sendKeyMode: mode))),
           ),
         const SizedBox(height: 8),
-        Text(l10n.settingsChatImeNote, style: MvText.dim),
+        Text(l10n.settingsChatImeNote, style: text.dim),
       ],
     );
   }
@@ -46,6 +48,8 @@ class SettingsLanguageSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.appText;
+
     final l10n = context.l10n;
     final selectedLocale = ref.watch(localeSettingsProvider).value?.locale;
     final n = ref.read(localeSettingsProvider.notifier);
@@ -53,9 +57,9 @@ class SettingsLanguageSection extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(l10n.settingsLanguageTitle, style: MvText.section),
+        Text(l10n.settingsLanguageTitle, style: text.section),
         const SizedBox(height: 6),
-        Text(l10n.settingsLanguageDescription, style: MvText.dim),
+        Text(l10n.settingsLanguageDescription, style: text.dim),
         const SizedBox(height: 10),
         SettingsChoiceCard(
           selected: selectedLocale == null,

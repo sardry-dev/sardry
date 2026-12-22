@@ -20,6 +20,9 @@ class SettingsGeneralSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final s =
         ref.watch(generalSettingsProvider).value ?? const GeneralSettings();
@@ -32,9 +35,9 @@ class SettingsGeneralSection extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(l10n.settingsGeneralImageLoadTitle, style: MvText.section),
+        Text(l10n.settingsGeneralImageLoadTitle, style: text.section),
         const SizedBox(height: 6),
-        Text(l10n.settingsGeneralImageLoadDescription, style: MvText.dim),
+        Text(l10n.settingsGeneralImageLoadDescription, style: text.dim),
         const SizedBox(height: 10),
         for (final mode in ImageAutoLoadMode.values) ...[
           SettingsChoiceCard(
@@ -52,16 +55,16 @@ class SettingsGeneralSection extends ConsumerWidget {
               padding: const EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
                 l10n.imageAutoLoadWifiOnlyMobileOnly,
-                style: MvText.handle,
+                style: text.handle,
               ),
             ),
         ],
         const SizedBox(height: 24),
-        Text(l10n.settingsGeneralVoiceTitle, style: MvText.section),
+        Text(l10n.settingsGeneralVoiceTitle, style: text.section),
         const SizedBox(height: 10),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
           child: MergeSemantics(
             child: Row(
@@ -76,7 +79,7 @@ class SettingsGeneralSection extends ConsumerWidget {
                       ),
                       Text(
                         l10n.settingsGeneralAutoWatchVideoStreamsSub,
-                        style: MvText.handle,
+                        style: text.handle,
                       ),
                     ],
                   ),

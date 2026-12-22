@@ -53,6 +53,8 @@ class VideoStreamTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final radius = compact ? MvRadius.brLg : MvRadius.brXl;
     final isPlaceholder = videoBuilder == null;
     final showAudioMute =
@@ -67,10 +69,10 @@ class VideoStreamTile extends StatelessWidget {
               }})'
         : stream.displayName;
     final card = Material(
-      color: isPlaceholder ? MvColors.cardRaised : MvColors.background,
+      color: isPlaceholder ? colors.cardRaised : colors.background,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: const BorderSide(color: MvColors.borderStrong, width: 1.2),
+        side: BorderSide(color: colors.borderStrong, width: 1.2),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -101,7 +103,7 @@ class VideoStreamTile extends StatelessWidget {
                         vertical: compact ? 2 : 3,
                       ),
                       decoration: BoxDecoration(
-                        color: MvColors.background.withValues(alpha: 0.84),
+                        color: colors.background.withValues(alpha: 0.84),
                         borderRadius: MvRadius.brPill,
                       ),
                       child: Text(
@@ -109,7 +111,7 @@ class VideoStreamTile extends StatelessWidget {
                         style: TextStyle(
                           fontSize: compact ? 10 : 11,
                           fontWeight: FontWeight.w700,
-                          color: MvColors.accentText,
+                          color: colors.accentText,
                         ),
                       ),
                     ),
@@ -127,7 +129,7 @@ class VideoStreamTile extends StatelessWidget {
                           vertical: compact ? 2 : 4,
                         ),
                         decoration: BoxDecoration(
-                          color: MvColors.background.withValues(alpha: 0.86),
+                          color: colors.background.withValues(alpha: 0.86),
                           borderRadius: MvRadius.brPill,
                         ),
                         child: Text(
@@ -136,7 +138,7 @@ class VideoStreamTile extends StatelessWidget {
                           style: TextStyle(
                             fontSize: compact ? 11 : 12,
                             fontWeight: FontWeight.w700,
-                            color: MvColors.text,
+                            color: colors.text,
                           ),
                         ),
                       ),

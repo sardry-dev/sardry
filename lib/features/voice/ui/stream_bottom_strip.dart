@@ -32,6 +32,9 @@ class StreamBottomStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final controller = ref.read(voiceControllerProvider);
     final stripHeight = compact ? 104.0 : 120.0;
     final smallStreamWidth = compact ? 172.0 : 204.0;
@@ -57,7 +60,7 @@ class StreamBottomStrip extends ConsumerWidget {
                     participants.length,
                   )
                 : context.l10n.voiceParticipantsTitle(participants.length),
-            style: MvText.dim.copyWith(color: MvColors.textSoft),
+            style: text.dim.copyWith(color: colors.textSoft),
           ),
         ),
         SizedBox(
