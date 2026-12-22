@@ -43,16 +43,11 @@ class SettingsAppearanceSection extends ConsumerWidget {
       AppThemeMode.light => Brightness.light,
       AppThemeMode.dark => Brightness.dark,
     };
-    final resolvedLabel = resolvedBrightness == Brightness.dark
-        ? l10n.settingsThemeModeDark
-        : l10n.settingsThemeModeLight;
     final selectedThemeId = resolveThemeDefinition(settings).id;
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
         Text(l10n.settingsThemeModeTitle, style: text.section),
-        const SizedBox(height: 4),
-        Text(l10n.settingsThemeModeCurrent(resolvedLabel), style: text.dim),
         const SizedBox(height: 10),
         for (final mode in AppThemeMode.values)
           SettingsChoiceCard(

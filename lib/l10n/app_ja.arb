@@ -1393,15 +1393,6 @@
   "updateErrorInvalidManifest": "Nightly の情報を読めません",
   "updateErrorConnectionFailed": "GitHub に接続できません",
   "settingsThemeModeTitle": "外観モード",
-  "settingsThemeModeCurrent": "現在: {mode}",
-  "@settingsThemeModeCurrent": {
-    "description": "外観設定に表示する現在の外観モード",
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      }
-    }
-  },
   "settingsThemeModeSystem": "システムに従う",
   "settingsThemeModeLight": "ライト",
   "settingsThemeModeDark": "ダーク",

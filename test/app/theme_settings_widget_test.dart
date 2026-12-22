@@ -112,10 +112,6 @@ void main() {
     );
     expect(app(tester).themeMode, ThemeMode.light);
     expect(probeBrightness(tester), Brightness.light);
-    expect(
-      find.text(l10n.settingsThemeModeCurrent(l10n.settingsThemeModeLight)),
-      findsOneWidget,
-    );
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('theme_settings.v1'), contains('"mode":"light"'));
 

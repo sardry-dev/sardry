@@ -3493,12 +3493,6 @@ abstract class AppLocalizations {
   /// **'外観モード'**
   String get settingsThemeModeTitle;
 
-  /// 外観設定に表示する現在の外観モード
-  ///
-  /// In ja, this message translates to:
-  /// **'現在: {mode}'**
-  String settingsThemeModeCurrent(String mode);
-
   /// No description provided for @settingsThemeModeSystem.
   ///
   /// In ja, this message translates to:

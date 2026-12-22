@@ -1927,11 +1927,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsThemeModeTitle => '外観モード';
 
   @override
-  String settingsThemeModeCurrent(String mode) {
-    return '現在: $mode';
-  }
-
-  @override
   String get settingsThemeModeSystem => 'システムに従う';
 
   @override
