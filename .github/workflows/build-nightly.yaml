@@ -369,8 +369,6 @@ jobs:
               git log --no-merges --format='- %s (%h)' "$PREVIOUS..HEAD" | head -n 50
             fi
           } > notes.md
-          cp LICENSE NOTICE dist/
-          cp LICENSES/Apache-2.0.txt dist/Apache-2.0.txt
           ls -l dist
       - name: Releases の nightly を差し替える
         if: steps.decide.outputs.publish == 'true'

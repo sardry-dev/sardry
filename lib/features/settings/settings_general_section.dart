@@ -60,6 +60,78 @@ class SettingsGeneralSection extends ConsumerWidget {
             ),
         ],
         const SizedBox(height: 24),
+        Text(l10n.settingsGeneralImageUploadTitle, style: text.section),
+        const SizedBox(height: 10),
+        MvCard(
+          shadow: false,
+          color: colors.cardRaised,
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          child: MergeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.settingsGeneralAutoResizeUploadImages,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      Text(
+                        l10n.settingsGeneralAutoResizeUploadImagesSub,
+                        style: text.handle,
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  key: const Key('settings.autoResizeUploadImages'),
+                  value: s.autoResizeUploadImages,
+                  onChanged: (v) => unawaited(
+                    n.change((cur) => cur.copyWith(autoResizeUploadImages: v)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        MvCard(
+          shadow: false,
+          color: colors.cardRaised,
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          child: MergeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.settingsGeneralConvertUploadImagesToWebp,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      Text(
+                        l10n.settingsGeneralConvertUploadImagesToWebpSub,
+                        style: text.handle,
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  key: const Key('settings.convertUploadImagesToWebp'),
+                  value: s.convertUploadImagesToWebp,
+                  onChanged: (v) => unawaited(
+                    n.change(
+                      (cur) => cur.copyWith(convertUploadImagesToWebp: v),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
         Text(l10n.settingsGeneralVoiceTitle, style: text.section),
         const SizedBox(height: 10),
         MvCard(

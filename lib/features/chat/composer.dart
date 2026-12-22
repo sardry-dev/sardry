@@ -20,6 +20,7 @@ import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../core/logging.dart';
 import '../../platform/heic_converter.dart';
+import '../settings/general_settings.dart';
 import 'attachment_preprocessor.dart';
 import 'chat_settings.dart';
 import 'composer_state.dart';
@@ -291,6 +292,7 @@ class _ComposerState extends ConsumerState<Composer> {
     if (ref.read(composerUiProvider(_key)).sending) return;
     final l10n = context.l10n;
     final sendKey = _key;
+    final room = widget.room;
     final rawText = _controller.text;
     final text = rawText.trim();
     final target = ref.read(composerTargetProvider(sendKey));
@@ -308,22 +310,67 @@ class _ComposerState extends ConsumerState<Composer> {
 
     final files = ref.read(composerUiProvider(sendKey).notifier).beginSend();
     _controller.clear();
-    ref.read(composerTargetProvider(sendKey).notifier).clear();
+    final targetNotifier = ref.read(composerTargetProvider(sendKey).notifier);
+    targetNotifier.clear();
+    // await をまたいで widget / ref を触らないよう、使用する参照は先に取得する。
+    final uiNotifier = ref.read(composerUiProvider(sendKey).notifier);
 
     var sentFiles = 0;
     var textSent = false;
     try {
+      var autoResizeUploadImages = false;
+      var convertUploadImagesToWebp = false;
+      UploadImageProcessor? processImage;
+      if (files.isNotEmpty) {
+        // 添付がある場合のみ設定と画像プロセッサーを解決する。テキストのみの
+        // 送信は設定の読み込み完了を待たない。
+        final generalSettingsState = ref.read(generalSettingsProvider);
+        final generalSettingsFuture = generalSettingsState.hasValue
+            ? null
+            : ref.read(generalSettingsProvider.future);
+        processImage = ref.read(uploadImageProcessorProvider);
+        final generalSettings = generalSettingsState.hasValue
+            ? generalSettingsState.requireValue
+            : await generalSettingsFuture!.catchError(
+                (Object _) => const GeneralSettings(),
+              );
+        if (!mounted) return;
+        autoResizeUploadImages = generalSettings.autoResizeUploadImages;
+        convertUploadImagesToWebp = generalSettings.convertUploadImagesToWebp;
+      }
       for (final f in files) {
-        await widget.room.sendFileEvent(
-          MatrixFile.fromMimeType(bytes: f.bytes, name: f.name),
+        if (!mounted) return;
+        var uploadBytes = f.bytes;
+        var uploadName = f.name;
+        if (autoResizeUploadImages || convertUploadImagesToWebp) {
+          try {
+            final prepared = await processImage!(
+              f.bytes,
+              name: f.name,
+              maxDimension: autoResizeUploadImages
+                  ? kDefaultMaxImageDimension
+                  : null,
+              convertJpegAndPngToWebp: convertUploadImagesToWebp,
+            );
+            uploadBytes = prepared.bytes;
+            uploadName = prepared.name;
+          } catch (e, s) {
+            // 画像前処理は best-effort。失敗しても元バイト列・元ファイル名で
+            // 送信を続ける。
+            log('chat').warning('画像の前処理に失敗したため元の画像を送信します (${f.name})', e, s);
+          }
+        }
+        if (!mounted) return;
+        await room.sendFileEvent(
+          MatrixFile.fromMimeType(bytes: uploadBytes, name: uploadName),
           threadRootEventId: threadRoot,
           threadLastEventId: threadLast,
-          shrinkImageMaxDimension: 1600,
         );
         sentFiles++;
       }
       if (text.isNotEmpty) {
-        await widget.room.sendTextEvent(
+        if (!mounted) return;
+        await room.sendTextEvent(
           text,
           inReplyTo: target.replyTo,
           editEventId: target.editing?.eventId,
@@ -344,17 +391,14 @@ class _ComposerState extends ConsumerState<Composer> {
             !hasNewInput &&
             currentTarget.isEmpty;
         if (shouldRestoreText && !target.isEmpty) {
-          final notifier = ref.read(composerTargetProvider(sendKey).notifier);
           if (target.editing != null) {
-            notifier.edit(target.editing!);
+            targetNotifier.edit(target.editing!);
           } else if (target.replyTo != null) {
-            notifier.reply(target.replyTo!);
+            targetNotifier.reply(target.replyTo!);
           }
         }
         if (remainingFiles.isNotEmpty) {
-          ref
-              .read(composerUiProvider(sendKey).notifier)
-              .prependPending(remainingFiles);
+          uiNotifier.prependPending(remainingFiles);
         }
         if (shouldRestoreText) {
           _controller.value = TextEditingValue(
@@ -368,6 +412,8 @@ class _ComposerState extends ConsumerState<Composer> {
       );
     } finally {
       if (mounted) {
+        // 送信中に別ルームへ切り替わると旧 sendKey の autoDispose プロバイダーが
+        // 破棄されている可能性があるため、ref.read で安全に取得し直す。
         ref.read(composerUiProvider(sendKey).notifier).finishSend();
         _focus.requestFocus();
       }

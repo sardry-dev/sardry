@@ -174,6 +174,24 @@ class AppLocalizationsJa extends AppLocalizations {
   String get imageAutoLoadNeverDescription => 'すべての回線で画像を自動で読み込まず、ボタンから表示します';
 
   @override
+  String get settingsGeneralImageUploadTitle => '画像のアップロード';
+
+  @override
+  String get settingsGeneralAutoResizeUploadImages => '大きい画像を自動でリサイズする';
+
+  @override
+  String get settingsGeneralAutoResizeUploadImagesSub =>
+      '長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします';
+
+  @override
+  String get settingsGeneralConvertUploadImagesToWebp =>
+      'JPEG・PNG を WebP に変換してアップロードする';
+
+  @override
+  String get settingsGeneralConvertUploadImagesToWebpSub =>
+      '送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）';
+
+  @override
   String get settingsGeneralVoiceTitle => 'ボイスチャット';
 
   @override
