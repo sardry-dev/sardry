@@ -2073,7 +2073,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsThemeEditorPreviewChannelVoice => 'ボイス';
 
   @override
-  String get settingsThemeEditorPreviewUser => 'あおい';
+  String get settingsThemeEditorPreviewUser => 'ユーザー';
 
   @override
   String get settingsThemeEditorPreviewMessage => 'こんにちは、サンプルメッセージです';

@@ -3766,7 +3766,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsThemeEditorPreviewUser.
   ///
   /// In ja, this message translates to:
-  /// **'あおい'**
+  /// **'ユーザー'**
   String get settingsThemeEditorPreviewUser;
 
   /// No description provided for @settingsThemeEditorPreviewMessage.

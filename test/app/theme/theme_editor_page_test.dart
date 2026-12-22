@@ -152,7 +152,7 @@ void main() {
 
   testWidgets('プレビューに新しいサンプル文言が表示されオンライン表示は無い', (tester) async {
     await pumpThemeEditor(tester);
-    expect(find.text('あおい'), findsWidgets);
+    expect(find.text('ユーザー'), findsWidgets);
     expect(find.text('こんにちは、サンプルメッセージです'), findsOneWidget);
     expect(find.text('ここにメッセージが表示されます'), findsOneWidget);
     expect(find.text('オンライン'), findsNothing);
