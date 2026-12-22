@@ -1057,19 +1057,19 @@ abstract class AppLocalizations {
   /// **'{call}に参加中（消音）'**
   String shellInCallMuted(String call);
 
-  /// メンバー一覧のオンライン見出し
+  /// メンバー一覧の管理者見出し
   ///
   /// In ja, this message translates to:
-  /// **'オンライン — {count}'**
-  String shellOnlineSection(int count);
+  /// **'管理者 — {count}'**
+  String shellAdminsSection(int count);
 
-  /// メンバー一覧のオフライン見出し
+  /// メンバー一覧のモデレーター見出し
   ///
   /// In ja, this message translates to:
-  /// **'オフライン — {count}'**
-  String shellOfflineSection(int count);
+  /// **'モデレーター — {count}'**
+  String shellModeratorsSection(int count);
 
-  /// オンラインがいないときのメンバー一覧見出し
+  /// メンバー一覧の一般メンバー見出し
   ///
   /// In ja, this message translates to:
   /// **'メンバー — {count}'**

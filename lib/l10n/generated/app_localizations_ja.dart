@@ -540,13 +540,13 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String shellOnlineSection(int count) {
-    return 'オンライン — $count';
+  String shellAdminsSection(int count) {
+    return '管理者 — $count';
   }
 
   @override
-  String shellOfflineSection(int count) {
-    return 'オフライン — $count';
+  String shellModeratorsSection(int count) {
+    return 'モデレーター — $count';
   }
 
   @override

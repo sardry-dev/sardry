@@ -300,18 +300,18 @@
       }
     }
   },
-  "shellOnlineSection": "オンライン — {count}",
-  "@shellOnlineSection": {
-    "description": "メンバー一覧のオンライン見出し",
+  "shellAdminsSection": "管理者 — {count}",
+  "@shellAdminsSection": {
+    "description": "メンバー一覧の管理者見出し",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "shellOfflineSection": "オフライン — {count}",
-  "@shellOfflineSection": {
-    "description": "メンバー一覧のオフライン見出し",
+  "shellModeratorsSection": "モデレーター — {count}",
+  "@shellModeratorsSection": {
+    "description": "メンバー一覧のモデレーター見出し",
     "placeholders": {
       "count": {
         "type": "int"
@@ -320,7 +320,7 @@
   },
   "shellMembersSection": "メンバー — {count}",
   "@shellMembersSection": {
-    "description": "オンラインがいないときのメンバー一覧見出し",
+    "description": "メンバー一覧の一般メンバー見出し",
     "placeholders": {
       "count": {
         "type": "int"

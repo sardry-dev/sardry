@@ -110,6 +110,23 @@ class RightColumn extends ConsumerWidget {
   }
 }
 
+/// メンバー一覧でのロール区分。
+///
+/// チャット側の権限タグ（`powerTagOf`）と基準を揃え、
+/// Room v12+ の作成者（[PowerLevel.owner]）も [admin] にまとめる。
+enum MemberRoleGroup { admin, moderator, member }
+
+/// 権限レベルからメンバー一覧のロール区分を返す。
+MemberRoleGroup memberRoleGroupOf(PowerLevel powerLevel) {
+  if (powerLevel.level >= PowerLevel.defaultAdminLevel) {
+    return MemberRoleGroup.admin;
+  }
+  if (powerLevel.level >= PowerLevel.defaultModeratorLevel) {
+    return MemberRoleGroup.moderator;
+  }
+  return MemberRoleGroup.member;
+}
+
 class MemberList extends ConsumerWidget {
   const MemberList({super.key, required this.roomId});
   final String roomId;
@@ -121,6 +138,8 @@ class MemberList extends ConsumerWidget {
 
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
+    ref.watch(syncTickProvider);
+    final room = client.getRoomById(RoomId(roomId));
     final members = ref.watch(roomMembersProvider(roomId));
     final users = members.value ?? const <User>[];
 
@@ -138,31 +157,42 @@ class MemberList extends ConsumerWidget {
       }
     }
 
-    bool isOnline(User u) {
-      if (u.id == client.userID || inCall.containsKey(u.id)) return true;
-      // ignore: deprecated_member_use
-      final p = client.presences[u.id];
-      return p != null && p.presence == PresenceType.online;
+    PowerLevel powerLevelOf(User u) =>
+        room?.getPowerLevelByUserId(UserId(u.id)) ?? PowerLevel.user;
+
+    int compareUsers(User a, User b) {
+      final byPower = powerLevelOf(b).level.compareTo(powerLevelOf(a).level);
+      if (byPower != 0) return byPower;
+      final byName = _byName(a, b);
+      if (byName != 0) return byName;
+      return a.id.compareTo(b.id);
     }
 
-    final online = users.where(isOnline).toList()..sort(_byName);
-    final offline = users.where((u) => !isOnline(u)).toList()..sort(_byName);
+    final admins = <User>[];
+    final moderators = <User>[];
+    final regularMembers = <User>[];
+    for (final u in users) {
+      switch (memberRoleGroupOf(powerLevelOf(u))) {
+        case MemberRoleGroup.admin:
+          admins.add(u);
+        case MemberRoleGroup.moderator:
+          moderators.add(u);
+        case MemberRoleGroup.member:
+          regularMembers.add(u);
+      }
+    }
+    admins.sort(compareUsers);
+    moderators.sort(compareUsers);
+    regularMembers.sort(compareUsers);
 
-    Widget tile(User u, {required bool on}) {
+    Widget tile(User u) {
       final name = u.calcDisplayname();
       final call = inCall[u.id];
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Row(
           children: [
-            MvAvatar(
-              name: name,
-              seed: u.id,
-              mxc: u.avatarUrl,
-              size: 32,
-              dim: !on,
-              presence: on ? PresenceDot.online : PresenceDot.none,
-            ),
+            MvAvatar(name: name, seed: u.id, mxc: u.avatarUrl, size: 32),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -171,12 +201,7 @@ class MemberList extends ConsumerWidget {
                   Text(
                     u.id == client.userID ? l10n.shellSelf(name) : name,
                     overflow: TextOverflow.ellipsis,
-                    style: on
-                        ? text.user
-                        : text.user.copyWith(
-                            color: colors.textDim,
-                            fontWeight: FontWeight.w500,
-                          ),
+                    style: text.user,
                   ),
                   if (call != null)
                     Row(
@@ -217,18 +242,17 @@ class MemberList extends ConsumerWidget {
             padding: EdgeInsets.all(20),
             child: Center(child: CircularProgressIndicator()),
           ),
-        if (online.isNotEmpty) ...[
-          _header(context, l10n.shellOnlineSection(online.length)),
-          for (final u in online) tile(u, on: true),
+        if (admins.isNotEmpty) ...[
+          _header(context, l10n.shellAdminsSection(admins.length)),
+          for (final u in admins) tile(u),
         ],
-        if (offline.isNotEmpty) ...[
-          _header(
-            context,
-            online.isEmpty
-                ? l10n.shellMembersSection(offline.length)
-                : l10n.shellOfflineSection(offline.length),
-          ),
-          for (final u in offline) tile(u, on: online.isEmpty),
+        if (moderators.isNotEmpty) ...[
+          _header(context, l10n.shellModeratorsSection(moderators.length)),
+          for (final u in moderators) tile(u),
+        ],
+        if (regularMembers.isNotEmpty) ...[
+          _header(context, l10n.shellMembersSection(regularMembers.length)),
+          for (final u in regularMembers) tile(u),
         ],
       ],
     );
