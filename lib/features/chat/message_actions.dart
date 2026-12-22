@@ -125,11 +125,11 @@ class HoverToolbar extends StatelessWidget {
         color: colors.cardRaised,
         borderRadius: MvRadius.brPill,
         border: Border.all(color: colors.borderStrong),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x40000000),
+            color: colors.shadow,
             blurRadius: 8,
-            offset: Offset(0, 2),
+            offset: const Offset(0, 2),
           ),
         ],
       ),

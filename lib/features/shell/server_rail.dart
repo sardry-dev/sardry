@@ -188,7 +188,7 @@ class _RailItemState extends State<_RailItem> {
         border: Border.all(
           color: selected && widget.name != null
               ? colors.accentBright
-              : Colors.transparent,
+              : colors.accentBright.withValues(alpha: 0),
           width: 2,
         ),
       ),

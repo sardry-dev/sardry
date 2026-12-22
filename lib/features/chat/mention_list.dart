@@ -61,7 +61,9 @@ class MentionList extends StatelessWidget {
         children: [
           for (final (i, candidate) in candidates.indexed)
             Material(
-              color: i == selected ? colors.hover : Colors.transparent,
+              color: i == selected
+                  ? colors.hover
+                  : colors.hover.withValues(alpha: 0),
               borderRadius: MvRadius.brMd,
               child: InkWell(
                 borderRadius: MvRadius.brMd,

@@ -32,12 +32,16 @@ class SidebarTile extends StatelessWidget {
       child: Material(
         color: selected
             ? colors.accentSurface.withValues(alpha: 0.5)
-            : Colors.transparent,
+            : colors.accentSurface.withValues(alpha: 0),
         shape: RoundedRectangleBorder(
           borderRadius: MvRadius.brMd,
           side: selected
               ? BorderSide(color: colors.accent, width: 1.3)
-              : BorderSide.none,
+              : BorderSide(
+                  color: colors.accent.withValues(alpha: 0),
+                  width: 0,
+                  style: BorderStyle.none,
+                ),
         ),
         child: InkWell(
           borderRadius: MvRadius.brMd,

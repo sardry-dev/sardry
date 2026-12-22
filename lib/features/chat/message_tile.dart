@@ -246,7 +246,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
                           )
                         : highlighted
                         ? colors.cardRaised
-                        : Colors.transparent,
+                        : colors.cardRaised.withValues(alpha: 0),
                   ),
                   foregroundDecoration: mentionHighlighted
                       ? BoxDecoration(

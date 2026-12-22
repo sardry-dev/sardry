@@ -94,11 +94,11 @@ class _ParticipantVolumePopoverState
         color: colors.cardRaised,
         borderRadius: MvRadius.brLg,
         border: Border.all(color: colors.accent.withValues(alpha: 0.6)),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x66000000),
+            color: colors.shadow,
             blurRadius: 18,
-            offset: Offset(0, 6),
+            offset: const Offset(0, 6),
           ),
         ],
       ),

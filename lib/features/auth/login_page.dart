@@ -107,12 +107,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return Scaffold(
       backgroundColor: colors.background,
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(-0.9, -0.9),
+            center: const Alignment(-0.9, -0.9),
             radius: 1.4,
-            colors: [Color(0x2286B300), Color(0x0838BDF8), Color(0x00111215)],
-            stops: [0, 0.45, 1],
+            colors: [
+              colors.accent.withValues(alpha: 0.13),
+              colors.info.withValues(alpha: 0.03),
+              colors.background.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.45, 1],
           ),
         ),
         // グラデーションは画面全体に敷き、操作要素だけをセーフエリア内に置く。

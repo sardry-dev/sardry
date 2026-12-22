@@ -23,7 +23,11 @@ class MembersToggle extends ConsumerWidget {
     return Material(
       color: on ? colors.accentSurface : colors.input,
       shape: CircleBorder(
-        side: BorderSide(color: on ? colors.accentBright : Colors.transparent),
+        side: BorderSide(
+          color: on
+              ? colors.accentBright
+              : colors.accentBright.withValues(alpha: 0),
+        ),
       ),
       child: InkWell(
         customBorder: const CircleBorder(),

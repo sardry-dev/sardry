@@ -39,7 +39,9 @@ class VoiceChatButton extends ConsumerWidget {
             color: sidePaneOpen ? colors.accentSurface : colors.input,
             shape: CircleBorder(
               side: BorderSide(
-                color: sidePaneOpen ? colors.accentBright : Colors.transparent,
+                color: sidePaneOpen
+                    ? colors.accentBright
+                    : colors.accentBright.withValues(alpha: 0),
               ),
             ),
             child: InkWell(
