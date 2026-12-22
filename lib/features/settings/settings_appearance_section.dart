@@ -57,8 +57,6 @@ class SettingsAppearanceSection extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(l10n.settingsThemeDescription, style: text.dim),
-        const SizedBox(height: 18),
         Text(l10n.settingsThemeModeTitle, style: text.section),
         const SizedBox(height: 4),
         Text(l10n.settingsThemeModeCurrent(resolvedLabel), style: text.dim),
@@ -73,8 +71,6 @@ class SettingsAppearanceSection extends ConsumerWidget {
           ),
         const SizedBox(height: 20),
         Text(l10n.settingsThemeColorTitle, style: text.section),
-        const SizedBox(height: 4),
-        Text(l10n.settingsThemeColorDescription, style: text.dim),
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {

@@ -1392,7 +1392,6 @@
   },
   "updateErrorInvalidManifest": "Nightly の情報を読めません",
   "updateErrorConnectionFailed": "GitHub に接続できません",
-  "settingsThemeDescription": "アプリの明るさと配色を選びます。",
   "settingsThemeModeTitle": "外観モード",
   "settingsThemeModeCurrent": "現在: {mode}",
   "@settingsThemeModeCurrent": {
@@ -1410,7 +1409,6 @@
   "settingsThemeModeDark": "ダーク",
   "settingsThemeModeDarkSub": "暗い配色",
   "settingsThemeColorTitle": "カラーテーマ",
-  "settingsThemeColorDescription": "アプリ全体の配色を選びます。タップで即時に切り替わります。",
   "settingsThemeBuiltinGreen": "グリーン",
   "settingsThemeBuiltinPink": "ピンク",
   "settingsThemeBuiltinBlue": "ブルー",

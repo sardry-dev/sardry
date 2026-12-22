@@ -3487,12 +3487,6 @@ abstract class AppLocalizations {
   /// **'GitHub に接続できません'**
   String get updateErrorConnectionFailed;
 
-  /// No description provided for @settingsThemeDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'アプリの明るさと配色を選びます。'**
-  String get settingsThemeDescription;
-
   /// No description provided for @settingsThemeModeTitle.
   ///
   /// In ja, this message translates to:
@@ -3546,12 +3540,6 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'カラーテーマ'**
   String get settingsThemeColorTitle;
-
-  /// No description provided for @settingsThemeColorDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'アプリ全体の配色を選びます。タップで即時に切り替わります。'**
-  String get settingsThemeColorDescription;
 
   /// No description provided for @settingsThemeBuiltinGreen.
   ///

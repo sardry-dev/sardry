@@ -1924,9 +1924,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get updateErrorConnectionFailed => 'GitHub に接続できません';
 
   @override
-  String get settingsThemeDescription => 'アプリの明るさと配色を選びます。';
-
-  @override
   String get settingsThemeModeTitle => '外観モード';
 
   @override
@@ -1954,9 +1951,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsThemeColorTitle => 'カラーテーマ';
-
-  @override
-  String get settingsThemeColorDescription => 'アプリ全体の配色を選びます。タップで即時に切り替わります。';
 
   @override
   String get settingsThemeBuiltinGreen => 'グリーン';
