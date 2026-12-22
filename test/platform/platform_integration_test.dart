@@ -18,6 +18,7 @@ import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/platform/android_call_service.dart';
 import 'package:sardry/platform/desktop_shell.dart';
+import 'package:sardry/platform/keep_screen_on.dart';
 import 'package:sardry/platform/notification_settings.dart';
 import 'package:sardry/platform/notifications.dart';
 import 'package:sardry/platform/platform_init.dart';
@@ -99,6 +100,21 @@ class _FakeAndroidCallService extends AndroidCallService {
   Future<void> dispose() async {}
 }
 
+class _FakeKeepScreenOn extends KeepScreenOn {
+  final enabledCalls = <bool>[];
+  int disposeCount = 0;
+
+  @override
+  Future<void> setEnabled(bool enabled) async {
+    enabledCalls.add(enabled);
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposeCount++;
+  }
+}
+
 class _FakeNotificationService extends NotificationService {
   _FakeNotificationService(Client client)
     : super(
@@ -152,6 +168,7 @@ void main() {
   late _FakeDesktopShell desktop;
   late _FakeAndroidCallService android;
   late _FakeNotificationService notifications;
+  late _FakeKeepScreenOn keepScreenOn;
   late StreamController<int> syncTicks;
   late StreamController<VoiceCallState> callStates;
   late CachedStreamController<({String roomId, StrippedStateEvent state})>
@@ -169,6 +186,7 @@ void main() {
     desktop = _FakeDesktopShell();
     android = _FakeAndroidCallService();
     notifications = _FakeNotificationService(client);
+    keepScreenOn = _FakeKeepScreenOn();
     syncTicks = StreamController<int>.broadcast();
     callStates = StreamController<VoiceCallState>.broadcast();
     roomStateController = CachedStreamController();
@@ -201,6 +219,7 @@ void main() {
           desktop: desktop,
           android: android,
           notifications: notifications,
+          keepScreenOn: keepScreenOn,
           child: const SizedBox.shrink(),
         ),
       ),
@@ -309,6 +328,103 @@ void main() {
 
     expect(desktop.updates, isEmpty);
     expect(android.updates, isEmpty);
+  });
+
+  group('画面常時点灯', () {
+    const stream = VoiceVideoStream(
+      streamId: 'stream-1',
+      userId: '@alice:example.org',
+      deviceId: 'DEVICE',
+      displayName: 'Alice',
+      source: VoiceVideoSource.screenShare,
+    );
+
+    VoiceCallState watchingCall({bool watching = true}) => VoiceCallState(
+      status: VoiceConnectionStatus.connected,
+      roomId: roomId,
+      videoStreams: const [stream],
+      watchedStreamIds: watching ? const {'stream-1'} : const {},
+    );
+
+    testWidgets('マウント時点ですでに視聴中なら有効にする', (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWithValue(client),
+          voiceControllerProvider.overrideWithValue(voiceController),
+          loginStateProvider.overrideWithValue(
+            const AsyncData(LoginState.loggedIn),
+          ),
+          syncTickProvider.overrideWith((ref) => syncTicks.stream),
+          voiceCallStateProvider.overrideWithValue(AsyncData(watchingCall())),
+        ],
+      );
+      container
+          .read(navProvider.notifier)
+          .openRoom(roomId, view: MainView.voice);
+
+      await pumpIntegration(tester, container);
+
+      expect(keepScreenOn.enabledCalls, [true]);
+    });
+
+    testWidgets('視聴開始・画面切替・視聴終了・通話切断・破棄に連動する', (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWithValue(client),
+          voiceControllerProvider.overrideWithValue(voiceController),
+          loginStateProvider.overrideWithValue(
+            const AsyncData(LoginState.loggedIn),
+          ),
+          syncTickProvider.overrideWith((ref) => syncTicks.stream),
+          voiceCallStateProvider.overrideWith((ref) => callStates.stream),
+        ],
+      );
+      await pumpIntegration(tester, container);
+      container
+          .read(navProvider.notifier)
+          .openRoom(roomId, view: MainView.voice);
+      await tester.pumpAndSettle();
+      keepScreenOn.enabledCalls.clear();
+
+      // 視聴開始 → テキスト切替 → ボイス復帰 → 別ルーム移動 → 復帰
+      callStates.add(watchingCall());
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).setMainView(MainView.chat);
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).setMainView(MainView.voice);
+      await tester.pumpAndSettle();
+      container
+          .read(navProvider.notifier)
+          .openRoom('!other:example.org', view: MainView.voice);
+      await tester.pumpAndSettle();
+      container
+          .read(navProvider.notifier)
+          .openRoom(roomId, view: MainView.voice);
+      await tester.pumpAndSettle();
+
+      // 視聴終了 → 再視聴 → 通話切断
+      callStates.add(watchingCall(watching: false));
+      await tester.pumpAndSettle();
+      callStates.add(watchingCall());
+      await tester.pumpAndSettle();
+      callStates.add(const VoiceCallState());
+      await tester.pumpAndSettle();
+
+      expect(keepScreenOn.enabledCalls, [
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+      ]);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(keepScreenOn.disposeCount, 1);
+    });
   });
 
   testWidgets('アプリ復帰時に選択中スペースの階層キャッシュを再取得する', (tester) async {
