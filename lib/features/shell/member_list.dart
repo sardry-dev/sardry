@@ -116,6 +116,83 @@ class RightColumn extends ConsumerWidget {
 /// Room v12+ の作成者（[PowerLevel.owner]）も [admin] にまとめる。
 enum MemberRoleGroup { admin, moderator, member }
 
+/// メンバー一覧で通話参加中表示を収集する対象ルームを返す。
+///
+/// スペースを選択中なら、そのスペース直下と参加済み子スペース直下の
+/// 参加済み非スペースルームを返す（[buildChannelTree] と同じ 1 階層展開）。
+/// ただし現在開いている [roomId] がその範囲に含まれない場合は、
+/// [roomId] 自身だけを返す。
+/// ホーム（[spaceId] が null）やスペースが見つからない・未参加の場合も、
+/// 現在開いている [roomId] 自身だけを返す。
+List<Room> voicePresenceScopeRooms(
+  Client client, {
+  required String roomId,
+  required String? spaceId,
+}) {
+  final result = <Room>[];
+  final seen = <String>{};
+
+  void addRoom(Room? room) {
+    if (room == null) return;
+    if (room.isSpace || room.membership != Membership.join) return;
+    if (!seen.add(room.id)) return;
+    result.add(room);
+  }
+
+  // 子（孫）を buildChannelTree と同じ順序（order → 名前 → ID）で並べる。
+  List<({String? order, Room room})> sortedChildren(Room parent) {
+    final children = <({String? order, Room room})>[];
+    final childIds = <String>{};
+    for (final ref in parent.spaceChildren) {
+      final id = ref.roomId;
+      if (id == null || id == parent.id || !childIds.add(id)) continue;
+      final child = client.getRoomById(RoomId(id));
+      if (child == null || child.membership != Membership.join) continue;
+      children.add((order: ref.order, room: child));
+    }
+    children.sort(
+      (a, b) => compareSpaceChildren(
+        (order: a.order, name: a.room.getLocalizedDisplayname(), id: a.room.id),
+        (order: b.order, name: b.room.getLocalizedDisplayname(), id: b.room.id),
+      ),
+    );
+    return children;
+  }
+
+  if (spaceId != null) {
+    final space = client.getRoomById(RoomId(spaceId));
+    if (space != null && space.isSpace && space.membership == Membership.join) {
+      seen.add(space.id);
+      final children = sortedChildren(space);
+      final childSpaces = <Room>[];
+      for (final child in children) {
+        if (child.room.isSpace) {
+          childSpaces.add(child.room);
+        } else {
+          addRoom(child.room);
+        }
+      }
+      // 子スペース配下は 1 階層だけ、子スペースの並び順どおりに追加する。
+      for (final childSpace in childSpaces) {
+        for (final grand in sortedChildren(childSpace)) {
+          if (grand.room.isSpace) continue;
+          addRoom(grand.room);
+        }
+      }
+      if (result.any((r) => r.id == roomId)) {
+        return result;
+      }
+      // 現在のルームが選択中スペースの範囲外なら、現在のルーム自身に
+      // フォールバックする。
+      result.clear();
+      seen.clear();
+    }
+  }
+
+  addRoom(client.getRoomById(RoomId(roomId)));
+  return result;
+}
+
 /// 権限レベルからメンバー一覧のロール区分を返す。
 MemberRoleGroup memberRoleGroupOf(PowerLevel powerLevel) {
   if (powerLevel.level >= PowerLevel.defaultAdminLevel) {
@@ -138,16 +215,20 @@ class MemberList extends ConsumerWidget {
 
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
+    final spaceId = ref.watch(navProvider.select((n) => n.spaceId));
     ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
     final members = ref.watch(roomMembersProvider(roomId));
     final users = members.value ?? const <User>[];
 
-    // 誰がどの通話に参加しているか（全ルーム分）。
+    // 誰がどの通話に参加しているか（選択中スペースまたは現在のルームの範囲）。
     final inCall = <String, String>{};
     final muted = <String>{};
-    for (final r in client.rooms) {
-      if (r.membership != Membership.join) continue;
+    for (final r in voicePresenceScopeRooms(
+      client,
+      roomId: roomId,
+      spaceId: spaceId,
+    )) {
       final ps =
           ref.watch(roomVoiceParticipantsProvider(r.id)).value ??
           const <VoiceParticipant>[];
