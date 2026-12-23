@@ -29,7 +29,7 @@ bool _isHighSurrogate(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
 bool _isLowSurrogate(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
 
 /// [index] の直前にある 1 コードポイントを返す（サロゲートペア対応）。
-String? _codePointBefore(String input, int index) {
+String? codePointBefore(String input, int index) {
   if (index <= 0 || index > input.length) return null;
   var start = index - 1;
   if (_isLowSurrogate(input.codeUnitAt(start)) &&
@@ -41,7 +41,7 @@ String? _codePointBefore(String input, int index) {
 }
 
 /// [index] にある 1 コードポイントと、その次の位置を返す（サロゲートペア対応）。
-({String char, int end})? _codePointAt(String input, int index) {
+({String char, int end})? codePointAt(String input, int index) {
   if (index < 0 || index >= input.length) return null;
   final unit = input.codeUnitAt(index);
   if (_isHighSurrogate(unit) &&
@@ -243,7 +243,7 @@ class MentionInlineSyntax extends md.InlineSyntax {
     // - 表示名ラベル: Unicode 単語文字・`@`・MXID/メールローカル部文字の
     //   途中（Bobby の Bob、山田太郎 の 太郎、Bob@example.com）を誤認しない。
     if (start > 0) {
-      final prev = _codePointBefore(input, start);
+      final prev = codePointBefore(input, start);
       if (prev != null) {
         if (startsWithAt) {
           if (_asciiTokenPrefixBlockedChar.hasMatch(prev)) return emitPlain();
@@ -261,7 +261,7 @@ class MentionInlineSyntax extends md.InlineSyntax {
     //   `.` `-` `:` の直後が ASCII 識別子文字なら除外し、日本語文字が続く場合は
     //   句読点として許可する（Bob:こんにちは / Bob:example.org）。
     if (end < input.length) {
-      final next = _codePointAt(input, end);
+      final next = codePointAt(input, end);
       if (next != null) {
         if (startsWithAt) {
           if (_asciiWordChar.hasMatch(next.char)) return emitPlain();
@@ -269,7 +269,7 @@ class MentionInlineSyntax extends md.InlineSyntax {
           if (_labelSuffixBlockedChar.hasMatch(next.char)) return emitPlain();
         }
         if (_suffixContinuationChar.hasMatch(next.char)) {
-          final after = _codePointAt(input, next.end);
+          final after = codePointAt(input, next.end);
           if (after != null && _asciiWordChar.hasMatch(after.char)) {
             return emitPlain();
           }

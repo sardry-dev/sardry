@@ -69,6 +69,7 @@ _MockRoom _mockSpaceRoom(String id, List<SpaceChild> children) {
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.encrypted).thenReturn(false);
   when(() => room.topic).thenReturn('');
+  when(() => room.canonicalAlias).thenReturn(const RoomAlias(''));
   when(() => room.canChangeStateEvent(EventTypes.SpaceChild)).thenReturn(true);
   return room;
 }

@@ -19,6 +19,7 @@ import 'message_body.dart';
 import 'message_grouping.dart';
 import 'reactions.dart';
 import 'reply_preview.dart';
+import 'room_link_view.dart';
 import 'send_error.dart';
 
 export 'message_body.dart';
@@ -67,6 +68,8 @@ class _MessageTileState extends ConsumerState<MessageTile> {
   bool? _mentionsRoom;
   List<String>? _mentionsUserIds;
   EventMentionSet? _mentions;
+  String? _roomLinksFormattedText;
+  EventRoomLinkSet? _roomLinks;
 
   Event get event => widget.event;
 
@@ -95,6 +98,16 @@ class _MessageTileState extends ConsumerState<MessageTile> {
       mentionedUserIds: rawMentions.userIds,
       roomMention: rawMentions.room,
     );
+  }
+
+  EventRoomLinkSet _roomLinksOf(Event display) {
+    final formattedText = display.formattedText;
+    final cached = _roomLinks;
+    if (cached != null && _roomLinksFormattedText == formattedText) {
+      return cached;
+    }
+    _roomLinksFormattedText = formattedText;
+    return _roomLinks = parseEventRoomLinks(formattedBody: formattedText);
   }
 
   static bool _sameStringList(List<String>? a, List<String> b) {
@@ -135,6 +148,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
     final senderEmotes = _senderEmotesOf(display.formattedText);
     final myUserId = event.room.client.userID;
     final mentions = _mentionsOf(display);
+    final roomLinks = _roomLinksOf(display);
     final mentionHighlighted =
         !event.redacted &&
         isHighlightedForUser(display, myUserId, mentions: mentions);
@@ -173,6 +187,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
           catalog: emojiCatalog,
           senderEmotes: senderEmotes,
           mentions: mentions,
+          roomLinks: roomLinks,
         ),
         if (!widget.isGroupStart && edited)
           Text(l10n.chatEditedMarker, style: text.time),

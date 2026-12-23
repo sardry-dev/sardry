@@ -1459,6 +1459,18 @@ abstract class AppLocalizations {
   /// **'参加'**
   String get chatJoin;
 
+  /// No description provided for @chatRoomLinkJoinTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ルームに参加しますか？'**
+  String get chatRoomLinkJoinTitle;
+
+  /// 未参加のルームリンクを開くときの確認ダイアログ本文
+  ///
+  /// In ja, this message translates to:
+  /// **'「{room}」に参加しますか？'**
+  String chatRoomLinkJoinBody(String room);
+
   /// No description provided for @chatDownload.
   ///
   /// In ja, this message translates to:

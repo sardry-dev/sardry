@@ -14,9 +14,11 @@ _MockRoom _mockRoom(
   String id, {
   Membership membership = Membership.join,
   bool isSpace = false,
+  String canonicalAlias = '',
 }) {
   final room = _MockRoom();
   when(() => room.id).thenReturn(RoomId(id));
+  when(() => room.canonicalAlias).thenReturn(RoomAlias(canonicalAlias));
   when(() => room.getLocalizedDisplayname()).thenReturn(id);
   when(() => room.isSpace).thenReturn(isSpace);
   when(() => room.membership).thenReturn(membership);
@@ -343,6 +345,30 @@ void main() {
   });
 
   group('hierarchyChunkToInfo', () {
+    test('canonicalAlias を SpaceRoomInfo に引き継ぐ', () {
+      final chunk = SpaceRoomsChunk$2(
+        guestCanJoin: false,
+        numJoinedMembers: 1,
+        roomId: const RoomId('!ch:example.org'),
+        roomType: 'm.room',
+        worldReadable: false,
+        canonicalAlias: const RoomAlias('#general:example.org'),
+        childrenState: [],
+      );
+
+      final info = hierarchyChunkToInfo(chunk);
+      expect(info.canonicalAlias, '#general:example.org');
+    });
+
+    test('roomToInfo は canonicalAlias を保持し、空文字は null にする', () {
+      final room = _mockRoom(
+        '!ch:example.org',
+        canonicalAlias: '#general:example.org',
+      );
+      expect(roomToInfo(room).canonicalAlias, '#general:example.org');
+      expect(roomToInfo(_mockRoom('!ch:example.org')).canonicalAlias, isNull);
+    });
+
     test('childrenState の via を SpaceChildRef に引き継ぐ', () {
       final chunk = SpaceRoomsChunk$2(
         guestCanJoin: false,

@@ -61,6 +61,7 @@ _MockRoom _spaceRoom(String id, String name, List<SpaceChild> children) {
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.encrypted).thenReturn(false);
   when(() => room.topic).thenReturn('');
+  when(() => room.canonicalAlias).thenReturn(const RoomAlias(''));
   when(() => room.canChangeStateEvent(EventTypes.SpaceChild)).thenReturn(true);
   return room;
 }
@@ -77,6 +78,7 @@ _MockRoom _joinedChannelRoom(String id, String name) {
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.encrypted).thenReturn(false);
   when(() => room.topic).thenReturn('');
+  when(() => room.canonicalAlias).thenReturn(const RoomAlias(''));
   when(() => room.getState(EventTypes.RoomCreate)).thenReturn(null);
   return room;
 }

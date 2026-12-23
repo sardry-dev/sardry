@@ -38,6 +38,7 @@ class SpaceRoomInfo {
     this.highlight = 0,
     this.encrypted = false,
     this.topic = '',
+    this.canonicalAlias,
   });
 
   final String id;
@@ -45,6 +46,9 @@ class SpaceRoomInfo {
   final bool isSpace;
   final bool isVoice;
   final bool joined;
+
+  /// ルームの正規エイリアス（未設定なら null）。
+  final String? canonicalAlias;
 
   /// スペースの場合の子（m.space.child）。
   final List<SpaceChildRef> children;
@@ -60,6 +64,7 @@ class SpaceRoomInfo {
     'isSpace': isSpace,
     'isVoice': isVoice,
     'topic': topic,
+    if (canonicalAlias != null) 'canonicalAlias': canonicalAlias,
     'children': [for (final c in children) c.toCacheJson()],
   };
 
@@ -72,6 +77,13 @@ class SpaceRoomInfo {
     final isSpace = json['isSpace'];
     final isVoice = json['isVoice'];
     final topic = json['topic'];
+    final rawAlias = json['canonicalAlias'];
+    final canonicalAlias =
+        rawAlias is String &&
+            rawAlias.startsWith('#') &&
+            rawAlias.length <= _maxCachedIdLength
+        ? rawAlias
+        : null;
     final rawChildren = json['children'];
     final children = <SpaceChildRef>[];
     if (rawChildren is List) {
@@ -92,6 +104,7 @@ class SpaceRoomInfo {
       joined: false,
       children: children,
       topic: topic is String ? topic : '',
+      canonicalAlias: canonicalAlias,
     );
   }
 }
@@ -370,25 +383,30 @@ SpaceRoomInfo roomToInfo(Room room) => SpaceRoomInfo(
   highlight: room.highlightCount,
   encrypted: room.encrypted,
   topic: room.topic,
+  canonicalAlias: room.canonicalAlias.isEmpty ? null : room.canonicalAlias,
 );
 
-SpaceRoomInfo hierarchyChunkToInfo(SpaceRoomsChunk$2 chunk) => SpaceRoomInfo(
-  id: chunk.roomId,
-  name: chunk.name ?? chunk.canonicalAlias ?? chunk.roomId,
-  isSpace: chunk.roomType == 'm.space',
-  isVoice: chunk.roomType == AppConfig.voiceRoomType,
-  joined: false,
-  children: [
-    for (final c in chunk.childrenState)
-      SpaceChildRef(
-        c.stateKey ?? '',
-        order: c.content.tryGet<String>('order'),
-        suggested: c.content.tryGet<bool>('suggested') ?? false,
-        via: c.content.tryGetList<String>('via') ?? const [],
-      ),
-  ],
-  topic: chunk.topic ?? '',
-);
+SpaceRoomInfo hierarchyChunkToInfo(SpaceRoomsChunk$2 chunk) {
+  final alias = chunk.canonicalAlias;
+  return SpaceRoomInfo(
+    id: chunk.roomId,
+    name: chunk.name ?? alias ?? chunk.roomId,
+    isSpace: chunk.roomType == 'm.space',
+    isVoice: chunk.roomType == AppConfig.voiceRoomType,
+    joined: false,
+    children: [
+      for (final c in chunk.childrenState)
+        SpaceChildRef(
+          c.stateKey ?? '',
+          order: c.content.tryGet<String>('order'),
+          suggested: c.content.tryGet<bool>('suggested') ?? false,
+          via: c.content.tryGetList<String>('via') ?? const [],
+        ),
+    ],
+    topic: chunk.topic ?? '',
+    canonicalAlias: alias == null || alias.isEmpty ? null : alias,
+  );
+}
 
 /// ID からルーム情報を返す。参加中のルームは SDK の Room を優先し、
 /// 未参加・招待中のルームはスペース階層 API の結果を優先する（無ければ SDK）。

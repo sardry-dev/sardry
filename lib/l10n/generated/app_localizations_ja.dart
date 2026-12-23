@@ -787,6 +787,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatJoin => '参加';
 
   @override
+  String get chatRoomLinkJoinTitle => 'ルームに参加しますか？';
+
+  @override
+  String chatRoomLinkJoinBody(String room) {
+    return '「$room」に参加しますか？';
+  }
+
+  @override
   String get chatDownload => 'ダウンロード';
 
   @override

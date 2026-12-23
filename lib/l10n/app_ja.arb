@@ -584,6 +584,16 @@
   "chatDeclineInvite": "辞退",
   "chatJoinRoomFailed": "ルームに参加できませんでした",
   "chatJoin": "参加",
+  "chatRoomLinkJoinTitle": "ルームに参加しますか？",
+  "chatRoomLinkJoinBody": "「{room}」に参加しますか？",
+  "@chatRoomLinkJoinBody": {
+    "description": "未参加のルームリンクを開くときの確認ダイアログ本文",
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
   "chatDownload": "ダウンロード",
   "chatChooseSaveLocation": "保存先を選択",
   "chatSavedFile": "保存しました: {name}",

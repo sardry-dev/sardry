@@ -14,6 +14,7 @@ import 'custom_emoji_view.dart';
 import 'emoji_only.dart';
 import 'emoji_packs.dart';
 import 'mention_view.dart';
+import 'room_link_view.dart';
 
 const _locale = MatrixDefaultLocalizations();
 
@@ -29,12 +30,14 @@ class MessageBody extends StatelessWidget {
     this.catalog,
     this.senderEmotes,
     this.mentions,
+    this.roomLinks,
   });
   final Event event;
   final Event display;
   final EmojiCatalog? catalog;
   final SenderEmoteSet? senderEmotes;
   final EventMentionSet? mentions;
+  final EventRoomLinkSet? roomLinks;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +54,8 @@ class MessageBody extends StatelessWidget {
       );
     }
     final resolvedMentions = mentions ?? parseMentionsOfEvent(display);
+    final resolvedRoomLinks =
+        roomLinks ?? parseEventRoomLinks(formattedBody: display.formattedText);
     final myUserId = event.room.client.userID;
     if (display.hasAttachment) {
       final caption =
@@ -69,6 +74,7 @@ class MessageBody extends StatelessWidget {
                 catalog: catalog,
                 senderEmotes: senderEmotes,
                 mentions: resolvedMentions,
+                roomLinks: resolvedRoomLinks,
                 room: event.room,
                 myUserId: myUserId,
               ),
@@ -84,6 +90,7 @@ class MessageBody extends StatelessWidget {
         catalog: catalog,
         senderEmotes: senderEmotes,
         mentions: resolvedMentions,
+        roomLinks: resolvedRoomLinks,
         room: event.room,
         myUserId: myUserId,
       );
@@ -96,6 +103,7 @@ class MessageBody extends StatelessWidget {
           catalog: catalog,
           senderEmotes: senderEmotes,
           mentions: resolvedMentions,
+          roomLinks: resolvedRoomLinks,
           room: event.room,
           myUserId: myUserId,
         ),
@@ -118,6 +126,7 @@ class MessageBody extends StatelessWidget {
       catalog: catalog,
       senderEmotes: senderEmotes,
       mentions: resolvedMentions,
+      roomLinks: resolvedRoomLinks,
       room: event.room,
       myUserId: myUserId,
     );
@@ -131,6 +140,7 @@ class MarkdownText extends StatelessWidget {
     this.catalog,
     this.senderEmotes,
     this.mentions,
+    this.roomLinks,
     this.room,
     this.myUserId,
   });
@@ -138,6 +148,7 @@ class MarkdownText extends StatelessWidget {
   final EmojiCatalog? catalog;
   final SenderEmoteSet? senderEmotes;
   final EventMentionSet? mentions;
+  final EventRoomLinkSet? roomLinks;
   final Room? room;
   final String? myUserId;
 
@@ -155,12 +166,14 @@ class MarkdownText extends StatelessWidget {
         !resolvedCatalog.isEmpty || (senderEmotes?.isNotEmpty ?? false);
     final resolvedMentions = mentions ?? EventMentionSet.empty;
     final hasMentions = resolvedMentions.isNotEmpty;
+    final resolvedRoomLinks = roomLinks ?? EventRoomLinkSet.empty;
     return SelectionArea(
       child: MarkdownBody(
         key: ValueKey((
           resolvedCatalog,
           senderEmotes?.signature ?? '',
           resolvedMentions.signature,
+          resolvedRoomLinks.signature,
           myUserId ?? '',
         )),
         data: data,
@@ -169,14 +182,28 @@ class MarkdownText extends StatelessWidget {
           if (hasEmotes)
             CustomEmoteSyntax(resolvedCatalog, senderEmotes: senderEmotes),
           if (hasMentions) MentionInlineSyntax(resolvedMentions),
+          RoomLinkInlineSyntax(resolvedRoomLinks),
         ],
         builders: {
           if (hasEmotes)
             kCustomEmoteTag: CustomEmoteBuilder(catalog: resolvedCatalog),
           if (hasMentions)
             kMentionTag: MentionPillBuilder(room: room, myUserId: myUserId),
+          kRoomLinkTag: RoomLinkPillBuilder(),
         },
         onTapLink: (text, href, title) {
+          final link = parseMatrixToRoomLink(href);
+          if (link != null) {
+            final label = text.trim();
+            unawaited(
+              openRoomLink(
+                context,
+                link,
+                displayName: label.isEmpty ? null : label,
+              ),
+            );
+            return;
+          }
           final uri = href == null ? null : Uri.tryParse(href);
           if (uri != null) {
             unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
