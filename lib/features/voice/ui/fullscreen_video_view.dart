@@ -20,6 +20,11 @@ import 'video_stream_tile.dart';
 import 'video_view_helpers.dart';
 import 'zoomable_video_viewport.dart';
 
+/// フルスクリーン表示のローディングスピナーの色。
+///
+/// 黒背景の上でテーマに依存せず一定のコントラストを保つため白 70% に固定する。
+const _fullscreenLoadingColor = Colors.white70;
+
 /// フルスクリーン表示の本体（配信名・操作ボタン・動画・ズーム）。
 ///
 /// ルートやプロバイダーに依存しないため、テストではダミーの [video] を渡して
@@ -84,6 +89,7 @@ class _FullscreenVideoViewState extends State<FullscreenVideoView> {
                   key: _viewportKey,
                   streamKey: stream.streamId,
                   borderRadius: BorderRadius.zero,
+                  backgroundColor: Colors.black,
                   onZoomChanged: (z) => setState(() => _zoom = z),
                   onDoubleTap: widget.onExit,
                   child: widget.video,
@@ -305,7 +311,11 @@ class _FullscreenVideoPageState extends ConsumerState<FullscreenVideoPage> {
           color: Colors.black,
           child: Stack(
             children: [
-              const Center(child: CircularProgressIndicator()),
+              const Center(
+                child: CircularProgressIndicator(
+                  color: _fullscreenLoadingColor,
+                ),
+              ),
               Positioned(
                 top: 12,
                 right: 12,
@@ -346,7 +356,12 @@ class _FullscreenVideoPageState extends ConsumerState<FullscreenVideoPage> {
     final controller = ref.read(voiceControllerProvider);
     return FullscreenVideoView(
       stream: stream,
-      video: buildLivekitVideo(context, controller, stream),
+      video: buildLivekitVideo(
+        context,
+        controller,
+        stream,
+        loadingColor: _fullscreenLoadingColor,
+      ),
       hasAudio: stream.hasAudio,
       isAudioMuted: stream.isAudioMuted,
       onToggleAudioMute: () => unawaited(

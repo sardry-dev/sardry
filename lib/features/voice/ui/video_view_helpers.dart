@@ -22,11 +22,15 @@ lk.VideoViewMirrorMode resolveVideoMirrorMode(VoiceVideoStream stream) =>
     : lk.VideoViewMirrorMode.off;
 
 /// 配信の LiveKit 映像トラックを描画する。購読完了前はローディングを表示する。
+///
+/// [loadingColor] は購読完了前に表示するローディングスピナーの色。
+/// null の場合はテーマの `context.appColors.textSoft` を使う。
 Widget buildLivekitVideo(
   BuildContext context,
   VoiceController controller,
-  VoiceVideoStream stream,
-) {
+  VoiceVideoStream stream, {
+  Color? loadingColor,
+}) {
   final track = controller.videoTrackFor(stream.streamId);
   if (track == null) {
     return Center(
@@ -35,7 +39,7 @@ Widget buildLivekitVideo(
         height: 28,
         child: CircularProgressIndicator(
           strokeWidth: 2.5,
-          color: context.appColors.textSoft,
+          color: loadingColor ?? context.appColors.textSoft,
         ),
       ),
     );

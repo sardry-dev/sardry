@@ -3,6 +3,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sardry/app/theme.dart';
 import 'package:sardry/features/voice/ui/video_stream_tile.dart';
 import 'package:sardry/features/voice/ui/zoomable_video_viewport.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
@@ -326,6 +327,69 @@ void main() {
 
       expect(key.currentState!.scale, closeTo(kMinVideoZoom, 1e-3));
       expect(doubleTaps, 0);
+    });
+
+    Future<ColoredBox> pumpDefaultBackground(
+      WidgetTester tester,
+      AppPalette palette,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(palette),
+          home: const Scaffold(
+            body: SizedBox(
+              width: 600,
+              height: 360,
+              child: ZoomableVideoViewport(child: SizedBox.expand()),
+            ),
+          ),
+        ),
+      );
+
+      return tester.widget<ColoredBox>(
+        find.descendant(
+          of: find.byType(ZoomableVideoViewport),
+          matching: find.byType(ColoredBox),
+        ),
+      );
+    }
+
+    testWidgets('backgroundColor 未指定時はライトテーマの background を使う', (tester) async {
+      final palette = AppBuiltinThemes.green.light;
+      final coloredBox = await pumpDefaultBackground(tester, palette);
+      expect(coloredBox.color, palette.background);
+    });
+
+    testWidgets('backgroundColor 未指定時はダークテーマの background を使う', (tester) async {
+      final palette = AppBuiltinThemes.green.dark;
+      final coloredBox = await pumpDefaultBackground(tester, palette);
+      expect(coloredBox.color, palette.background);
+    });
+
+    testWidgets('backgroundColor 指定時は指定色を使う', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(AppBuiltinThemes.green.light),
+          home: const Scaffold(
+            body: SizedBox(
+              width: 600,
+              height: 360,
+              child: ZoomableVideoViewport(
+                backgroundColor: Colors.black,
+                child: SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final coloredBox = tester.widget<ColoredBox>(
+        find.descendant(
+          of: find.byType(ZoomableVideoViewport),
+          matching: find.byType(ColoredBox),
+        ),
+      );
+      expect(coloredBox.color, Colors.black);
     });
   });
 
