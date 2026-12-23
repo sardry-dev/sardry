@@ -63,6 +63,8 @@ void main() {
 
     // サイドバー: カテゴリ・チャンネル・未参加でも見えるボイス参加者
     await pumpUntil(t, find.text('開発チーム'));
+    // 階層取得が完了してからルーム一覧が描画されるため、カテゴリ表示まで待つ。
+    await pumpUntil(t, find.text('▼ テキストチャンネル'));
     expect(find.text('▼ テキストチャンネル'), findsOneWidget);
     expect(find.text('▼ ボイスチャンネル'), findsOneWidget);
     expect(find.text('一般'), findsWidgets);
