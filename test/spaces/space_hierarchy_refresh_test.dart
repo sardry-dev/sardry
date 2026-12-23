@@ -14,7 +14,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/shell/space_list.dart';
 import 'package:sardry/features/spaces/space_actions.dart';
+import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
+import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockClient extends Mock implements Client {}
 
@@ -80,6 +83,7 @@ void main() {
   });
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     client = _MockClient();
     roomStateController = CachedStreamController();
     when(() => client.onRoomState).thenReturn(roomStateController);
@@ -328,8 +332,21 @@ void main() {
     final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, _) {});
     addTearDown(sub.close);
 
+    final store = container.read(spaceHierarchyCacheStoreProvider);
     final first = await container.read(spaceHierarchyProvider(_spaceId).future);
     expect(first[_unjoinedChannelId]?.name, '初期チャンネル名');
+    await pumpEventQueue();
+    await store.idle;
+    expect(
+      container
+          .read(spaceHierarchyCacheProvider)[_spaceId]?[_unjoinedChannelId]
+          ?.name,
+      '初期チャンネル名',
+    );
+    expect(
+      (await store.load())[_spaceId]?[_unjoinedChannelId]?.name,
+      '初期チャンネル名',
+    );
 
     container.invalidate(spaceHierarchyProvider(_spaceId));
     await expectLater(
@@ -341,6 +358,61 @@ void main() {
     final state = container.read(spaceHierarchyProvider(_spaceId));
     expect(state.hasError, isTrue);
     expect(state.value?[_unjoinedChannelId]?.name, '初期チャンネル名');
+    expect(
+      container
+          .read(spaceHierarchyCacheProvider)[_spaceId]?[_unjoinedChannelId]
+          ?.name,
+      '初期チャンネル名',
+    );
+    expect(
+      (await store.load())[_spaceId]?[_unjoinedChannelId]?.name,
+      '初期チャンネル名',
+    );
+  });
+
+  testWidgets('SpaceList は階層取得に失敗してもキャッシュを表示する', (tester) async {
+    final spaceRoom = _mockSpaceRoom(_spaceId, [
+      _spaceChild(_unjoinedChannelId),
+    ]);
+    when(() => client.getRoomById(const RoomId(_spaceId)))
+        .thenReturn(spaceRoom);
+    when(
+      () => client.getSpaceHierarchy(
+        const RoomId(_spaceId),
+        maxDepth: any(named: 'maxDepth'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) async => throw Exception('offline'));
+
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        syncTickProvider.overrideWithValue(const AsyncData(0)),
+        spaceHierarchyRefreshIntervalProvider.overrideWithValue(Duration.zero),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(spaceHierarchyCacheProvider.notifier).put(_spaceId, {
+      _unjoinedChannelId: const SpaceRoomInfo(
+        id: _unjoinedChannelId,
+        name: 'キャッシュ表示',
+      ),
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('ja'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SpaceList(spaceId: _spaceId)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('キャッシュ表示'), findsOneWidget);
   });
 
   testWidgets('SpaceList の引っ張り更新で未参加チャンネル名が更新される', (tester) async {

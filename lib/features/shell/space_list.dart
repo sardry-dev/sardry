@@ -10,6 +10,7 @@ import '../../app/theme.dart';
 import '../../app/ui_action.dart';
 import '../../core/client_manager.dart';
 import '../spaces/space_actions.dart';
+import '../spaces/space_hierarchy_cache.dart';
 import '../spaces/space_tree.dart';
 import 'category_section.dart';
 
@@ -31,14 +32,20 @@ class SpaceList extends ConsumerWidget {
       );
     }
     final hierarchyAsync = ref.watch(spaceHierarchyProvider(spaceId));
+    final cachedHierarchy = ref.watch(
+      spaceHierarchyCacheProvider.select((m) => m[spaceId]),
+    );
+    final effectiveHierarchy = hierarchyAsync.value ?? cachedHierarchy;
     // 初回取得中は参加済みルームだけを先に描画しない（未参加ルームとの
     // 取得タイミング差による並びのずれ・誤タップを防ぐ）。
-    // 初回失敗後の再試行中は AsyncError のまま isLoading になるため、
-    // フォールバック表示と RefreshIndicator を維持する。
+    // ただしキャッシュがある場合や既知の子ルームがすべて参加済みの場合は
+    // 待たずに描画する。初回失敗後の再試行中は AsyncError のまま isLoading に
+    // なるため、フォールバック表示と RefreshIndicator を維持する。
     final initialLoading =
         hierarchyAsync.isLoading &&
-        !hierarchyAsync.hasValue &&
-        !hierarchyAsync.hasError;
+        effectiveHierarchy == null &&
+        !hierarchyAsync.hasError &&
+        !hasAllKnownChildrenJoined(space, client);
 
     final Widget content;
     if (initialLoading) {
@@ -46,7 +53,7 @@ class SpaceList extends ConsumerWidget {
     } else {
       // 表示中の再取得は直前のツリーを維持し、初回失敗時は参加済みルームのみで
       // フォールバックする（オフラインでも利用可能にする）。
-      final hierarchy = hierarchyAsync.value ?? const {};
+      final hierarchy = effectiveHierarchy ?? const {};
       final tree = buildSpaceTree(
         space,
         client,
@@ -139,8 +146,11 @@ class SpaceHeader extends ConsumerWidget {
           case 'leave':
             // 退出するとこのヘッダーは破棄されるので、ref は await の前に読んでおく。
             final nav = ref.read(navProvider.notifier);
+            final cache = ref.read(spaceHierarchyCacheProvider.notifier);
+            final cacheGeneration = cache.generation;
             await runUiAction(context, () async {
               await space.leave();
+              cache.remove(space.id, generation: cacheGeneration);
               nav.selectSpace(null);
             }, errorMessage: l10n.shellLeaveSpaceFailed);
         }

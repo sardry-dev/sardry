@@ -18,6 +18,7 @@ import 'package:sardry/app/navigation.dart';
 import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/shell/channel_sidebar.dart';
 import 'package:sardry/features/spaces/space_actions.dart';
+import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
@@ -97,6 +98,7 @@ Future<ProviderContainer> _pumpSidebar(
   required String spaceId,
   Future<Map<String, SpaceRoomInfo>> Function(String spaceId)? loadHierarchy,
   bool settle = true,
+  void Function(ProviderContainer container)? prepare,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -114,6 +116,7 @@ Future<ProviderContainer> _pumpSidebar(
   );
   addTearDown(container.dispose);
   container.read(navProvider.notifier).selectSpace(spaceId);
+  prepare?.call(container);
 
   await tester.binding.setSurfaceSize(const Size(1000, 700));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -384,6 +387,74 @@ void main() {
     );
   });
 
+  testWidgets('キャッシュがある場合は取得完了を待たずに描画し、取得後に最新データへ更新する', (tester) async {
+    final space = _spaceRoom(_spaceA, 'スペース A', [
+      _spaceChild(_channelA, 'a'),
+      _spaceChild(_channelB, 'b'),
+    ]);
+    final client = _clientWith({_spaceA: space});
+    final completer = Completer<Map<String, SpaceRoomInfo>>();
+
+    await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      loadHierarchy: (_) => completer.future,
+      prepare: (container) {
+        container.read(spaceHierarchyCacheProvider.notifier).put(_spaceA, {
+          _channelA: const SpaceRoomInfo(id: _channelA, name: 'キャッシュ A'),
+          _channelB: const SpaceRoomInfo(id: _channelB, name: 'キャッシュ B'),
+        });
+      },
+      settle: false,
+    );
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('キャッシュ A'), findsOneWidget);
+    expect(find.text('キャッシュ B'), findsOneWidget);
+
+    completer.complete({
+      _channelA: const SpaceRoomInfo(id: _channelA, name: '最新 A'),
+      _channelB: const SpaceRoomInfo(id: _channelB, name: '最新 B'),
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('最新 A'), findsOneWidget);
+    expect(find.text('最新 B'), findsOneWidget);
+    expect(find.text('キャッシュ A'), findsNothing);
+    expect(find.text('キャッシュ B'), findsNothing);
+  });
+
+  testWidgets('全ルーム参加済みのスペースはキャッシュが無くても取得完了を待たずに描画する', (tester) async {
+    final space = _spaceRoom(_spaceA, 'スペース A', [
+      _spaceChild(_channelA, 'a'),
+      _spaceChild(_channelB, 'b'),
+    ]);
+    final client = _clientWith({
+      _spaceA: space,
+      _channelA: _joinedChannelRoom(_channelA, '参加済み A'),
+      _channelB: _joinedChannelRoom(_channelB, '参加済み B'),
+    });
+    final completer = Completer<Map<String, SpaceRoomInfo>>();
+
+    await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      loadHierarchy: (_) => completer.future,
+      settle: false,
+    );
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('参加済み A'), findsOneWidget);
+    expect(find.text('参加済み B'), findsOneWidget);
+
+    completer.complete(const {});
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('別スペースへの切り替え時も取得完了まで参加済みルームを描画しない', (tester) async {
     final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_channelA, 'a')]);
     final spaceB = _spaceRoom(_spaceB, 'スペース B', [
@@ -589,5 +660,88 @@ void main() {
 
     refreshCompleter.complete(const {});
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('スペース退出時にそのスペースのキャッシュだけをメモリと保存先から削除する', (tester) async {
+    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_channelA, 'a')]);
+    final spaceB = _spaceRoom(_spaceB, 'スペース B', [_spaceChild(_channelB, 'a')]);
+    when(() => spaceA.leave()).thenAnswer((_) async {});
+    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+    when(() => client.rooms).thenReturn(const []);
+
+    final container = await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      prepare: (container) {
+        final cache = container.read(spaceHierarchyCacheProvider.notifier);
+        cache.put(_spaceA, {
+          _channelA: const SpaceRoomInfo(id: _channelA, name: 'A キャッシュ'),
+        });
+        cache.put(_spaceB, {
+          _channelB: const SpaceRoomInfo(id: _channelB, name: 'B キャッシュ'),
+        });
+      },
+    );
+    await tester.pumpAndSettle();
+    final store = container.read(spaceHierarchyCacheStoreProvider);
+    await store.idle;
+    expect((await store.load()).keys.toSet(), {_spaceA, _spaceB});
+
+    await tester.tap(find.byTooltip(l10n.shellSpaceMenu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.shellLeaveSpace));
+    await tester.pumpAndSettle();
+    await store.idle;
+
+    verify(() => spaceA.leave()).called(1);
+    final memory = container.read(spaceHierarchyCacheProvider);
+    expect(memory.containsKey(_spaceA), isFalse);
+    expect(memory.containsKey(_spaceB), isTrue);
+    final disk = await store.load();
+    expect(disk.containsKey(_spaceA), isFalse);
+    expect(disk.containsKey(_spaceB), isTrue);
+  });
+
+  testWidgets('スペース退出に失敗した場合はキャッシュを残す', (tester) async {
+    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_channelA, 'a')]);
+    final spaceB = _spaceRoom(_spaceB, 'スペース B', [_spaceChild(_channelB, 'a')]);
+    when(() => spaceA.leave())
+        .thenAnswer((_) async => throw Exception('leave failed'));
+    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+
+    final container = await _pumpSidebar(
+      tester,
+      client: client,
+      hierarchies: const {},
+      spaceId: _spaceA,
+      prepare: (container) {
+        final cache = container.read(spaceHierarchyCacheProvider.notifier);
+        cache.put(_spaceA, {
+          _channelA: const SpaceRoomInfo(id: _channelA, name: 'A キャッシュ'),
+        });
+        cache.put(_spaceB, {
+          _channelB: const SpaceRoomInfo(id: _channelB, name: 'B キャッシュ'),
+        });
+      },
+    );
+    await tester.pumpAndSettle();
+    final store = container.read(spaceHierarchyCacheStoreProvider);
+    await store.idle;
+
+    await tester.tap(find.byTooltip(l10n.shellSpaceMenu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.shellLeaveSpace));
+    await tester.pumpAndSettle();
+    await store.idle;
+
+    verify(() => spaceA.leave()).called(1);
+    final memory = container.read(spaceHierarchyCacheProvider);
+    expect(memory.containsKey(_spaceA), isTrue);
+    expect(memory.containsKey(_spaceB), isTrue);
+    final disk = await store.load();
+    expect(disk.containsKey(_spaceA), isTrue);
+    expect(disk.containsKey(_spaceB), isTrue);
   });
 }

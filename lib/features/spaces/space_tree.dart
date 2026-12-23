@@ -14,6 +14,17 @@ import '../../l10n/generated/app_localizations.dart';
 
 enum ChannelKind { text, voice }
 
+const _maxCachedIdLength = 255;
+const _maxCachedViaLength = 255;
+const _maxCachedChildren = 1000;
+const _maxCachedVia = 10;
+
+bool _validCacheId(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.startsWith('!') &&
+    value.length <= _maxCachedIdLength;
+
 /// ツリーを作るための、ルーム 1 つ分の情報。
 class SpaceRoomInfo {
   const SpaceRoomInfo({
@@ -41,6 +52,48 @@ class SpaceRoomInfo {
   final int highlight;
   final bool encrypted;
   final String topic;
+
+  /// ローカルキャッシュ用の JSON。未参加ルームの補完に必要な項目だけを持つ。
+  Map<String, Object?> toCacheJson() => {
+    'id': id,
+    'name': name,
+    'isSpace': isSpace,
+    'isVoice': isVoice,
+    'topic': topic,
+    'children': [for (final c in children) c.toCacheJson()],
+  };
+
+  /// キャッシュから復元する。破損・型不一致は null / 既定値へフォールバックする。
+  static SpaceRoomInfo? fromCacheJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'];
+    if (id is! String || !_validCacheId(id)) return null;
+    final name = json['name'];
+    final isSpace = json['isSpace'];
+    final isVoice = json['isVoice'];
+    final topic = json['topic'];
+    final rawChildren = json['children'];
+    final children = <SpaceChildRef>[];
+    if (rawChildren is List) {
+      final seen = <String>{};
+      for (final rawChild in rawChildren) {
+        if (children.length >= _maxCachedChildren) break;
+        final child = SpaceChildRef.fromCacheJson(rawChild);
+        if (child == null) continue;
+        if (!seen.add(child.roomId)) continue;
+        children.add(child);
+      }
+    }
+    return SpaceRoomInfo(
+      id: id,
+      name: name is String ? name : id,
+      isSpace: isSpace is bool && isSpace,
+      isVoice: isVoice is bool && isVoice,
+      joined: false,
+      children: children,
+      topic: topic is String ? topic : '',
+    );
+  }
 }
 
 class SpaceChildRef {
@@ -56,6 +109,46 @@ class SpaceChildRef {
 
   /// m.space.child の `via`（参加時に使うホームサーバー名）。
   final List<String> via;
+
+  /// ローカルキャッシュ用の JSON。
+  Map<String, Object?> toCacheJson() => {
+    'roomId': roomId,
+    'order': order,
+    'suggested': suggested,
+    'via': via,
+  };
+
+  /// キャッシュから復元する。破損・型不一致は null / 既定値へフォールバックする。
+  static SpaceChildRef? fromCacheJson(Object? json) {
+    if (json is! Map) return null;
+    final roomId = json['roomId'];
+    if (roomId is! String || !_validCacheId(roomId)) return null;
+    final order = json['order'];
+    final suggested = json['suggested'];
+    final rawVia = json['via'];
+    final via = <String>[];
+    if (rawVia is List) {
+      final seen = <String>{};
+      final candidates = <String>[];
+      for (final value in rawVia) {
+        if (candidates.length >= _maxCachedVia) break;
+        if (value is! String ||
+            value.isEmpty ||
+            value.length > _maxCachedViaLength) {
+          continue;
+        }
+        if (!seen.add(value)) continue;
+        candidates.add(value);
+      }
+      via.addAll(normalizeSpaceVia(candidates));
+    }
+    return SpaceChildRef(
+      roomId,
+      order: order is String && _validOrder(order) ? order : null,
+      suggested: suggested is bool ? suggested : false,
+      via: via,
+    );
+  }
 }
 
 class ChannelEntry {
@@ -331,6 +424,29 @@ List<ChannelCategory> buildSpaceTree(
     (id) => spaceRoomInfo(client, hierarchy, id),
     l10n: l10n,
   );
+}
+
+/// スペース直下および参加済み子スペース配下のすべての既知の子ルームが
+/// ローカル SDK で参加済み（Membership.join）なら true。
+bool hasAllKnownChildrenJoined(Room space, Client client) {
+  bool isJoined(String roomId) =>
+      client.getRoomById(RoomId(roomId))?.membership == Membership.join;
+
+  for (final child in space.spaceChildren) {
+    final childId = child.roomId;
+    if (childId == null || childId.isEmpty || childId == space.id) continue;
+    final childRoom = client.getRoomById(RoomId(childId));
+    if (childRoom == null || childRoom.membership != Membership.join) {
+      return false;
+    }
+    if (!childRoom.isSpace) continue;
+    for (final grandChild in childRoom.spaceChildren) {
+      final grandChildId = grandChild.roomId;
+      if (grandChildId == null || grandChildId.isEmpty) continue;
+      if (!isJoined(grandChildId)) return false;
+    }
+  }
+  return true;
 }
 
 /// どのスペースにも属さないルーム（DM を除く）。
