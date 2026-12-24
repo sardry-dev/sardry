@@ -128,7 +128,7 @@ void main() {
   });
 
   testWidgets(
-    '既定の SendKeyMode.enter では Shift+Enter で送信されず、通常 Enter で送信・KeyRepeat で改行挿入されない',
+    '既定の SendKeyMode.enter では Shift+Enter で送信されず、通常 Enter で送信・KeyRepeat で二重送信されない',
     (tester) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
@@ -140,7 +140,7 @@ void main() {
       await tester.enterText(inputFinder, '既定モード送信');
       await tester.pump();
 
-      // Shift+Enter では送信されない
+      // Shift+Enter では送信されず、入力欄の内容が保持される
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -154,6 +154,7 @@ void main() {
           threadLastEventId: any(named: 'threadLastEventId'),
         ),
       );
+      expect(tester.widget<TextField>(inputFinder).controller!.text, '既定モード送信');
 
       // Enter の KeyDown + KeyRepeat で 1 回のみ送信され、入力欄に改行が残らない
       await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);

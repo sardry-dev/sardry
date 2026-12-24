@@ -1,5 +1,7 @@
-// AppPalette / AppThemeDefinition の JSON 変換・検証、組み込みテーマの
-// コントラスト、ThemeData 組み立てのテスト。
+// AppPalette / AppThemeDefinition の JSON 変換・検証、テーマファイルデコード、
+// ThemeData 組み立てのテスト。
+
+import 'dart:convert';
 
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_test/flutter_test.dart';
@@ -40,7 +42,7 @@ void main() {
   });
 
   group('AppPalette JSON', () {
-    test('組み込み全パレットが往復し、キー数が 28 で固定される', () {
+    test('組み込み全パレットが往復し、JSON キー数が 28 で固定される', () {
       for (final def in AppBuiltinThemes.all) {
         for (final p in [def.dark, def.light]) {
           final json = p.toJson();
@@ -203,6 +205,102 @@ void main() {
     });
   });
 
+  group('テーマファイルのデコード', () {
+    Map<String, Object?> baseJson() => AppBuiltinThemes.pink.toJson();
+
+    Map<String, Object?> mutate(void Function(Map<String, Object?> j) change) {
+      final json = baseJson();
+      change(json);
+      return json;
+    }
+
+    test('不正 JSON は invalidJson、構造不正は invalidStructure', () {
+      expect(
+        decodeThemeDefinition('{broken').errorKind,
+        ThemeFileErrorKind.invalidJson,
+      );
+      for (final source in ['[]', '"text"', '42', 'null']) {
+        expect(
+          decodeThemeDefinition(source).errorKind,
+          ThemeFileErrorKind.invalidStructure,
+          reason: source,
+        );
+      }
+      final json = baseJson();
+      final palettes = json['palettes']! as Map<String, Object?>;
+      json['palettes'] = {'dark': palettes['dark']};
+      expect(
+        decodeThemeDefinition(jsonEncode(json)).errorKind,
+        ThemeFileErrorKind.invalidStructure,
+      );
+    });
+
+    test('schema / version / id / name の不一致を種別で返す', () {
+      expect(
+        decodeThemeDefinition(jsonEncode(mutate((j) => j['schema'] = 'other')))
+            .errorKind,
+        ThemeFileErrorKind.schemaMismatch,
+      );
+      expect(
+        decodeThemeDefinition(jsonEncode(mutate((j) => j['version'] = 2)))
+            .errorKind,
+        ThemeFileErrorKind.versionMismatch,
+      );
+      expect(
+        decodeThemeDefinition(jsonEncode(mutate((j) => j['version'] = '1')))
+            .errorKind,
+        ThemeFileErrorKind.versionMismatch,
+      );
+      expect(
+        decodeThemeDefinition(jsonEncode(mutate((j) => j['id'] = 'Bad ID')))
+            .errorKind,
+        ThemeFileErrorKind.invalidId,
+      );
+      expect(
+        decodeThemeDefinition(jsonEncode(mutate((j) => j['name'] = '')))
+            .errorKind,
+        ThemeFileErrorKind.invalidName,
+      );
+      expect(
+        decodeThemeDefinition(jsonEncode(mutate((j) => j['name'] = 'あ' * 41)))
+            .errorKind,
+        ThemeFileErrorKind.invalidName,
+      );
+    });
+
+    test('トークン欠落は missingToken、色形式・型不正は invalidColor', () {
+      Map<String, Object?> editDark(
+        void Function(Map<String, Object?> dark) change,
+      ) {
+        final json = baseJson();
+        final palettes = json['palettes']! as Map<String, Object?>;
+        final dark = Map<String, Object?>.from(
+          palettes['dark']! as Map<String, Object?>,
+        );
+        change(dark);
+        palettes['dark'] = dark;
+        return json;
+      }
+
+      final missing = decodeThemeDefinition(
+        jsonEncode(editDark((d) => d.remove('accent'))),
+      );
+      expect(missing.errorKind, ThemeFileErrorKind.missingToken);
+      expect(missing.message, contains('accent'));
+
+      expect(
+        decodeThemeDefinition(jsonEncode(editDark((d) => d['danger'] = '#RGB')))
+            .errorKind,
+        ThemeFileErrorKind.invalidColor,
+      );
+      expect(
+        decodeThemeDefinition(jsonEncode(editDark((d) => d['card'] = 123)))
+            .errorKind,
+        ThemeFileErrorKind.invalidColor,
+      );
+    });
+  });
+
   group('派生ヘルパー', () {
     test('accentGradient / meterGradient はパレットの色を使う', () {
       final p = AppBuiltinThemes.blue.dark;
@@ -265,162 +363,7 @@ void main() {
     });
   });
 
-  group('コントラスト', () {
-    test('contrastRatio は白黒で 21、同色で 1', () {
-      expect(contrastRatio(Colors.black, Colors.white), closeTo(21, 0.01));
-      expect(
-        contrastRatio(const Color(0xFF86B300), const Color(0xFF86B300)),
-        closeTo(1, 0.0001),
-      );
-    });
-
-    test('組み込み 6 テーマ × ダーク/ライトが WCAG の基準を満たす', () {
-      const surfaces = ['background', 'base', 'card', 'cardRaised'];
-      for (final def in AppBuiltinThemes.all) {
-        for (final p in [def.dark, def.light]) {
-          final label = '${def.id} ${p.brightness.name}';
-          Color surface(String name) => switch (name) {
-            'background' => p.background,
-            'base' => p.base,
-            'card' => p.card,
-            'cardRaised' => p.cardRaised,
-            _ => throw StateError(name),
-          };
-          final texts = <String, Color>{
-            'textStrong': p.textStrong,
-            'text': p.text,
-            'textSoft': p.textSoft,
-            'textMuted': p.textMuted,
-            'textDim': p.textDim,
-          };
-          for (final entry in texts.entries) {
-            for (final s in surfaces) {
-              expect(
-                contrastRatio(entry.value, surface(s)),
-                greaterThanOrEqualTo(4.5),
-                reason: '$label: ${entry.key} on $s',
-              );
-            }
-          }
-          for (final s in [...surfaces, 'accentSurface']) {
-            final bg = s == 'accentSurface' ? p.accentSurface : surface(s);
-            expect(
-              contrastRatio(p.accentText, bg),
-              greaterThanOrEqualTo(4.5),
-              reason: '$label: accentText on $s',
-            );
-          }
-          for (final bg in [p.accentBright, p.accent, p.accentGradientEnd]) {
-            expect(
-              contrastRatio(p.onAccent, bg),
-              greaterThanOrEqualTo(4.5),
-              reason: '$label: onAccent on accent tokens',
-            );
-          }
-          for (final s in ['input', 'hover', 'accentSurface']) {
-            final bg = switch (s) {
-              'input' => p.input,
-              'hover' => p.hover,
-              _ => p.accentSurface,
-            };
-            expect(
-              contrastRatio(p.textDim, bg),
-              greaterThanOrEqualTo(4.5),
-              reason: '$label: textDim on $s',
-            );
-          }
-          for (final status in [
-            p.danger,
-            p.warning,
-            p.info,
-            p.online,
-            p.idle,
-          ]) {
-            for (final bg in [p.card, p.cardRaised]) {
-              expect(
-                contrastRatio(status, bg),
-                greaterThanOrEqualTo(4.5),
-                reason: '$label: status color as text',
-              );
-            }
-          }
-          final onError = buildAppTheme(p).colorScheme.onError;
-          expect(
-            contrastRatio(onError, p.danger),
-            greaterThanOrEqualTo(4.5),
-            reason: '$label: onError on danger',
-          );
-          expect(
-            onError == Colors.white || onError == p.background,
-            isTrue,
-            reason: '$label: onError should be white or background',
-          );
-          for (final accent in [p.accent, p.accentBright]) {
-            for (final s in surfaces) {
-              expect(
-                contrastRatio(accent, surface(s)),
-                greaterThanOrEqualTo(3.0),
-                reason: '$label: $accent on $s',
-              );
-            }
-          }
-        }
-      }
-    });
-
-    test('グレーテーマもステータス色は有色のまま', () {
-      for (final p in [
-        AppBuiltinThemes.gray.dark,
-        AppBuiltinThemes.gray.light,
-      ]) {
-        for (final c in [p.danger, p.warning, p.info, p.online]) {
-          final channels = [
-            (c.r * 255).round(),
-            (c.g * 255).round(),
-            (c.b * 255).round(),
-          ];
-          final spread =
-              channels.reduce((a, b) => a > b ? a : b) -
-              channels.reduce((a, b) => a < b ? a : b);
-          expect(spread, greaterThan(40));
-        }
-      }
-    });
-  });
-
-  group('AppPalette / buildAppTheme', () {
-    test('グリーンダークは従来のパレットを基準に最小限の調整のみ', () {
-      final p = AppBuiltinThemes.green.dark;
-      expect(p.background, const Color(0xFF111215));
-      expect(p.base, const Color(0xFF15161A));
-      expect(p.card, const Color(0xFF1D1F24));
-      expect(p.cardRaised, const Color(0xFF22252C));
-      expect(p.input, const Color(0xFF24272F));
-      expect(p.hover, const Color(0xFF262931));
-      expect(p.border, const Color(0xFF2A2D35));
-      expect(p.borderStrong, const Color(0xFF343844));
-      expect(p.textStrong, const Color(0xFFF3F4F6));
-      expect(p.text, const Color(0xFFE5E7EB));
-      expect(p.textSoft, const Color(0xFFC4C9D4));
-      expect(p.textMuted, const Color(0xFF9CA3AF));
-      expect(p.textDim, const Color(0xFF8D93A1));
-      expect(p.accent, const Color(0xFF86B300));
-      expect(p.accentBright, const Color(0xFFA3D900));
-      expect(p.accentGradientEnd, const Color(0xFFB0E010));
-      expect(p.accentText, const Color(0xFFC5F028));
-      expect(p.accentCode, const Color(0xFFBEE830));
-      expect(p.accentSurface, const Color(0xFF263014));
-      expect(p.accentSurfaceDeep, const Color(0xFF14180A));
-      expect(p.onAccent, const Color(0xFF14180A));
-      expect(p.danger, const Color(0xFFF54E6A));
-      expect(p.dangerSurface, const Color(0xFF3B1D26));
-      expect(p.warning, const Color(0xFFF59E0B));
-      expect(p.info, const Color(0xFF38BDF8));
-      expect(p.online, const Color(0xFF4ADE80));
-      expect(p.idle, const Color(0xFFF59E0B));
-      expect(p.shadow, const Color(0x52000000));
-    });
-
+  group('buildAppTheme', () {
     test('buildAppTheme は明暗に応じた ThemeData と拡張を返す', () {
       for (final p in [
         AppBuiltinThemes.green.dark,

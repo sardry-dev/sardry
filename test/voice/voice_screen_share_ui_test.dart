@@ -293,6 +293,7 @@ void main() {
     required bool screenShareUiSupported,
     BroadcastSettings initial = const BroadcastSettings(),
     Size size = const Size(1000, 900),
+    bool directScreenSharePage = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -319,11 +320,13 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(
-          locale: Locale('ja'),
+        child: MaterialApp(
+          locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: SettingsPage(),
+          home: directScreenSharePage
+              ? const Scaffold(body: ScreenShareSettingsPage())
+              : const SettingsPage(),
         ),
       ),
     );
@@ -1326,15 +1329,21 @@ void main() {
       ]) {
         expect(find.byKey(Key(key)), findsNothing);
       }
+      final note = find.text(l10n.voiceScreenShareApplyNote);
+      await tester.scrollUntilVisible(
+        note,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      expect(note, findsOneWidget);
     });
 
     testWidgets('解像度・システム音声・カーソルの操作が保存される', (tester) async {
       final container = await pumpSettingsPage(
         tester,
         screenShareUiSupported: true,
+        directScreenSharePage: true,
       );
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
 
       await tester.tap(
         find.byKey(const Key('screenShareSettings.resolution.p720')),
@@ -1398,9 +1407,8 @@ void main() {
       final container = await pumpSettingsPage(
         tester,
         screenShareUiSupported: true,
+        directScreenSharePage: true,
       );
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
 
       await tester.tap(
         find.byKey(const Key('screenShareSettings.resolution.p480')),
@@ -1485,9 +1493,8 @@ void main() {
       final container = await pumpSettingsPage(
         tester,
         screenShareUiSupported: true,
+        directScreenSharePage: true,
       );
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
 
       // 既定は 1080p / 30fps / VP8。まず H.264 を選んでおまかせ -> 5000 kbps。
       final h264 = find.byKey(const Key('screenShareSettings.codec.h264'));
@@ -1570,20 +1577,6 @@ void main() {
         container.read(broadcastSettingsProvider).value?.screenShareBitrateKbps,
         8400,
       );
-    });
-
-    testWidgets('反映タイミングの補足を表示する', (tester) async {
-      await pumpSettingsPage(tester, screenShareUiSupported: true);
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
-
-      final note = find.text(l10n.voiceScreenShareApplyNote);
-      await tester.scrollUntilVisible(
-        note,
-        200,
-        scrollable: screenShareSettingsScrollable(),
-      );
-      expect(note, findsOneWidget);
     });
 
     testWidgets('狭い画面でも画面共有を開いて操作できる', (tester) async {

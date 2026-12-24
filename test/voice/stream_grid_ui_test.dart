@@ -217,7 +217,7 @@ void main() {
   }
 
   group('視聴本数によるレイアウト出し分け', () {
-    testWidgets('視聴中 0 本なら選択画面を表示する', (tester) async {
+    testWidgets('視聴中 0 本なら選択画面、1 本なら単一ステージと下部ストリップを表示する', (tester) async {
       await pumpCall(tester, callState: joinedState(streams: const [s1, s2]));
 
       expect(find.byType(StreamSelectorLayout), findsOneWidget);
@@ -225,9 +225,7 @@ void main() {
       expect(find.byType(VideoStreamTile), findsNWidgets(2));
       expect(find.byType(StreamStageTile), findsNothing);
       expect(find.text('視聴する'), findsNWidgets(2));
-    });
 
-    testWidgets('視聴中 1 本なら単一ステージ（ズーム可能）と下部ストリップを表示する', (tester) async {
       await pumpCall(
         tester,
         callState: joinedState(streams: const [s1, s2], watched: {s1.streamId}),
@@ -249,7 +247,7 @@ void main() {
       expect(find.byType(ParticipantTile), findsOneWidget);
     });
 
-    testWidgets('視聴中 2 本なら 2 列グリッド（ズームなし）を表示する', (tester) async {
+    testWidgets('視聴中 2 本以上は 16:9 のグリッド表示になり、狭い幅では 1 列になる', (tester) async {
       await pumpCall(
         tester,
         callState: joinedState(
@@ -261,12 +259,25 @@ void main() {
       expect(find.byType(StreamGridStage), findsOneWidget);
       expect(find.byType(StreamStageTile), findsNWidgets(2));
       expect(find.byType(ZoomableVideoViewport), findsNothing);
-
       final r1 = tester.getRect(find.byKey(ValueKey(s1.streamId)));
       final r2 = tester.getRect(find.byKey(ValueKey(s2.streamId)));
       expect(r1.top, closeTo(r2.top, 0.01));
       expect(r1.width / r1.height, closeTo(16 / 9, 0.01));
-      expect(r2.width / r2.height, closeTo(16 / 9, 0.01));
+
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: const [s1, s2],
+          watched: {s1.streamId, s2.streamId},
+        ),
+        size: const Size(400, 900),
+      );
+
+      final narrow1 = tester.getRect(find.byKey(ValueKey(s1.streamId)));
+      final narrow2 = tester.getRect(find.byKey(ValueKey(s2.streamId)));
+      expect(narrow2.top, greaterThan(narrow1.bottom));
+      expect(narrow1.left, closeTo(narrow2.left, 0.01));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('視聴中 3 本は上段 2・下段 1 の中央寄せグリッドになる', (tester) async {
@@ -310,23 +321,6 @@ void main() {
       expect(r3.top, greaterThan(r1.bottom));
       expect(r1.left, closeTo(r3.left, 0.01));
       expect(r2.left, closeTo(r4.left, 0.01));
-    });
-
-    testWidgets('狭い幅（400px）では 2 本でも 1 列に制限される', (tester) async {
-      await pumpCall(
-        tester,
-        callState: joinedState(
-          streams: const [s1, s2],
-          watched: {s1.streamId, s2.streamId},
-        ),
-        size: const Size(400, 900),
-      );
-
-      final r1 = tester.getRect(find.byKey(ValueKey(s1.streamId)));
-      final r2 = tester.getRect(find.byKey(ValueKey(s2.streamId)));
-      expect(r2.top, greaterThan(r1.bottom));
-      expect(r1.left, closeTo(r2.left, 0.01));
-      expect(tester.takeException(), isNull);
     });
 
     testWidgets('視聴中 5 本は 3 列グリッドになり、最終行が中央寄せになる', (tester) async {
@@ -417,8 +411,38 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('横広環境でも極端に配信数が多い場合は下限 200px で縦スクロールできる', (tester) async {
-      final streams = [for (var i = 0; i < 36; i++) remoteStream(i)];
+    testWidgets('グリッドが縦に収まらない場合はスクロールして最後のタイルを表示できる', (tester) async {
+      final streams = [for (var i = 0; i < 10; i++) remoteStream(i)];
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: streams,
+          watched: {for (final s in streams) s.streamId},
+        ),
+        size: const Size(800, 600),
+      );
+
+      expect(find.byType(StreamStageTile), findsNWidgets(10));
+      expect(tester.takeException(), isNull);
+
+      final scrollView = find.descendant(
+        of: find.byType(StreamGridStage),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(scrollView, findsOneWidget);
+      final lastTile = find.byKey(ValueKey(streams.last.streamId));
+      expect(lastTile.hitTestable(), findsNothing);
+
+      await tester.ensureVisible(lastTile);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(lastTile.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('配信数が多い場合は下限 200px で縦スクロールして最後のタイルを表示できる', (tester) async {
+      final streams = [for (var i = 0; i < 31; i++) remoteStream(i)];
       await pumpCall(
         tester,
         callState: joinedState(
@@ -442,36 +466,6 @@ void main() {
       expect(scrollableState.position.maxScrollExtent, greaterThan(0));
 
       final lastTile = find.byKey(ValueKey(streams.last.streamId));
-      await tester.ensureVisible(lastTile);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(lastTile.hitTestable(), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('グリッドが縦に収まらない場合はスクロールして最後のタイルを表示できる', (tester) async {
-      final streams = [for (var i = 0; i < 10; i++) remoteStream(i)];
-      await pumpCall(
-        tester,
-        callState: joinedState(
-          streams: streams,
-          watched: {for (final s in streams) s.streamId},
-        ),
-        size: const Size(800, 600),
-      );
-
-      expect(find.byType(StreamStageTile), findsNWidgets(10));
-      expect(tester.takeException(), isNull);
-
-      final scrollView = find.descendant(
-        of: find.byType(StreamGridStage),
-        matching: find.byType(SingleChildScrollView),
-      );
-      expect(scrollView, findsOneWidget);
-      final lastTile = find.byKey(ValueKey(streams.last.streamId));
-      expect(lastTile.hitTestable(), findsNothing);
-
       await tester.ensureVisible(lastTile);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

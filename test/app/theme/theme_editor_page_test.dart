@@ -1,6 +1,7 @@
 // カスタムテーマエディタの Widget テスト。
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +9,7 @@ import 'package:sardry/app/theme.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'theme_editor_test_support.dart';
+import 'theme_test_support.dart';
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));
@@ -43,8 +44,13 @@ void main() {
       tester,
       initial: initial,
       prefs: {
-        'theme_settings.v1':
-            '{"mode":"dark","colorThemeId":"custom-sakura-1a2b3c","customThemes":[${_jsonOf(initial)}]}',
+        'theme_settings.v1': jsonEncode(
+          ThemeSettings(
+            mode: AppThemeMode.dark,
+            colorThemeId: initial.id,
+            customThemes: [initial],
+          ).toJson(),
+        ),
       },
     );
     expect(find.text('夜桜'), findsOneWidget);
@@ -71,7 +77,7 @@ void main() {
     expect(find.byKey(const Key('themeEditor.save')), findsOneWidget);
   });
 
-  testWidgets('詳細設定を開くと全 28 トークンを編集できる', (tester) async {
+  testWidgets('詳細設定を開くと全トークンを編集できる', (tester) async {
     await pumpThemeEditor(tester);
     expect(
       find.byKey(const Key('themeEditor.detailColor.shadow')),
@@ -150,23 +156,11 @@ void main() {
     expect(settings.customThemes.single.name, 'Narrow');
   });
 
-  testWidgets('プレビューに新しいサンプル文言が表示されオンライン表示は無い', (tester) async {
+  testWidgets('プレビューにサンプル文言が表示されオンライン表示は無い', (tester) async {
     await pumpThemeEditor(tester);
     expect(find.text('ユーザー'), findsWidgets);
     expect(find.text('こんにちは、サンプルメッセージです'), findsOneWidget);
     expect(find.text('ここにメッセージが表示されます'), findsOneWidget);
     expect(find.text('オンライン'), findsNothing);
   });
-}
-
-String _jsonOf(AppThemeDefinition def) {
-  // ThemeSettings.toJson と同じ形式の定義 JSON を組み立てる。
-  final map = def.toJson();
-  final palettes = map['palettes']! as Map<String, Object?>;
-  String encodePalette(Map<String, Object?> p) =>
-      '{${p.entries.map((e) => '"${e.key}":"${e.value}"').join(',')}}';
-  return '{"schema":"${map['schema']}","version":1,"id":"${map['id']}",'
-      '"name":"${map['name']}","palettes":{'
-      '"dark":${encodePalette(palettes['dark']! as Map<String, Object?>)},'
-      '"light":${encodePalette(palettes['light']! as Map<String, Object?>)}}}';
 }

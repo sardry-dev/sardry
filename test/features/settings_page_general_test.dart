@@ -442,5 +442,46 @@ void main() {
         ),
       ),
     ).called(greaterThanOrEqualTo(1));
+
+    // 下限の 0% まで下げるとスライダー値と表示が 0% になる（左端目盛りと合わせて 2 件）。
+    tester.widget<Slider>(sliderFinder).onChanged!(0.0);
+    await tester.pump();
+    expect(tester.widget<Slider>(sliderFinder).value, 0.0);
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('30%')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('0%')),
+      findsNWidgets(2),
+    );
+
+    // リセットボタンで 100% に戻せる。
+    clearInteractions(vc);
+    final resetFinder = find.byKey(const Key('voiceSoundEffectVolume.reset'));
+    await tester.ensureVisible(resetFinder);
+    await tester.tap(resetFinder);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('0%')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('100%')),
+      findsNWidgets(2),
+    );
+    expect(container.read(audioSettingsProvider).value?.soundEffectVolume, 1.0);
+    verify(
+      () => vc.updateSettings(
+        any(
+          that: isA<AudioSettings>().having(
+            (s) => s.soundEffectVolume,
+            'soundEffectVolume',
+            1.0,
+          ),
+        ),
+      ),
+    ).called(greaterThanOrEqualTo(1));
   });
 }

@@ -8,25 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
-class _FailingPreferencesStore extends InMemorySharedPreferencesStore {
-  _FailingPreferencesStore() : super.empty();
-
-  @override
-  Future<bool> setValue(String valueType, String key, Object value) async =>
-      false;
-}
-
-class _RejectingPreferencesStore extends InMemorySharedPreferencesStore {
-  _RejectingPreferencesStore(this.rejectSubstring) : super.empty();
-
-  final String rejectSubstring;
-
-  @override
-  Future<bool> setValue(String valueType, String key, Object value) async {
-    if (value.toString().contains(rejectSubstring)) return false;
-    return super.setValue(valueType, key, value);
-  }
-}
+import 'theme_test_support.dart';
 
 void main() {
   const customId = 'custom-sakura-1a2b3c';
@@ -200,7 +182,7 @@ void main() {
 
     test('保存に失敗したら状態をロールバックする', () async {
       final original = SharedPreferencesStorePlatform.instance;
-      SharedPreferencesStorePlatform.instance = _FailingPreferencesStore();
+      SharedPreferencesStorePlatform.instance = FailingPreferencesStore();
       SharedPreferences.resetStatic();
       addTearDown(() {
         SharedPreferencesStorePlatform.instance = original;
@@ -258,7 +240,7 @@ void main() {
 
     test('途中の保存失敗は先行更新を潰さず、ロールバック後も整合性を保つ', () async {
       final original = SharedPreferencesStorePlatform.instance;
-      SharedPreferencesStorePlatform.instance = _RejectingPreferencesStore(
+      SharedPreferencesStorePlatform.instance = RejectingPreferencesStore(
         'builtin.pink',
       );
       SharedPreferences.resetStatic();

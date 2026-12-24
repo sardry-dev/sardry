@@ -155,6 +155,8 @@ class VoiceController {
     Future<bool> Function()? requestBluetoothPermission,
     bool Function()? isAudioBackendAvailable,
     @visibleForTesting lk.Room Function(lk.RoomOptions options)? lkRoomFactory,
+    @visibleForTesting
+    Duration streamAudioSaveDebounce = const Duration(milliseconds: 200),
   }) : _settings = settings,
        // 公開引数名を broadcastSettings に保つため、フィールドは非公開のまま初期化する。
        // ignore: prefer_initializing_formals
@@ -283,6 +285,7 @@ class VoiceController {
       isDeafened: () => _deafened,
       applyNoiseSuppressionToUserRooms: (userId) =>
           _audioControl.applyNoiseSuppressionToUserRooms(userId),
+      streamAudioSaveDebounce: streamAudioSaveDebounce,
     );
     _audioControl = VoiceAudioControlController(
       audioPreferences: _audioPreferences,

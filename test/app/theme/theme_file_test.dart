@@ -1,4 +1,5 @@
-// テーマファイルのエンコード / デコード・検証・ファイル名・ID 採番・サービスのテスト。
+// テーマファイルのエンコード / デコード整形・ファイル名・ID 採番・サービスのテスト。
+// JSON デコードの異常系は app_palette_test.dart に集約する。
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -8,45 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sardry/app/theme.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 
-class _FakePicker implements ThemeFilePicker {
-  ThemePickedFile? pickResult;
-  Object? pickError;
-  bool saveResult = true;
-  Object? saveError;
-
-  int pickCalls = 0;
-  int saveCalls = 0;
-  String? dialogTitle;
-  String? fileName;
-  String? mimeType;
-  Uint8List? bytes;
-
-  @override
-  Future<ThemePickedFile?> pickFile({String? dialogTitle}) async {
-    pickCalls++;
-    this.dialogTitle = dialogTitle;
-    if (pickError != null) throw pickError!;
-    return pickResult;
-  }
-
-  @override
-  Future<bool> saveFile({
-    required String dialogTitle,
-    required String fileName,
-    required Uint8List bytes,
-    required String mimeType,
-  }) async {
-    saveCalls++;
-    this.dialogTitle = dialogTitle;
-    this.fileName = fileName;
-    this.mimeType = mimeType;
-    this.bytes = bytes;
-    if (saveError != null) throw saveError!;
-    return saveResult;
-  }
-}
-
-Map<String, Object?> _baseJson() => AppBuiltinThemes.pink.toJson();
+import 'theme_test_support.dart';
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));
@@ -63,103 +26,6 @@ void main() {
       expect(decoded.isSuccess, isTrue);
       expect(decoded.definition, def);
       expect(decoded.errorKind, isNull);
-    });
-
-    test('不正な JSON は failure の invalidJson', () {
-      final r = decodeThemeDefinition('{broken');
-      expect(r, isA<ThemeImportFailure>());
-      expect(r.isSuccess, isFalse);
-      expect(r.errorKind, ThemeFileErrorKind.invalidJson);
-    });
-
-    test('ルートがオブジェクトでない・palettes 構造不正は invalidStructure', () {
-      for (final source in ['[]', '"text"', '42', 'null']) {
-        final r = decodeThemeDefinition(source);
-        expect(
-          r.errorKind,
-          ThemeFileErrorKind.invalidStructure,
-          reason: source,
-        );
-      }
-      final json = _baseJson();
-      json['palettes'] = {'dark': json['palettes']};
-      expect(
-        decodeThemeDefinition(jsonEncode(json)).errorKind,
-        ThemeFileErrorKind.invalidStructure,
-      );
-    });
-
-    test('schema / version / id / name の不一致を種別で返す', () {
-      Map<String, Object?> mutate(void Function(Map<String, Object?> j) f) {
-        final j = _baseJson();
-        f(j);
-        return j;
-      }
-
-      expect(
-        decodeThemeDefinition(jsonEncode(mutate((j) => j['schema'] = 'other')))
-            .errorKind,
-        ThemeFileErrorKind.schemaMismatch,
-      );
-      expect(
-        decodeThemeDefinition(jsonEncode(mutate((j) => j['version'] = 2)))
-            .errorKind,
-        ThemeFileErrorKind.versionMismatch,
-      );
-      expect(
-        decodeThemeDefinition(jsonEncode(mutate((j) => j['version'] = '1')))
-            .errorKind,
-        ThemeFileErrorKind.versionMismatch,
-      );
-      expect(
-        decodeThemeDefinition(jsonEncode(mutate((j) => j['id'] = 'Bad ID')))
-            .errorKind,
-        ThemeFileErrorKind.invalidId,
-      );
-      expect(
-        decodeThemeDefinition(jsonEncode(mutate((j) => j['name'] = '')))
-            .errorKind,
-        ThemeFileErrorKind.invalidName,
-      );
-      expect(
-        decodeThemeDefinition(jsonEncode(mutate((j) => j['name'] = 'あ' * 41)))
-            .errorKind,
-        ThemeFileErrorKind.invalidName,
-      );
-    });
-
-    test('トークン欠落は missingToken、色形式不正は invalidColor', () {
-      final missing = _baseJson();
-      final palettes = missing['palettes']! as Map<String, Object?>;
-      final dark = Map<String, Object?>.from(
-        palettes['dark']! as Map<String, Object?>,
-      )..remove('accent');
-      palettes['dark'] = dark;
-      final r1 = decodeThemeDefinition(jsonEncode(missing));
-      expect(r1.errorKind, ThemeFileErrorKind.missingToken);
-      expect(r1.message, contains('accent'));
-
-      final badColor = _baseJson();
-      final palettes2 = badColor['palettes']! as Map<String, Object?>;
-      final dark2 = Map<String, Object?>.from(
-        palettes2['dark']! as Map<String, Object?>,
-      )..['danger'] = '#RGB';
-      palettes2['dark'] = dark2;
-      expect(
-        decodeThemeDefinition(jsonEncode(badColor)).errorKind,
-        ThemeFileErrorKind.invalidColor,
-      );
-
-      final wrongType = _baseJson();
-      final palettes3 = wrongType['palettes']! as Map<String, Object?>;
-      final dark3 = Map<String, Object?>.from(
-        palettes3['dark']! as Map<String, Object?>,
-      )..['card'] = 123;
-      palettes3['dark'] = dark3;
-      expect(
-        decodeThemeDefinition(jsonEncode(wrongType)).errorKind,
-        ThemeFileErrorKind.invalidColor,
-      );
     });
   });
 
@@ -202,7 +68,7 @@ void main() {
 
   group('ThemeFileService', () {
     test('exportTheme は JSON バイト列を正しいファイル名・MIME で保存する', () async {
-      final picker = _FakePicker();
+      final picker = FakeThemeFilePicker();
       final service = ThemeFileService(picker: picker);
       final def = AppBuiltinThemes.green.copyWith(
         id: 'custom-test',
@@ -218,7 +84,7 @@ void main() {
     });
 
     test('exportTheme はキャンセルと失敗を区別する', () async {
-      final picker = _FakePicker()..saveResult = false;
+      final picker = FakeThemeFilePicker()..saveResult = false;
       final service = ThemeFileService(picker: picker);
       final canceled = await service.exportTheme(
         AppBuiltinThemes.green,
@@ -229,7 +95,8 @@ void main() {
       expect(canceled.canceled, isTrue);
       expect(canceled.isSuccess, isFalse);
 
-      final failing = _FakePicker()..saveError = StateError('disk full');
+      final failing = FakeThemeFilePicker()
+        ..saveError = StateError('disk full');
       final failed = await ThemeFileService(picker: failing)
           .exportTheme(AppBuiltinThemes.green, dialogTitle: 'd');
       expect(failed, isA<ThemeExportFailure>());
@@ -244,7 +111,7 @@ void main() {
           id: 'custom-ocean',
           name: '深海',
         );
-        final picker = _FakePicker()
+        final picker = FakeThemeFilePicker()
           ..pickResult = ThemePickedFile(
             name: 'theme.json',
             bytes: Uint8List.fromList(utf8.encode(encodeThemeDefinition(def))),

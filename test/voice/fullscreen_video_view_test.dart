@@ -519,35 +519,33 @@ void main() {
       ),
     );
 
-    testWidgets('ライトテーマでもビューポートの背景は黒になる', (tester) async {
-      await tester.pumpWidget(buildView(AppBuiltinThemes.green.light));
-      await tester.pumpAndSettle();
+    testWidgets('ライト・ダークテーマのどちらでもビューポートの背景は黒になる', (tester) async {
+      for (final palette in [
+        AppBuiltinThemes.green.light,
+        AppBuiltinThemes.green.dark,
+      ]) {
+        await tester.pumpWidget(buildView(palette));
+        await tester.pumpAndSettle();
 
-      final coloredBox = tester.widget<ColoredBox>(findViewportBackground());
-      expect(coloredBox.color, Colors.black);
+        final coloredBox = tester.widget<ColoredBox>(findViewportBackground());
+        expect(coloredBox.color, Colors.black);
+      }
     });
 
-    testWidgets('ダークテーマでもビューポートの背景は黒になる', (tester) async {
-      await tester.pumpWidget(buildView(AppBuiltinThemes.green.dark));
-      await tester.pumpAndSettle();
-
-      final coloredBox = tester.widget<ColoredBox>(findViewportBackground());
-      expect(coloredBox.color, Colors.black);
-    });
-
-    testWidgets('読み込み待機中のスピナーは白 70% で背景は黒になる', (tester) async {
-      final controller = VoiceController(
+    testWidgets('読み込み待機中・トラック未到着時のスピナーは白 70% で背景は黒になる', (tester) async {
+      const roomId = '!room:example.org';
+      final waitingController = VoiceController(
         Client('sardry_fullscreen_waiting_spinner', database: _FakeDb()),
       );
-      addTearDown(controller.dispose);
+      addTearDown(waitingController.dispose);
       final calls = StreamController<VoiceCallState>();
       addTearDown(calls.close);
-      const roomId = '!room:example.org';
 
       await tester.pumpWidget(
         ProviderScope(
+          key: UniqueKey(),
           overrides: [
-            voiceControllerProvider.overrideWithValue(controller),
+            voiceControllerProvider.overrideWithValue(waitingController),
             voiceCallStateProvider.overrideWith((ref) => calls.stream),
           ],
           child: MaterialApp(
@@ -565,10 +563,14 @@ void main() {
       await tester.pump();
 
       expect(find.byType(FullscreenVideoView), findsNothing);
-      final indicator = tester.widget<CircularProgressIndicator>(
-        find.byType(CircularProgressIndicator),
+      expect(
+        tester
+            .widget<CircularProgressIndicator>(
+              find.byType(CircularProgressIndicator),
+            )
+            .color,
+        Colors.white70,
       );
-      expect(indicator.color, Colors.white70);
       expect(
         find.descendant(
           of: find.byType(FullscreenVideoPage),
@@ -578,14 +580,11 @@ void main() {
         ),
         findsOneWidget,
       );
-    });
 
-    testWidgets('トラック未到着時のスピナーは白 70% で表示される', (tester) async {
-      final controller = VoiceController(
+      final arrivedController = VoiceController(
         Client('sardry_fullscreen_light_spinner', database: _FakeDb()),
       );
-      addTearDown(controller.dispose);
-      const roomId = '!room:example.org';
+      addTearDown(arrivedController.dispose);
       const call = VoiceCallState(
         roomId: roomId,
         status: VoiceConnectionStatus.connected,
@@ -594,8 +593,9 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          key: UniqueKey(),
           overrides: [
-            voiceControllerProvider.overrideWithValue(controller),
+            voiceControllerProvider.overrideWithValue(arrivedController),
             voiceCallStateProvider.overrideWith((ref) => Stream.value(call)),
           ],
           child: MaterialApp(
@@ -614,10 +614,14 @@ void main() {
       await tester.pump();
 
       expect(find.byType(FullscreenVideoView), findsOneWidget);
-      final indicator = tester.widget<CircularProgressIndicator>(
-        find.byType(CircularProgressIndicator),
+      expect(
+        tester
+            .widget<CircularProgressIndicator>(
+              find.byType(CircularProgressIndicator),
+            )
+            .color,
+        Colors.white70,
       );
-      expect(indicator.color, Colors.white70);
     });
   });
 }

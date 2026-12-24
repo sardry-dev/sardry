@@ -1,4 +1,4 @@
-// AppColorToken / AppColorTokenGroup の定義とパレット操作のテスト。
+// AppColorToken / AppColorTokenGroup の定義とパレット操作・コントラストのテスト。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,7 +42,7 @@ void main() {
     expect(labels, hasLength(28));
   });
 
-  test('コントラスト基準がトークンに集約されている', () {
+  test('コントラスト基準が全トークンに漏れなく定義されている', () {
     const textTokens = [
       AppColorToken.textStrong,
       AppColorToken.text,
@@ -59,36 +59,61 @@ void main() {
       AppColorToken.card,
       AppColorToken.accentSurface,
     ]);
+    expect(AppColorToken.accentText.contrastRequirement!.minRatio, 4.5);
     expect(AppColorToken.onAccent.contrastRequirement!.backgrounds, [
       AppColorToken.accentBright,
     ]);
-    for (final token in [AppColorToken.accent, AppColorToken.accentBright]) {
+    expect(AppColorToken.onAccent.contrastRequirement!.minRatio, 4.5);
+    const accentTokens = [AppColorToken.accent, AppColorToken.accentBright];
+    for (final token in accentTokens) {
       final req = token.contrastRequirement!;
       expect(req.backgrounds, [AppColorToken.background, AppColorToken.card]);
       expect(req.minRatio, 3.0);
     }
+    expect(AppColorToken.accentCode.contrastRequirement!.backgrounds, [
+      AppColorToken.card,
+    ]);
     expect(AppColorToken.accentCode.contrastRequirement!.minRatio, 4.5);
-    for (final token in [
+    const statusTokens = [
       AppColorToken.danger,
       AppColorToken.warning,
       AppColorToken.info,
       AppColorToken.online,
       AppColorToken.idle,
-    ]) {
+    ];
+    for (final token in statusTokens) {
       final req = token.contrastRequirement!;
       expect(req.backgrounds, [AppColorToken.card]);
       expect(req.minRatio, 3.0);
     }
-    for (final token in [
+    const excludedTokens = [
       AppColorToken.background,
+      AppColorToken.base,
       AppColorToken.card,
+      AppColorToken.cardRaised,
+      AppColorToken.input,
+      AppColorToken.hover,
       AppColorToken.border,
+      AppColorToken.borderStrong,
+      AppColorToken.accentGradientEnd,
       AppColorToken.accentSurface,
+      AppColorToken.accentSurfaceDeep,
       AppColorToken.dangerSurface,
       AppColorToken.shadow,
-    ]) {
+    ];
+    for (final token in excludedTokens) {
       expect(token.contrastRequirement, isNull, reason: token.jsonKey);
     }
+    final covered = <AppColorToken>{
+      ...textTokens,
+      AppColorToken.accentText,
+      AppColorToken.onAccent,
+      ...accentTokens,
+      AppColorToken.accentCode,
+      ...statusTokens,
+      ...excludedTokens,
+    };
+    expect(covered, AppColorToken.values.toSet());
   });
 
   test('colorOf / withColor が全トークンで往復する', () {
@@ -136,5 +161,128 @@ void main() {
         0.001,
       ),
     );
+  });
+
+  group('コントラスト', () {
+    test('contrastRatio は白黒で 21、同色で 1', () {
+      expect(contrastRatio(Colors.black, Colors.white), closeTo(21, 0.01));
+      expect(
+        contrastRatio(const Color(0xFF86B300), const Color(0xFF86B300)),
+        closeTo(1, 0.0001),
+      );
+    });
+
+    test('組み込み 6 テーマ × ダーク/ライトが WCAG の基準を満たす', () {
+      const surfaces = ['background', 'base', 'card', 'cardRaised'];
+      for (final def in AppBuiltinThemes.all) {
+        for (final p in [def.dark, def.light]) {
+          final label = '${def.id} ${p.brightness.name}';
+          Color surface(String name) => switch (name) {
+            'background' => p.background,
+            'base' => p.base,
+            'card' => p.card,
+            'cardRaised' => p.cardRaised,
+            _ => throw StateError(name),
+          };
+          final texts = <String, Color>{
+            'textStrong': p.textStrong,
+            'text': p.text,
+            'textSoft': p.textSoft,
+            'textMuted': p.textMuted,
+            'textDim': p.textDim,
+          };
+          for (final entry in texts.entries) {
+            for (final s in surfaces) {
+              expect(
+                contrastRatio(entry.value, surface(s)),
+                greaterThanOrEqualTo(4.5),
+                reason: '$label: ${entry.key} on $s',
+              );
+            }
+          }
+          for (final s in [...surfaces, 'accentSurface']) {
+            final bg = s == 'accentSurface' ? p.accentSurface : surface(s);
+            expect(
+              contrastRatio(p.accentText, bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '$label: accentText on $s',
+            );
+          }
+          for (final bg in [p.accentBright, p.accent, p.accentGradientEnd]) {
+            expect(
+              contrastRatio(p.onAccent, bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '$label: onAccent on accent tokens',
+            );
+          }
+          for (final s in ['input', 'hover', 'accentSurface']) {
+            final bg = switch (s) {
+              'input' => p.input,
+              'hover' => p.hover,
+              _ => p.accentSurface,
+            };
+            expect(
+              contrastRatio(p.textDim, bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '$label: textDim on $s',
+            );
+          }
+          for (final status in [
+            p.danger,
+            p.warning,
+            p.info,
+            p.online,
+            p.idle,
+          ]) {
+            for (final bg in [p.card, p.cardRaised]) {
+              expect(
+                contrastRatio(status, bg),
+                greaterThanOrEqualTo(4.5),
+                reason: '$label: status color as text',
+              );
+            }
+          }
+          final onError = buildAppTheme(p).colorScheme.onError;
+          expect(
+            contrastRatio(onError, p.danger),
+            greaterThanOrEqualTo(4.5),
+            reason: '$label: onError on danger',
+          );
+          expect(
+            onError == Colors.white || onError == p.background,
+            isTrue,
+            reason: '$label: onError should be white or background',
+          );
+          for (final accent in [p.accent, p.accentBright]) {
+            for (final s in surfaces) {
+              expect(
+                contrastRatio(accent, surface(s)),
+                greaterThanOrEqualTo(3.0),
+                reason: '$label: $accent on $s',
+              );
+            }
+          }
+        }
+      }
+    });
+
+    test('グレーテーマもステータス色は有色のまま', () {
+      for (final p in [
+        AppBuiltinThemes.gray.dark,
+        AppBuiltinThemes.gray.light,
+      ]) {
+        for (final c in [p.danger, p.warning, p.info, p.online]) {
+          final channels = [
+            (c.r * 255).round(),
+            (c.g * 255).round(),
+            (c.b * 255).round(),
+          ];
+          final spread =
+              channels.reduce((a, b) => a > b ? a : b) -
+              channels.reduce((a, b) => a < b ? a : b);
+          expect(spread, greaterThan(40));
+        }
+      }
+    });
   });
 }

@@ -345,6 +345,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       return tester.widget<ColoredBox>(
         find.descendant(
@@ -354,19 +355,17 @@ void main() {
       );
     }
 
-    testWidgets('backgroundColor 未指定時はライトテーマの background を使う', (tester) async {
-      final palette = AppBuiltinThemes.green.light;
-      final coloredBox = await pumpDefaultBackground(tester, palette);
-      expect(coloredBox.color, palette.background);
-    });
+    testWidgets('backgroundColor は既定でテーマの background を使い、指定時はその色を使う', (
+      tester,
+    ) async {
+      for (final palette in [
+        AppBuiltinThemes.green.light,
+        AppBuiltinThemes.green.dark,
+      ]) {
+        final coloredBox = await pumpDefaultBackground(tester, palette);
+        expect(coloredBox.color, palette.background);
+      }
 
-    testWidgets('backgroundColor 未指定時はダークテーマの background を使う', (tester) async {
-      final palette = AppBuiltinThemes.green.dark;
-      final coloredBox = await pumpDefaultBackground(tester, palette);
-      expect(coloredBox.color, palette.background);
-    });
-
-    testWidgets('backgroundColor 指定時は指定色を使う', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(AppBuiltinThemes.green.light),
@@ -689,6 +688,67 @@ void main() {
       expect(find.text('フルスクリーン'), findsNothing);
     });
 
+    testWidgets('ミュート中も音量スライダーと 100% リセットを操作でき、ミュートは解除しない（#85）', (
+      tester,
+    ) async {
+      final volumes = <double>[];
+      final mutes = <bool>[];
+      const mutedStream = VoiceVideoStream(
+        streamId: '@alice:example.org|DEV1|screenShare',
+        userId: '@alice:example.org',
+        deviceId: 'DEV1',
+        displayName: 'Alice',
+        source: VoiceVideoSource.screenShare,
+        hasAudio: true,
+        isAudioMuted: true,
+        audioVolume: 1.5,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ja'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showStreamAudioVolumePopover(
+                  context,
+                  stream: mutedStream,
+                  position: const Offset(20, 20),
+                  onVolumeChanged: volumes.add,
+                  onMuteChanged: mutes.add,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('150%'), findsOneWidget);
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      expect(slider.onChanged, isNotNull);
+
+      await tester.drag(find.byType(Slider), const Offset(-200, 0));
+      await tester.pumpAndSettle();
+      expect(volumes, isNotEmpty);
+      expect(volumes.last, lessThan(1.5));
+      // 音量を変えてもミュートは解除しない。
+      expect(mutes, isEmpty);
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isTrue,
+      );
+
+      await tester.tap(find.text('100%'));
+      await tester.pumpAndSettle();
+      expect(volumes.last, 1.0);
+      expect(mutes, isEmpty);
+    });
+
     testWidgets('videoBuilder が null のときは視聴前プレースホルダを表示し、ミュートボタンを出さない', (
       tester,
     ) async {
@@ -840,7 +900,7 @@ void main() {
   });
 
   group('VoiceCallState videoStreams', () {
-    test('copyWith で videoStreams を設定・クリアでき、trackId 変化も検知できる', () {
+    test('copyWith で videoStreams をクリアでき、trackId 変化を等価判定で検知する', () {
       const s1 = VoiceVideoStream(
         streamId: '@a:x|D1|screenShare',
         userId: '@a:x',
@@ -850,14 +910,10 @@ void main() {
         trackId: 'TR_1',
         hasAudio: true,
       );
-      final s2 = s1.copyWith(trackId: 'TR_2');
-      expect(s1 == s2, isFalse);
-
+      expect(s1 == s1.copyWith(trackId: 'TR_2'), isFalse);
       final state = const VoiceCallState().copyWith(videoStreams: [s1]);
       expect(state.videoStreams, [s1]);
-
-      final cleared = state.copyWith(videoStreams: const []);
-      expect(cleared.videoStreams, isEmpty);
+      expect(state.copyWith(videoStreams: const []).videoStreams, isEmpty);
     });
 
     test('migrateStreamId はハッシュ化 ID の配信 ID を正規の参加者キーへ移行する', () {

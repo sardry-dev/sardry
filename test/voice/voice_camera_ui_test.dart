@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
@@ -16,6 +17,7 @@ import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/ui/camera_settings_page.dart';
 import 'package:sardry/features/voice/ui/stream_stage_tile.dart';
 import 'package:sardry/features/voice/ui/video_stream_tile.dart';
+import 'package:sardry/features/voice/ui/video_view_helpers.dart';
 import 'package:sardry/features/voice/ui/voice_channel_view.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
@@ -882,6 +884,72 @@ void main() {
       await tester.pump();
 
       verify(() => controller.setCameraEnabled(false)).called(1);
+    });
+  });
+
+  group('resolveVideoMirrorMode', () {
+    VoiceVideoStream stream({
+      required bool isLocal,
+      VoiceCameraFacing? facing,
+      VoiceVideoSource source = VoiceVideoSource.camera,
+    }) => VoiceVideoStream(
+      streamId: 'stream',
+      userId: '@user:example.org',
+      deviceId: 'DEV',
+      displayName: 'User',
+      source: source,
+      isLocal: isLocal,
+      cameraFacing: facing,
+    );
+
+    test('ローカルフロントはミラー', () {
+      expect(
+        resolveVideoMirrorMode(
+          stream(isLocal: true, facing: VoiceCameraFacing.front),
+        ),
+        lk.VideoViewMirrorMode.mirror,
+      );
+    });
+
+    test('ローカルリアは正像', () {
+      expect(
+        resolveVideoMirrorMode(
+          stream(isLocal: true, facing: VoiceCameraFacing.back),
+        ),
+        lk.VideoViewMirrorMode.off,
+      );
+    });
+
+    test('リモートはカメラ向きや向き不明でも正像', () {
+      expect(
+        resolveVideoMirrorMode(
+          stream(isLocal: false, facing: VoiceCameraFacing.front),
+        ),
+        lk.VideoViewMirrorMode.off,
+      );
+      expect(
+        resolveVideoMirrorMode(stream(isLocal: false)),
+        lk.VideoViewMirrorMode.off,
+      );
+    });
+
+    test('ローカル画面共有はカメラ向きがあっても正像', () {
+      expect(
+        resolveVideoMirrorMode(
+          stream(
+            isLocal: true,
+            source: VoiceVideoSource.screenShare,
+            facing: VoiceCameraFacing.front,
+          ),
+        ),
+        lk.VideoViewMirrorMode.off,
+      );
+      expect(
+        resolveVideoMirrorMode(
+          stream(isLocal: true, source: VoiceVideoSource.screenShare),
+        ),
+        lk.VideoViewMirrorMode.off,
+      );
     });
   });
 }
