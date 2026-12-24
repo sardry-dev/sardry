@@ -573,6 +573,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shellServer => 'サーバー';
 
   @override
+  String get shellServerUnknown => '不明';
+
+  @override
   String get shellHomeTooltip => 'ホーム（ダイレクトメッセージ）';
 
   @override

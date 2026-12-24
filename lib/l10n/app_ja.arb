@@ -333,6 +333,7 @@
   "shellEncryptionMegolm": "Megolm",
   "shellEncryptionNone": "なし",
   "shellServer": "サーバー",
+  "shellServerUnknown": "不明",
   "shellHomeTooltip": "ホーム（ダイレクトメッセージ）",
   "shellAddSpace": "スペースを作成・参加",
   "shellSettings": "設定",

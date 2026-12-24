@@ -1111,6 +1111,12 @@ abstract class AppLocalizations {
   /// **'サーバー'**
   String get shellServer;
 
+  /// No description provided for @shellServerUnknown.
+  ///
+  /// In ja, this message translates to:
+  /// **'不明'**
+  String get shellServerUnknown;
+
   /// No description provided for @shellHomeTooltip.
   ///
   /// In ja, this message translates to:

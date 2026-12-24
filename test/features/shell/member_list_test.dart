@@ -27,6 +27,8 @@ class _MockUser extends Mock implements User {}
 
 class _MockStrippedStateEvent extends Mock implements StrippedStateEvent {}
 
+class _MockEvent extends Mock implements Event {}
+
 const _roomId = '!room:example.org';
 const _voiceRoomId = '!voice:example.org';
 
@@ -48,6 +50,8 @@ _MockRoom _room({
   Membership membership = Membership.join,
   String? displayName,
   List<SpaceChild> spaceChildren = const [],
+  String canonicalAlias = '',
+  String? createSenderId,
 }) {
   final room = _MockRoom();
   when(() => room.id).thenReturn(RoomId(id));
@@ -55,7 +59,15 @@ _MockRoom _room({
   when(() => room.membership).thenReturn(membership);
   when(() => room.spaceChildren).thenReturn(spaceChildren);
   when(() => room.encrypted).thenReturn(true);
-  when(() => room.getState(EventTypes.RoomCreate)).thenReturn(null);
+  when(() => room.canonicalAlias).thenReturn(RoomAlias(canonicalAlias));
+  if (createSenderId != null) {
+    final createEvent = _MockEvent();
+    when(() => createEvent.senderId).thenReturn(UserId(createSenderId));
+    when(() => createEvent.content).thenReturn(const <String, Object?>{});
+    when(() => room.getState(EventTypes.RoomCreate)).thenReturn(createEvent);
+  } else {
+    when(() => room.getState(EventTypes.RoomCreate)).thenReturn(null);
+  }
   when(() => room.getLocalizedDisplayname()).thenReturn(displayName ?? id);
   when(() => room.getPowerLevelByUserId(any())).thenAnswer((invocation) {
     final userId = invocation.positionalArguments.first as UserId;
@@ -99,13 +111,17 @@ Future<ProviderContainer> _pumpRoomInfo(
   WidgetTester tester, {
   required Room room,
 }) async {
+  final targetRoomId = room.id;
   final container = ProviderContainer(
     overrides: [
-      clientProvider.overrideWithValue(_client(room)),
+      clientProvider.overrideWithValue(
+        _mockClient(roomById: {targetRoomId: room}),
+      ),
+      syncTickProvider.overrideWithValue(const AsyncData(0)),
       voiceCallStateProvider.overrideWith(
         (ref) => Stream.value(
-          const VoiceCallState(
-            roomId: _roomId,
+          VoiceCallState(
+            roomId: targetRoomId,
             status: VoiceConnectionStatus.connected,
             e2ee: true,
           ),
@@ -128,9 +144,12 @@ Future<ProviderContainer> _pumpRoomInfo(
         locale: const Locale('ja'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const Scaffold(
+        home: Scaffold(
           body: Center(
-            child: SizedBox(width: 240, child: RoomInfoWidget(roomId: _roomId)),
+            child: SizedBox(
+              width: 240,
+              child: RoomInfoWidget(roomId: targetRoomId),
+            ),
           ),
         ),
       ),
@@ -758,6 +777,43 @@ void main() {
     test('IPv6 リテラルとポートの組み合わせも省略しない', () {
       expect(roomServerName('!room:[2001:db8::1]:8448'), '[2001:db8::1]:8448');
     });
+
+    test('Room v12 のドメインなしルーム ID では空文字を返す', () {
+      expect(roomServerName('!abc123v12hash'), '');
+    });
+  });
+
+  group('resolveRoomServerName', () {
+    test('Room v1〜v11 ではルーム ID のドメインを最優先する', () {
+      final room = _room(
+        id: '!room:origin.example',
+        createSenderId: '@alice:creator.example',
+        canonicalAlias: '#general:alias.example',
+      );
+      expect(resolveRoomServerName(room), 'origin.example');
+    });
+
+    test('Room v12 では m.room.create の送信者ドメインへフォールバックする', () {
+      final room = _room(
+        id: '!v12hashroomid',
+        createSenderId: '@alice:creator.example:8448',
+        canonicalAlias: '#general:alias.example',
+      );
+      expect(resolveRoomServerName(room), 'creator.example:8448');
+    });
+
+    test('Room v12 で作成者イベントが未取得なら正規エイリアスのドメインを使う', () {
+      final room = _room(
+        id: '!v12hashroomid',
+        canonicalAlias: '#general:[2001:db8::1]:8448',
+      );
+      expect(resolveRoomServerName(room), '[2001:db8::1]:8448');
+    });
+
+    test('いずれからもドメインを取得できない場合は空文字を返す', () {
+      final room = _room(id: '!v12hashroomid');
+      expect(resolveRoomServerName(room), '');
+    });
   });
 
   group('RightColumn', () {
@@ -849,6 +905,25 @@ void main() {
         expect(text.overflow, TextOverflow.ellipsis);
         expect(text.maxLines, 1);
       }
+    });
+
+    testWidgets('Room v12 ルームでは作成者のサーバー名を表示する', (tester) async {
+      final room = _room(
+        id: '!v12hashroomid',
+        createSenderId: '@alice:b.example',
+      );
+      await _pumpRoomInfo(tester, room: room);
+
+      expect(find.text(l10n.shellServer), findsOneWidget);
+      expect(find.text('b.example'), findsOneWidget);
+    });
+
+    testWidgets('どの情報からもサーバー名を取得できない場合は不明と表示する', (tester) async {
+      final room = _room(id: '!v12hashroomid');
+      await _pumpRoomInfo(tester, room: room);
+
+      expect(find.text(l10n.shellServer), findsOneWidget);
+      expect(find.text(l10n.shellServerUnknown), findsOneWidget);
     });
   });
 }

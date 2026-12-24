@@ -19,7 +19,27 @@ import '../voice/voice_providers.dart';
 ///
 /// `split(':')` ではポート付きドメインや IPv6 リテラルが途中で切れてしまうため、
 /// SDK の [RoomId.domain] を使う（Issue #25）。
+/// Room v12 のドメインなしルーム ID（`!hash`）では空文字を返す。
 String roomServerName(String roomId) => RoomId(roomId).domain ?? '';
+
+/// ルーム情報に表示するサーバー名を解決する。
+///
+/// 1. Room v1〜v11 のルーム ID に含まれるドメイン
+/// 2. Room v12 等のドメインなしルーム ID では `m.room.create` の送信者ドメイン
+/// 3. それでも取れない場合は正規エイリアス（`m.room.canonical_alias`）のドメイン
+/// いずれも取得できない場合は空文字を返す。
+String resolveRoomServerName(Room room) {
+  final fromRoomId = roomServerName(room.id);
+  if (fromRoomId.isNotEmpty) return fromRoomId;
+
+  final fromCreator = room.getState(EventTypes.RoomCreate)?.senderId.domain;
+  if (fromCreator != null && fromCreator.isNotEmpty) return fromCreator;
+
+  final fromAlias = room.canonicalAlias.domain;
+  if (fromAlias != null && fromAlias.isNotEmpty) return fromAlias;
+
+  return '';
+}
 
 /// メンバーの一覧（サーバーから全員分を取得する）。
 final roomMembersProvider = FutureProvider.autoDispose
@@ -362,9 +382,13 @@ class RoomInfoWidget extends ConsumerWidget {
 
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
+    ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
     if (room == null) return const SizedBox.shrink();
-    final server = roomServerName(room.id);
+    final resolvedServer = resolveRoomServerName(room);
+    final server = resolvedServer.isNotEmpty
+        ? resolvedServer
+        : l10n.shellServerUnknown;
     final call = ref.watch(voiceCallStateProvider).value;
     final inThis = call?.roomId == roomId && (call?.isActive ?? false);
 
