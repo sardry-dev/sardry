@@ -9,7 +9,6 @@ import 'dart:async';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -23,8 +22,10 @@ import '../../platform/heic_converter.dart';
 import '../settings/general_settings.dart';
 import 'attachment_preprocessor.dart';
 import 'chat_settings.dart';
+import 'composer_keyboard.dart';
 import 'composer_state.dart';
 import 'composer_ui_state.dart';
+import 'detailed_composer_view.dart';
 import 'mention_list.dart';
 import 'message_tile.dart';
 import 'pending_attachment_strip.dart';
@@ -35,6 +36,8 @@ import 'target_bar.dart';
 export 'pending_file.dart';
 
 part 'composer_attachments.dart';
+part 'composer_mentions.dart';
+part 'composer_send.dart';
 
 class Composer extends ConsumerStatefulWidget {
   const Composer({
@@ -61,6 +64,8 @@ class _ComposerState extends ConsumerState<Composer> {
   final _focus = FocusNode();
   bool _requestedParticipants = false;
   List<User>? _fetchedParticipants;
+  bool _detailedOpen = false;
+  DetailedComposerSession? _detailedSession;
 
   String get _key => composerKey(widget.room.id, widget.threadRootId);
 
@@ -84,346 +89,79 @@ class _ComposerState extends ConsumerState<Composer> {
 
   @override
   void dispose() {
+    // 背面の Composer が消えても詳細入力画面が破棄済みの controller を
+    // 参照しないよう、controller を破棄する前に詳細ルートを閉じる。
+    _detailedSession?.close();
+    _detailedSession = null;
     _controller.dispose();
     _focus.dispose();
     super.dispose();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    // IME 変換中は変換確定 Enter や候補移動キーを横取りしない。
-    final isComposing =
-        _controller.value.isComposingRangeValid &&
-        !_controller.value.composing.isCollapsed;
-    if (isComposing) return KeyEventResult.ignored;
-
-    final shift = HardwareKeyboard.instance.isShiftPressed;
-    final ctrl =
-        HardwareKeyboard.instance.isControlPressed ||
-        HardwareKeyboard.instance.isMetaPressed;
-    final alt = HardwareKeyboard.instance.isAltPressed;
-
     final ui = ref.read(composerUiProvider(_key));
-    if (ui.mentionCandidates.isNotEmpty) {
-      if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
-        _ui.nextMention();
-        return KeyEventResult.handled;
-      }
-      if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
-        _ui.previousMention();
-        return KeyEventResult.handled;
-      }
-      if (!shift &&
-          !ctrl &&
-          !alt &&
-          (e.logicalKey == LogicalKeyboardKey.enter ||
-              e.logicalKey == LogicalKeyboardKey.numpadEnter ||
-              e.logicalKey == LogicalKeyboardKey.tab)) {
-        if (e is KeyDownEvent) {
-          _insertMention(ui.mentionCandidates[ui.mentionIndex]);
-        }
-        return KeyEventResult.handled;
-      }
-      if (e.logicalKey == LogicalKeyboardKey.escape) {
-        _ui.clearMentionCandidates();
-        return KeyEventResult.handled;
-      }
-    }
-
     final sendKeyMode =
         (ref.read(chatSettingsProvider).value ?? const ChatSettings())
             .sendKeyMode;
-    if (matchesSendKeyEvent(
+    return handleComposerKeyEvent(
       event: e,
-      mode: sendKeyMode,
-      isComposing: isComposing,
-      shift: shift,
-      ctrl: ctrl,
-      alt: alt,
-    )) {
-      if (e is KeyDownEvent) {
-        unawaited(_send());
-      }
-      return KeyEventResult.handled;
-    }
-    if (e.logicalKey == LogicalKeyboardKey.escape) {
-      final target = ref.read(composerTargetProvider(_key));
-      if (!target.isEmpty) {
+      controller: _controller,
+      sendKeyMode: sendKeyMode,
+      mentionCandidates: ui.mentionCandidates,
+      mentionIndex: ui.mentionIndex,
+      onNextMention: _ui.nextMention,
+      onPreviousMention: _ui.previousMention,
+      onInsertMention: _insertMention,
+      onClearMentionCandidates: _ui.clearMentionCandidates,
+      onSend: () => unawaited(_send()),
+      onEscape: () {
+        final target = ref.read(composerTargetProvider(_key));
+        if (target.isEmpty) return false;
         _cancelTarget();
-        return KeyEventResult.handled;
-      }
-    }
-    if (ctrl && e.logicalKey == LogicalKeyboardKey.keyV) {
-      unawaited(_pasteImage());
-      // テキストの貼り付けは TextField に任せる。
-      return KeyEventResult.ignored;
-    }
-    // 空の状態で ↑ を押すと、自分の最後のメッセージを編集する（Discord と同じ）。
-    if (e.logicalKey == LogicalKeyboardKey.arrowUp &&
-        _controller.text.isEmpty) {
-      final last = _lastOwnMessage();
-      if (last != null) {
+        return true;
+      },
+      onPasteImage: () => unawaited(_pasteImage()),
+      // 空の状態で ↑ を押すと、自分の最後のメッセージを編集する（Discord と同じ）。
+      onArrowUpEmpty: () {
+        final last = _lastOwnMessage();
+        if (last == null) return false;
         _startEdit(last);
-        return KeyEventResult.handled;
-      }
-    }
-    return KeyEventResult.ignored;
-  }
-
-  Event? _lastOwnMessage() {
-    final me = widget.room.client.userID;
-    final last = widget.room.lastEvent;
-    if (last != null &&
-        last.senderId == me &&
-        last.type == EventTypes.Message &&
-        last.messageType == MessageTypes.Text &&
-        !last.redacted) {
-      return last;
-    }
-    return null;
-  }
-
-  void _startEdit(Event e) {
-    ref.read(composerTargetProvider(_key).notifier).edit(e);
-  }
-
-  void _cancelTarget() {
-    final wasEditing = ref.read(composerTargetProvider(_key)).editing != null;
-    ref.read(composerTargetProvider(_key).notifier).clear();
-    if (wasEditing) _controller.clear();
-  }
-
-  // ---- メンション補完 ----
-
-  Future<void> _fetchParticipants() async {
-    final roomId = widget.room.id;
-    try {
-      final fetched = await widget.room.requestParticipants(const [
-        Membership.join,
-      ], true);
-      if (!mounted || widget.room.id != roomId) return;
-      _fetchedParticipants = fetched;
-      _updateMentions();
-    } catch (e, s) {
-      if (!mounted || widget.room.id != roomId) return;
-      _requestedParticipants = false;
-      log('chat').fine('メンション補完用のメンバー取得に失敗しました', e, s);
-    }
-  }
-
-  Iterable<User> _joinedParticipants() {
-    final byId = <String, User>{};
-    for (final u in _fetchedParticipants ?? const <User>[]) {
-      byId[u.id] = u;
-    }
-    for (final u in widget.room.getParticipants(const [Membership.join])) {
-      byId[u.id] = u;
-    }
-    return byId.values;
-  }
-
-  void _updateMentions() {
-    final sel = _controller.selection;
-    final text = _controller.text;
-    if (!sel.isValid ||
-        !sel.isCollapsed ||
-        sel.baseOffset < 0 ||
-        sel.baseOffset > text.length) {
-      _ui.clearMentionCandidates();
-      return;
-    }
-    final before = text.substring(0, sel.baseOffset);
-    final m = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(before);
-    if (m == null) {
-      _ui.clearMentionCandidates();
-      return;
-    }
-    if (!_requestedParticipants) {
-      _requestedParticipants = true;
-      unawaited(_fetchParticipants());
-    }
-    final q = m.group(1)!.toLowerCase();
-    final me = widget.room.client.userID;
-    final canMentionRoom =
-        me != null && widget.room.canSendNotification(UserId(me));
-    final candidates = <MentionCandidate>[
-      if (canMentionRoom && q.isNotEmpty && 'room'.startsWith(q))
-        const RoomMentionCandidate(),
-      ..._joinedParticipants()
-          .where((u) => u.id != me)
-          .where(
-            (u) =>
-                u.id.toLowerCase().contains(q) ||
-                u.calcDisplayname().toLowerCase().contains(q),
-          )
-          .map(UserMentionCandidate.new),
-    ].take(8).toList();
-    _ui.setMentionCandidates(candidates);
-  }
-
-  void _insertMention(MentionCandidate candidate) {
-    final sel = _controller.selection;
-    final text = _controller.text;
-    if (!sel.isValid || sel.baseOffset < 0 || sel.baseOffset > text.length) {
-      _ui.clearMentionCandidates();
-      return;
-    }
-    final before = text.substring(0, sel.baseOffset);
-    final start = before.lastIndexOf('@');
-    if (start < 0) {
-      _ui.clearMentionCandidates();
-      return;
-    }
-    final inserted = '${candidate.insertText} ';
-    final newText = text.replaceRange(start, sel.baseOffset, inserted);
-    _controller.value = TextEditingValue(
-      text: newText,
-      selection: TextSelection.collapsed(offset: start + inserted.length),
+        return true;
+      },
     );
-    _ui.clearMentionCandidates();
-    _focus.requestFocus();
   }
 
-  // ---- 送信 ----
-
-  Future<void> _send() async {
-    if (ref.read(composerUiProvider(_key)).sending) return;
-    final l10n = context.l10n;
-    final sendKey = _key;
-    final room = widget.room;
-    final rawText = _controller.text;
-    final text = rawText.trim();
-    final target = ref.read(composerTargetProvider(sendKey));
-    if (text.isEmpty && ref.read(composerUiProvider(sendKey)).pending.isEmpty) {
-      return;
-    }
-
-    final threadRoot = widget.threadRootId == null
-        ? null
-        : EventId(widget.threadRootId!);
-    EventId? threadLast;
-    if (threadRoot != null) {
-      threadLast = EventId(widget.threadLastEventId?.call() ?? threadRoot);
-    }
-
-    final files = ref.read(composerUiProvider(sendKey).notifier).beginSend();
-    _controller.clear();
-    final targetNotifier = ref.read(composerTargetProvider(sendKey).notifier);
-    targetNotifier.clear();
-    // await をまたいで widget / ref を触らないよう、使用する参照は先に取得する。
-    final uiNotifier = ref.read(composerUiProvider(sendKey).notifier);
-
-    var sentFiles = 0;
-    var textSent = false;
+  Future<void> _openDetailedComposer() async {
+    if (_detailedOpen || !widget.room.canSendDefaultMessages) return;
+    _detailedOpen = true;
+    _focus.unfocus();
     try {
-      var autoResizeUploadImages = false;
-      var convertUploadImagesToWebp = false;
-      UploadImageProcessor? processImage;
-      if (files.isNotEmpty) {
-        // 添付がある場合のみ設定と画像プロセッサーを解決する。テキストのみの
-        // 送信は設定の読み込み完了を待たない。
-        final generalSettingsState = ref.read(generalSettingsProvider);
-        final generalSettingsFuture = generalSettingsState.hasValue
-            ? null
-            : ref.read(generalSettingsProvider.future);
-        processImage = ref.read(uploadImageProcessorProvider);
-        final generalSettings = generalSettingsState.hasValue
-            ? generalSettingsState.requireValue
-            : await generalSettingsFuture!.catchError(
-                (Object _) => const GeneralSettings(),
-              );
-        if (!mounted) return;
-        autoResizeUploadImages = generalSettings.autoResizeUploadImages;
-        convertUploadImagesToWebp = generalSettings.convertUploadImagesToWebp;
-      }
-      for (final f in files) {
-        if (!mounted) return;
-        var uploadBytes = f.bytes;
-        var uploadName = f.name;
-        if (autoResizeUploadImages || convertUploadImagesToWebp) {
-          try {
-            final prepared = await processImage!(
-              f.bytes,
-              name: f.name,
-              maxDimension: autoResizeUploadImages
-                  ? kDefaultMaxImageDimension
-                  : null,
-              convertJpegAndPngToWebp: convertUploadImagesToWebp,
-            );
-            uploadBytes = prepared.bytes;
-            uploadName = prepared.name;
-          } catch (e, s) {
-            // 画像前処理は best-effort。失敗しても元バイト列・元ファイル名で
-            // 送信を続ける。
-            log('chat').warning('画像の前処理に失敗したため元の画像を送信します (${f.name})', e, s);
-          }
-        }
-        if (!mounted) return;
-        await room.sendFileEvent(
-          MatrixFile.fromMimeType(bytes: uploadBytes, name: uploadName),
-          threadRootEventId: threadRoot,
-          threadLastEventId: threadLast,
-        );
-        sentFiles++;
-      }
-      if (text.isNotEmpty) {
-        if (!mounted) return;
-        await room.sendTextEvent(
-          text,
-          inReplyTo: target.replyTo,
-          editEventId: target.editing?.eventId,
-          threadRootEventId: threadRoot,
-          threadLastEventId: threadLast,
-        );
-        textSent = true;
-      }
-    } catch (e, s) {
-      log('chat').warning('送信に失敗しました', e, s);
-      if (mounted && _key == sendKey) {
-        final remainingFiles = files.sublist(sentFiles);
-        final hasNewInput = _controller.text.isNotEmpty;
-        final currentTarget = ref.read(composerTargetProvider(sendKey));
-        final shouldRestoreText =
-            !textSent &&
-            text.isNotEmpty &&
-            !hasNewInput &&
-            currentTarget.isEmpty;
-        if (shouldRestoreText && !target.isEmpty) {
-          if (target.editing != null) {
-            targetNotifier.edit(target.editing!);
-          } else if (target.replyTo != null) {
-            targetNotifier.reply(target.replyTo!);
-          }
-        }
-        if (remainingFiles.isNotEmpty) {
-          uiNotifier.prependPending(remainingFiles);
-        }
-        if (shouldRestoreText) {
-          _controller.value = TextEditingValue(
-            text: rawText,
-            selection: TextSelection.collapsed(offset: rawText.length),
-          );
-        }
-      }
-      rootMessengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text(l10n.chatSendFailedWithError('$e'))),
+      final session = showDetailedComposer(
+        context,
+        room: widget.room,
+        composerKey: _key,
+        controller: _controller,
+        canSend: widget.room.canSendDefaultMessages,
+        onSend: _send,
+        onPickFiles: _pickFiles,
+        onPasteImage: _pasteImage,
+        onDrop: _onDrop,
+        onCancelTarget: _cancelTarget,
+        threadRootId: widget.threadRootId,
+        hint: widget.hint,
       );
+      _detailedSession = session;
+      await session.closed;
     } finally {
-      if (mounted) {
-        // 送信中に別ルームへ切り替わると旧 sendKey の autoDispose プロバイダーが
-        // 破棄されている可能性があるため、ref.read で安全に取得し直す。
-        ref.read(composerUiProvider(sendKey).notifier).finishSend();
-        _focus.requestFocus();
-      }
+      _detailedSession = null;
+      _detailedOpen = false;
+      if (mounted) _focus.requestFocus();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final text = context.appText;
 
     final target = ref.watch(composerTargetProvider(_key));
     final ui = ref.watch(composerUiProvider(_key));
@@ -439,7 +177,7 @@ class _ComposerState extends ConsumerState<Composer> {
           selection: TextSelection.collapsed(offset: body.length),
         );
       }
-      if (!next.isEmpty) _focus.requestFocus();
+      if (!next.isEmpty && !_detailedOpen) _focus.requestFocus();
     });
 
     final canSend = widget.room.canSendDefaultMessages;
@@ -511,37 +249,17 @@ class _ComposerState extends ConsumerState<Composer> {
                       ? () async {
                           final emoji = await pickEmoji(context);
                           if (!mounted || emoji == null) return;
-                          final sel = _controller.selection;
-                          final pos = sel.isValid
-                              ? sel.start
-                              : _controller.text.length;
-                          _controller.value = TextEditingValue(
-                            text: _controller.text.replaceRange(
-                              pos,
-                              sel.isValid ? sel.end : pos,
-                              emoji,
-                            ),
-                            selection: TextSelection.collapsed(
-                              offset: pos + emoji.length,
-                            ),
-                          );
+                          insertTextAtSelection(_controller, emoji);
                           _focus.requestFocus();
                         }
                       : null,
                   icon: const Icon(Icons.emoji_emotions_outlined, size: 20),
                 ),
-                const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.cardRaised,
-                    borderRadius: MvRadius.brPill,
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Text('MD', style: text.handle),
+                IconButton(
+                  key: const Key('composer.expand'),
+                  tooltip: l10n.chatDetailedComposerOpen,
+                  onPressed: canSend ? _openDetailedComposer : null,
+                  icon: const Icon(Icons.open_in_full, size: 20),
                 ),
                 const Spacer(),
                 Tooltip(

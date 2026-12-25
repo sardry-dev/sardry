@@ -72,6 +72,26 @@ class ComposerUiController extends Notifier<ComposerUiState> {
     state = state.copyWith(pending: next);
   }
 
+  void clearPending() {
+    if (state.pending.isEmpty) return;
+    state = state.copyWith(pending: const []);
+  }
+
+  /// [ReorderableListView.onReorderItem] と同じ仕様で添付ファイルを並び替える。
+  ///
+  /// [newIndex] は [oldIndex] の要素を削除した後の最終挿入インデックス。
+  /// 範囲外・同一位置の場合は何もしない。
+  void reorderPending(int oldIndex, int newIndex) {
+    final length = state.pending.length;
+    if (oldIndex < 0 || oldIndex >= length) return;
+    if (newIndex < 0 || newIndex >= length) return;
+    if (oldIndex == newIndex) return;
+    final next = List<PendingFile>.of(state.pending);
+    final file = next.removeAt(oldIndex);
+    next.insert(newIndex, file);
+    state = state.copyWith(pending: next);
+  }
+
   void setDragging(bool dragging) {
     state = state.copyWith(dragging: dragging);
   }

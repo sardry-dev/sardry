@@ -1687,6 +1687,72 @@ abstract class AppLocalizations {
   /// **'保存 ({shortcut})'**
   String chatSaveWithShortcut(String shortcut);
 
+  /// No description provided for @chatDetailedComposerOpen.
+  ///
+  /// In ja, this message translates to:
+  /// **'詳細入力画面を開く'**
+  String get chatDetailedComposerOpen;
+
+  /// No description provided for @chatDetailedComposerClose.
+  ///
+  /// In ja, this message translates to:
+  /// **'詳細入力を閉じる'**
+  String get chatDetailedComposerClose;
+
+  /// No description provided for @chatDetailedComposerDiscardConfirmTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'入力中の内容を破棄しますか？'**
+  String get chatDetailedComposerDiscardConfirmTitle;
+
+  /// No description provided for @chatDetailedComposerDiscardConfirmBody.
+  ///
+  /// In ja, this message translates to:
+  /// **'入力中の本文・添付ファイル・返信/編集先は破棄され、元に戻せません。'**
+  String get chatDetailedComposerDiscardConfirmBody;
+
+  /// No description provided for @chatDetailedComposerDiscardConfirmAction.
+  ///
+  /// In ja, this message translates to:
+  /// **'破棄して閉じる'**
+  String get chatDetailedComposerDiscardConfirmAction;
+
+  /// 詳細入力画面の上部バーに表示するルームへの投稿先
+  ///
+  /// In ja, this message translates to:
+  /// **'#{room}'**
+  String chatDetailedComposerDestinationRoom(String room);
+
+  /// 詳細入力画面の上部バーに表示する DM の投稿先
+  ///
+  /// In ja, this message translates to:
+  /// **'@{name}'**
+  String chatDetailedComposerDestinationDirect(String name);
+
+  /// No description provided for @chatDetailedComposerDestinationThread.
+  ///
+  /// In ja, this message translates to:
+  /// **'スレッドへ返信'**
+  String get chatDetailedComposerDestinationThread;
+
+  /// No description provided for @chatInsertMention.
+  ///
+  /// In ja, this message translates to:
+  /// **'メンションを入力'**
+  String get chatInsertMention;
+
+  /// 添付ファイルの件数表示
+  ///
+  /// In ja, this message translates to:
+  /// **'添付ファイル {count} 件'**
+  String chatPendingAttachmentsCount(int count);
+
+  /// No description provided for @chatPendingAttachmentAdd.
+  ///
+  /// In ja, this message translates to:
+  /// **'追加'**
+  String get chatPendingAttachmentAdd;
+
   /// No description provided for @chatEditingMessage.
   ///
   /// In ja, this message translates to:

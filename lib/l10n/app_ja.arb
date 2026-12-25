@@ -765,6 +765,41 @@
       }
     }
   },
+  "chatDetailedComposerOpen": "詳細入力画面を開く",
+  "chatDetailedComposerClose": "詳細入力を閉じる",
+  "chatDetailedComposerDiscardConfirmTitle": "入力中の内容を破棄しますか？",
+  "chatDetailedComposerDiscardConfirmBody": "入力中の本文・添付ファイル・返信/編集先は破棄され、元に戻せません。",
+  "chatDetailedComposerDiscardConfirmAction": "破棄して閉じる",
+  "chatDetailedComposerDestinationRoom": "#{room}",
+  "@chatDetailedComposerDestinationRoom": {
+    "description": "詳細入力画面の上部バーに表示するルームへの投稿先",
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDetailedComposerDestinationDirect": "@{name}",
+  "@chatDetailedComposerDestinationDirect": {
+    "description": "詳細入力画面の上部バーに表示する DM の投稿先",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDetailedComposerDestinationThread": "スレッドへ返信",
+  "chatInsertMention": "メンションを入力",
+  "chatPendingAttachmentsCount": "添付ファイル {count} 件",
+  "@chatPendingAttachmentsCount": {
+    "description": "添付ファイルの件数表示",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPendingAttachmentAdd": "追加",
   "chatEditingMessage": "メッセージを編集中（Esc でキャンセル）",
   "chatReplyingTo": "{who} に返信中",
   "@chatReplyingTo": {

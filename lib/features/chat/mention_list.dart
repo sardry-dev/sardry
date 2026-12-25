@@ -33,6 +33,30 @@ final class RoomMentionCandidate extends MentionCandidate {
   String get insertText => '@room';
 }
 
+/// 入力欄の現在のカーソル位置にある `@` 補完を [candidate] で置き換える。
+///
+/// 置き換えできた場合のみ `true` を返す。
+bool insertMentionIntoController(
+  TextEditingController controller,
+  MentionCandidate candidate,
+) {
+  final sel = controller.selection;
+  final text = controller.text;
+  if (!sel.isValid || sel.baseOffset < 0 || sel.baseOffset > text.length) {
+    return false;
+  }
+  final before = text.substring(0, sel.baseOffset);
+  final start = before.lastIndexOf('@');
+  if (start < 0) return false;
+  final inserted = '${candidate.insertText} ';
+  final newText = text.replaceRange(start, sel.baseOffset, inserted);
+  controller.value = TextEditingValue(
+    text: newText,
+    selection: TextSelection.collapsed(offset: start + inserted.length),
+  );
+  return true;
+}
+
 class MentionList extends StatelessWidget {
   const MentionList({
     super.key,

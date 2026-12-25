@@ -69,6 +69,7 @@ extension _ComposerAttachments on _ComposerState {
   /// ファイル選択・貼り付け・ドロップの共通添付パイプライン。
   Future<void> _attachFiles(List<RawAttachment> files) async {
     if (files.isEmpty || !mounted) return;
+    if (_detailedOpen && ref.read(composerUiProvider(_key)).sending) return;
     try {
       final prepared = await ref.read(attachmentPreprocessorProvider)(
         files,
@@ -77,6 +78,8 @@ extension _ComposerAttachments on _ComposerState {
       );
       if (!mounted) return;
       for (final file in prepared) {
+        if (!mounted) return;
+        if (_detailedOpen && ref.read(composerUiProvider(_key)).sending) return;
         await _attachPreparedFile(file);
       }
     } on Object catch (e, s) {
@@ -93,6 +96,7 @@ extension _ComposerAttachments on _ComposerState {
   /// 将来 `feat/image-crop` を統合する際はここに切り抜きダイアログを挟む。
   Future<void> _attachPreparedFile(PreparedAttachment file) async {
     if (!mounted) return;
+    if (_detailedOpen && ref.read(composerUiProvider(_key)).sending) return;
     _ui.addPending(PendingFile(file.name, file.bytes));
   }
 }

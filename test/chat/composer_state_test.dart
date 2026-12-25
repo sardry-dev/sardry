@@ -1,6 +1,7 @@
 // ルーム / スレッドごとのプロバイダーが使われなくなったら破棄されること（Issue #19）のテスト。
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/chat/composer_state.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/pending_attachment_list.dart';
+import 'package:sardry/features/chat/pending_file.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
@@ -122,6 +125,77 @@ void main() {
           .setMentionCandidates(const []);
 
       expect(notified, 1);
+    });
+
+    test('reorderPending は削除後の最終挿入インデックスで並び替え、範囲外と同一位置は no-op', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(composerUiProvider(key), (_, _) {});
+      addTearDown(sub.close);
+      final notifier = container.read(composerUiProvider(key).notifier);
+      final a = PendingFile('a.txt', Uint8List.fromList([1]));
+      final b = PendingFile('b.txt', Uint8List.fromList([2]));
+      final c = PendingFile('c.txt', Uint8List.fromList([3]));
+      notifier.addPendingFiles([a, b, c]);
+
+      List<String> names() => container
+          .read(composerUiProvider(key))
+          .pending
+          .map((f) => f.name)
+          .toList();
+
+      // 先頭を末尾へ（削除後の最終挿入インデックスは 2）。
+      notifier.reorderPending(0, 2);
+      expect(names(), ['b.txt', 'c.txt', 'a.txt']);
+
+      // 末尾を先頭へ。
+      notifier.reorderPending(2, 0);
+      expect(names(), ['a.txt', 'b.txt', 'c.txt']);
+
+      // 同一位置・範囲外は変更しない。
+      notifier.reorderPending(1, 1);
+      notifier.reorderPending(-1, 0);
+      notifier.reorderPending(3, 0);
+      notifier.reorderPending(0, -1);
+      notifier.reorderPending(0, 3);
+      expect(names(), ['a.txt', 'b.txt', 'c.txt']);
+    });
+
+    test('clearPending は添付だけを空にし、他の状態を保持する', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(composerUiProvider(key), (_, _) {});
+      addTearDown(sub.close);
+      final notifier = container.read(composerUiProvider(key).notifier);
+      notifier.addPendingFiles([
+        PendingFile('a.txt', Uint8List.fromList([1])),
+        PendingFile('b.txt', Uint8List.fromList([2])),
+      ]);
+      notifier.setDragging(true);
+
+      notifier.clearPending();
+
+      expect(container.read(composerUiProvider(key)).pending, isEmpty);
+      expect(container.read(composerUiProvider(key)).dragging, isTrue);
+    });
+  });
+
+  group('添付ファイル表示用の整形', () {
+    test('formatPendingFileSize は単位付きで整形する', () {
+      expect(formatPendingFileSize(0), '0 B');
+      expect(formatPendingFileSize(512), '512 B');
+      expect(formatPendingFileSize(1024), '1.0 KB');
+      expect(formatPendingFileSize(1536), '1.5 KB');
+      expect(formatPendingFileSize(10 * 1024), '10 KB');
+      expect(formatPendingFileSize(1024 * 1024), '1.0 MB');
+      expect(formatPendingFileSize(5 * 1024 * 1024 * 1024), '5.0 GB');
+    });
+
+    test('pendingFileExtensionLabel は大文字の拡張子を返す', () {
+      expect(pendingFileExtensionLabel('photo.JPG'), 'JPG');
+      expect(pendingFileExtensionLabel('archive.tar.gz'), 'GZ');
+      expect(pendingFileExtensionLabel('README'), '');
+      expect(pendingFileExtensionLabel('.gitignore'), '');
     });
   });
 

@@ -933,6 +933,46 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get chatDetailedComposerOpen => '詳細入力画面を開く';
+
+  @override
+  String get chatDetailedComposerClose => '詳細入力を閉じる';
+
+  @override
+  String get chatDetailedComposerDiscardConfirmTitle => '入力中の内容を破棄しますか？';
+
+  @override
+  String get chatDetailedComposerDiscardConfirmBody =>
+      '入力中の本文・添付ファイル・返信/編集先は破棄され、元に戻せません。';
+
+  @override
+  String get chatDetailedComposerDiscardConfirmAction => '破棄して閉じる';
+
+  @override
+  String chatDetailedComposerDestinationRoom(String room) {
+    return '#$room';
+  }
+
+  @override
+  String chatDetailedComposerDestinationDirect(String name) {
+    return '@$name';
+  }
+
+  @override
+  String get chatDetailedComposerDestinationThread => 'スレッドへ返信';
+
+  @override
+  String get chatInsertMention => 'メンションを入力';
+
+  @override
+  String chatPendingAttachmentsCount(int count) {
+    return '添付ファイル $count 件';
+  }
+
+  @override
+  String get chatPendingAttachmentAdd => '追加';
+
+  @override
   String get chatEditingMessage => 'メッセージを編集中（Esc でキャンセル）';
 
   @override

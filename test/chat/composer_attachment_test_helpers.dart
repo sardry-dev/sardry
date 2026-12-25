@@ -138,6 +138,7 @@ void configureMockRoom(MockRoom room, MockClient client) {
   when(() => room.client).thenReturn(client);
   when(() => room.canSendDefaultMessages).thenReturn(true);
   when(() => room.encrypted).thenReturn(false);
+  when(() => room.isDirectChat).thenReturn(false);
   when(() => room.getLocalizedDisplayname()).thenReturn('general');
   when(() => room.getParticipants(any())).thenReturn([]);
   when(() => room.requestParticipants(any(), any()))
@@ -152,7 +153,11 @@ void configureMockRoom(MockRoom room, MockClient client) {
   when(() => client.encryptionEnabled).thenReturn(true);
 }
 
-Widget buildComposerApp(ProviderContainer container, MockRoom room) {
+Widget buildComposerApp(
+  ProviderContainer container,
+  MockRoom room, {
+  Key? composerKey,
+}) {
   return UncontrolledProviderScope(
     container: container,
     child: MaterialApp(
@@ -160,7 +165,9 @@ Widget buildComposerApp(ProviderContainer container, MockRoom room) {
       locale: const Locale('ja'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: Composer(room: room)),
+      home: Scaffold(
+        body: Composer(key: composerKey, room: room),
+      ),
     ),
   );
 }
