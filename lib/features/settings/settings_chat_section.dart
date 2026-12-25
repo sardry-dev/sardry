@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n.dart';
+import '../../app/responsive.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -22,6 +23,7 @@ class SettingsChatSection extends ConsumerWidget {
     final text = context.appText;
 
     final l10n = context.l10n;
+    final isMobile = ref.watch(isMobilePlatformProvider);
     final s = ref.watch(chatSettingsProvider).value ?? const ChatSettings();
     final n = ref.read(chatSettingsProvider.notifier);
     final general =
@@ -31,20 +33,22 @@ class SettingsChatSection extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(l10n.settingsChatSendKeyTitle, style: text.section),
-        const SizedBox(height: 10),
-        for (final mode in SendKeyMode.values)
-          SettingsChoiceCard(
-            selected: s.sendKeyMode == mode,
-            title: mode.label(l10n),
-            subtitle: mode.description(l10n),
-            tapKey: Key('settings.sendKey.${mode.name}'),
-            onTap: () =>
-                unawaited(n.change((cur) => cur.copyWith(sendKeyMode: mode))),
-          ),
-        const SizedBox(height: 8),
-        Text(l10n.settingsChatImeNote, style: text.dim),
-        const SizedBox(height: 24),
+        if (!isMobile) ...[
+          Text(l10n.settingsChatSendKeyTitle, style: text.section),
+          const SizedBox(height: 10),
+          for (final mode in SendKeyMode.values)
+            SettingsChoiceCard(
+              selected: s.sendKeyMode == mode,
+              title: mode.label(l10n),
+              subtitle: mode.description(l10n),
+              tapKey: Key('settings.sendKey.${mode.name}'),
+              onTap: () =>
+                  unawaited(n.change((cur) => cur.copyWith(sendKeyMode: mode))),
+            ),
+          const SizedBox(height: 8),
+          Text(l10n.settingsChatImeNote, style: text.dim),
+          const SizedBox(height: 24),
+        ],
         Text(l10n.settingsChatImageUploadTitle, style: text.section),
         const SizedBox(height: 10),
         MvCard(

@@ -75,6 +75,7 @@ void main() {
     Size size = const Size(1000, 700),
     bool cameraUiSupported = true,
     bool isDesktop = false,
+    bool isMobile = false,
     Widget? home,
   }) async {
     tester.view.physicalSize = size;
@@ -91,6 +92,7 @@ void main() {
           _FixedBroadcastSettingsNotifier.new,
         ),
         isDesktopPlatformProvider.overrideWithValue(isDesktop),
+        isMobilePlatformProvider.overrideWithValue(isMobile),
         voiceCameraUiSupportedProvider.overrideWithValue(cameraUiSupported),
         // ホスト OS によって画面共有の節が増えないよう明示的に無効にする。
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
@@ -349,8 +351,11 @@ void main() {
   });
 
   group('チャットセクション', () {
-    Future<ProviderContainer> openChat(WidgetTester tester) async {
-      final container = await pumpSettings(tester);
+    Future<ProviderContainer> openChat(
+      WidgetTester tester, {
+      bool isMobile = false,
+    }) async {
+      final container = await pumpSettings(tester, isMobile: isMobile);
       await tester.tap(find.text(l10n.settingsSectionChat));
       await tester.pumpAndSettle();
       return container;
@@ -424,6 +429,63 @@ void main() {
       expect(
         prefs.getString('general_settings.v1'),
         contains('"convertUploadImagesToWebp":true'),
+      );
+    });
+
+    testWidgets('モバイルでは送信キー設定を隠し、画像のアップロード設定は表示・操作できる', (tester) async {
+      final container = await openChat(tester, isMobile: true);
+
+      expect(find.text(l10n.settingsChatSendKeyTitle), findsNothing);
+      expect(find.text(l10n.settingsChatImeNote), findsNothing);
+      for (final mode in SendKeyMode.values) {
+        expect(find.byKey(Key('settings.sendKey.${mode.name}')), findsNothing);
+      }
+
+      expect(find.text(l10n.settingsChatImageUploadTitle), findsOneWidget);
+      expect(
+        find.text(l10n.settingsChatAutoResizeUploadImages),
+        findsOneWidget,
+      );
+      expect(
+        find.text(l10n.settingsChatAutoResizeUploadImagesSub),
+        findsOneWidget,
+      );
+      expect(
+        find.text(l10n.settingsChatConvertUploadImagesToWebp),
+        findsOneWidget,
+      );
+      expect(
+        find.text(l10n.settingsChatConvertUploadImagesToWebpSub),
+        findsOneWidget,
+      );
+
+      final resizeToggle = find.byKey(
+        const Key('settings.autoResizeUploadImages'),
+      );
+      await tester.ensureVisible(resizeToggle);
+      expect(tester.widget<Switch>(resizeToggle).value, isTrue);
+      await tester.tap(resizeToggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(resizeToggle).value, isFalse);
+      expect(
+        container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+        isFalse,
+      );
+
+      final webpToggle = find.byKey(
+        const Key('settings.convertUploadImagesToWebp'),
+      );
+      await tester.ensureVisible(webpToggle);
+      expect(tester.widget<Switch>(webpToggle).value, isFalse);
+      await tester.tap(webpToggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(webpToggle).value, isTrue);
+      expect(
+        container
+            .read(generalSettingsProvider)
+            .value
+            ?.convertUploadImagesToWebp,
+        isTrue,
       );
     });
   });
