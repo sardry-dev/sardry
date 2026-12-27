@@ -97,18 +97,12 @@ void main() {
     });
 
     test('description はロケールの文言を返す', () {
-      expect(
-        SendKeyMode.enter.description(l10n),
-        'Enter で送信、Shift+Enter で改行（既定）',
-      );
+      expect(SendKeyMode.enter.description(l10n), 'Shift+Enter で改行（既定）');
       expect(
         SendKeyMode.ctrlEnter.description(l10n),
-        'Ctrl+Enter（macOS では Cmd+Enter）で送信、Enter で改行',
+        'Enter で改行（macOS は Cmd+Enter）',
       );
-      expect(
-        SendKeyMode.shiftEnter.description(l10n),
-        'Shift+Enter で送信、Enter で改行',
-      );
+      expect(SendKeyMode.shiftEnter.description(l10n), 'Enter で改行');
     });
 
     test('shortcutLabel は翻訳しないキー名を返す', () {
