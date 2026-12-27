@@ -244,9 +244,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsAboutCacheTitle => 'キャッシュ';
 
   @override
-  String get settingsAboutCacheDescription => '画像などの一時ファイル';
-
-  @override
   String get settingsAboutCacheUsageUncalculated => 'まだ計算していません';
 
   @override
@@ -1856,8 +1853,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get updateBannerDismissTooltip => 'このビルドの通知を閉じる';
 
   @override
-  String get settingsUpdateDescription =>
-      'GitHub Releases の Nightly ビルドを確かめて、新しければ知らせます';
+  String get settingsUpdateAutoCheck => 'バージョンを自動で確認する';
 
   @override
   String get settingsUpdateStatusDevBuild => 'Nightly ビルドではないため、新しいビルドは確かめません。';

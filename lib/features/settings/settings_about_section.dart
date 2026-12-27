@@ -85,6 +85,7 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
     final text = context.appText;
 
     final l10n = context.l10n;
+    final info = ref.watch(buildInfoProvider);
     final usageText = _calculating
         ? l10n.settingsAboutCacheUsageCalculating
         : _usageBytes == null
@@ -96,6 +97,12 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
         Text(
           AppConfig.appName,
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          info.label(l10n),
+          key: const Key('settings.about.version'),
+          style: text.dim,
         ),
         const SizedBox(height: 8),
         Text(l10n.settingsAboutDescription, style: text.dim),
@@ -116,8 +123,6 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(l10n.settingsAboutCacheDescription, style: text.handle),
               const SizedBox(height: 8),
               Text(
                 usageText,
@@ -211,21 +216,17 @@ class SettingsUpdateCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      info.label(l10n),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(l10n.settingsUpdateDescription, style: text.handle),
-                  ],
+                child: Text(
+                  l10n.settingsUpdateAutoCheck,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: info.isCiBuild ? null : colors.textMuted,
+                  ),
                 ),
               ),
               Switch(
+                key: const Key('settings.update.autoCheck'),
                 value: settings.enabled,
                 onChanged: info.isCiBuild
                     ? (v) => unawaited(

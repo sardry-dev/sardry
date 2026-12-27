@@ -541,12 +541,6 @@ abstract class AppLocalizations {
   /// **'キャッシュ'**
   String get settingsAboutCacheTitle;
 
-  /// No description provided for @settingsAboutCacheDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'画像などの一時ファイル'**
-  String get settingsAboutCacheDescription;
-
   /// No description provided for @settingsAboutCacheUsageUncalculated.
   ///
   /// In ja, this message translates to:
@@ -3385,11 +3379,11 @@ abstract class AppLocalizations {
   /// **'このビルドの通知を閉じる'**
   String get updateBannerDismissTooltip;
 
-  /// No description provided for @settingsUpdateDescription.
+  /// No description provided for @settingsUpdateAutoCheck.
   ///
   /// In ja, this message translates to:
-  /// **'GitHub Releases の Nightly ビルドを確かめて、新しければ知らせます'**
-  String get settingsUpdateDescription;
+  /// **'バージョンを自動で確認する'**
+  String get settingsUpdateAutoCheck;
 
   /// No description provided for @settingsUpdateStatusDevBuild.
   ///

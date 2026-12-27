@@ -46,6 +46,12 @@ void main() {
     final cache = _MockAppCache();
     await pumpAbout(tester, cache);
 
+    expect(find.byKey(const Key('settings.about.version')), findsOneWidget);
+    expect(find.text(l10n.settingsUpdateAutoCheck), findsOneWidget);
+    final autoCheckSwitch = tester.widget<Switch>(
+      find.byKey(const Key('settings.update.autoCheck')),
+    );
+    expect(autoCheckSwitch.onChanged, isNull);
     expect(find.text(l10n.settingsAboutCacheTitle), findsOneWidget);
     expect(find.text(l10n.settingsAboutCacheUsageUncalculated), findsOneWidget);
     expect(find.byKey(const Key('settings.cache.calculate')), findsOneWidget);

@@ -202,16 +202,22 @@ ThemeData buildAppTheme(AppPalette palette) {
       shape: const RoundedRectangleBorder(borderRadius: MvRadius.brLg),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
+      thumbColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) {
+          return palette.textDim;
+        }
+        return s.contains(WidgetState.selected)
             ? palette.onAccent
-            : palette.textMuted,
-      ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
+            : palette.textMuted;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) {
+          return palette.border;
+        }
+        return s.contains(WidgetState.selected)
             ? palette.accentBright
-            : palette.input,
-      ),
+            : palette.input;
+      }),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     sliderTheme: SliderThemeData(
