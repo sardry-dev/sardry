@@ -90,6 +90,8 @@ void main() {
     expect(find.text(l10n.settingsGeneralImageLoadTitle), findsOneWidget);
     // 画像のアップロード設定はチャットセクションへ移動済みのため一般には表示されない。
     expect(find.text(l10n.settingsChatImageUploadTitle), findsNothing);
+    expect(find.text(l10n.imageAutoLoadWifiOnlyDescription), findsOneWidget);
+    expect(find.text(l10n.imageAutoLoadWifiOnlyMobileOnly), findsNothing);
     expect(
       container.read(generalSettingsProvider).value?.imageAutoLoadMode,
       ImageAutoLoadMode.always,
@@ -145,6 +147,7 @@ void main() {
     final container = await pumpSettings(tester, isMobile: false);
 
     expect(find.text(l10n.imageAutoLoadWifiOnlyMobileOnly), findsOneWidget);
+    expect(find.text(l10n.imageAutoLoadWifiOnlyDescription), findsNothing);
     expect(
       container.read(generalSettingsProvider).value?.imageAutoLoadMode,
       ImageAutoLoadMode.always,

@@ -86,6 +86,7 @@ class ScreenShareSettingsPage extends ConsumerWidget {
           key: const Key('screenShareSettings.cursorToggle'),
           child: VoiceSettingsToggleCard(
             title: l10n.voiceScreenShareCursorTitle,
+            sub: l10n.voiceScreenShareCursorSub,
             value: settings.screenShareShowCursor,
             onChanged: (v) =>
                 update((s) => s.copyWith(screenShareShowCursor: v)),

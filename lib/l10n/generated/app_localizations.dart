@@ -490,7 +490,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsNotificationsMentionsOnly.
   ///
   /// In ja, this message translates to:
-  /// **'メンションと DM だけ'**
+  /// **'メンションと DM だけ通知する'**
   String get settingsNotificationsMentionsOnly;
 
   /// No description provided for @settingsNotificationsMentionsOnlySub.
@@ -502,7 +502,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsNotificationsSound.
   ///
   /// In ja, this message translates to:
-  /// **'通知音'**
+  /// **'通知音を有効にする'**
   String get settingsNotificationsSound;
 
   /// No description provided for @settingsNotificationsFocusedNote.
@@ -3121,6 +3121,12 @@ abstract class AppLocalizations {
   /// **'カーソルを表示'**
   String get voiceScreenShareCursorTitle;
 
+  /// No description provided for @voiceScreenShareCursorSub.
+  ///
+  /// In ja, this message translates to:
+  /// **'共有映像にマウスカーソルを含めます'**
+  String get voiceScreenShareCursorSub;
+
   /// No description provided for @voiceScreenShareApplyNote.
   ///
   /// In ja, this message translates to:
@@ -3136,7 +3142,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceScreenShareCodecNote.
   ///
   /// In ja, this message translates to:
-  /// **'VP9 は高画質ですが CPU 負荷が上がります（非対応時は自動切替）'**
+  /// **'互換性重視なら VP8 / H.264、画質重視なら VP9 がおすすめです'**
   String get voiceScreenShareCodecNote;
 
   /// No description provided for @voicePttShortcut.

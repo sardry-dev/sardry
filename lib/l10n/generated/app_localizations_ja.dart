@@ -216,13 +216,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsNotificationsShow => '通知を表示';
 
   @override
-  String get settingsNotificationsMentionsOnly => 'メンションと DM だけ';
+  String get settingsNotificationsMentionsOnly => 'メンションと DM だけ通知する';
 
   @override
   String get settingsNotificationsMentionsOnlySub => 'グループは @メンション時のみ通知';
 
   @override
-  String get settingsNotificationsSound => '通知音';
+  String get settingsNotificationsSound => '通知音を有効にする';
 
   @override
   String get settingsNotificationsFocusedNote => '表示中のルームにフォーカスがあるときは通知しません。';
@@ -1697,13 +1697,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceScreenShareCursorTitle => 'カーソルを表示';
 
   @override
+  String get voiceScreenShareCursorSub => '共有映像にマウスカーソルを含めます';
+
+  @override
   String get voiceScreenShareApplyNote => '一部の設定は次回の共有開始時から反映されます';
 
   @override
   String get voiceScreenShareCodecTitle => 'コーデック';
 
   @override
-  String get voiceScreenShareCodecNote => 'VP9 は高画質ですが CPU 負荷が上がります（非対応時は自動切替）';
+  String get voiceScreenShareCodecNote =>
+      '互換性重視なら VP8 / H.264、画質重視なら VP9 がおすすめです';
 
   @override
   String get voicePttShortcut => 'PTT ショートカット';
