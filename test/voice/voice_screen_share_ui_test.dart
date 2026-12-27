@@ -1294,7 +1294,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ScreenShareSettingsPage), findsOneWidget);
-      expect(find.text(l10n.voiceScreenShareSettingsTitle), findsOneWidget);
+      expect(find.text(l10n.voiceScreenShareSettingsTitle), findsNothing);
       for (final key in [
         'screenShareSettings.resolution.source',
         'screenShareSettings.resolution.p480',
@@ -1594,7 +1594,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(ScreenShareSettingsPage), findsOneWidget);
-      expect(find.text(l10n.voiceScreenShareSettingsTitle), findsOneWidget);
+      expect(find.text(l10n.voiceScreenShareSettingsTitle), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

@@ -130,7 +130,6 @@ class SettingsCustomThemeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final l10n = context.l10n;
-    final text = context.appText;
     Widget menuItem(IconData icon, String label, {bool danger = false}) => Row(
       children: [
         Icon(icon, size: 17, color: danger ? colors.danger : colors.textMuted),
@@ -178,24 +177,15 @@ class SettingsCustomThemeRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            definition.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: selected ? colors.accentText : colors.text,
-                            ),
-                          ),
-                          Text(
-                            l10n.settingsThemeCustomMeta,
-                            style: text.handle,
-                          ),
-                        ],
+                      child: Text(
+                        definition.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? colors.accentText : colors.text,
+                        ),
                       ),
                     ),
                   ],

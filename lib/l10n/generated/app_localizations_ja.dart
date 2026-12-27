@@ -28,20 +28,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sendKeyEnterLabel => 'Enter で送信';
 
   @override
-  String get sendKeyEnterDescription => 'Enter で送信、Shift+Enter で改行（既定）';
+  String get sendKeyEnterDescription => 'Shift+Enter で改行（既定）';
 
   @override
   String get sendKeyCtrlEnterLabel => 'Ctrl+Enter で送信';
 
   @override
-  String get sendKeyCtrlEnterDescription =>
-      'Ctrl+Enter（macOS では Cmd+Enter）で送信、Enter で改行';
+  String get sendKeyCtrlEnterDescription => 'Enter で改行（macOS は Cmd+Enter）';
 
   @override
   String get sendKeyShiftEnterLabel => 'Shift+Enter で送信';
 
   @override
-  String get sendKeyShiftEnterDescription => 'Shift+Enter で送信、Enter で改行';
+  String get sendKeyShiftEnterDescription => 'Enter で改行';
 
   @override
   String get settingsTitle => '設定';
@@ -148,20 +147,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsGeneralImageLoadTitle => '画像の読み込み';
 
   @override
-  String get settingsGeneralImageLoadDescription => 'チャット内の画像を自動で読み込む条件を設定します。';
-
-  @override
   String get imageAutoLoadAlwaysLabel => '常に自動で読み込む';
-
-  @override
-  String get imageAutoLoadAlwaysDescription => 'Wi-Fi・モバイル回線を問わず画像を自動で読み込みます';
 
   @override
   String get imageAutoLoadWifiOnlyLabel => 'Wi-Fi 接続時のみ自動で読み込む';
 
   @override
-  String get imageAutoLoadWifiOnlyDescription =>
-      'モバイル回線では画像を自動で読み込まず、ボタンから表示します';
+  String get imageAutoLoadWifiOnlyDescription => 'モバイル回線では手動で表示';
 
   @override
   String get imageAutoLoadWifiOnlyMobileOnly =>
@@ -171,7 +163,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get imageAutoLoadNeverLabel => '自動で読み込まない';
 
   @override
-  String get imageAutoLoadNeverDescription => 'すべての回線で画像を自動で読み込まず、ボタンから表示します';
+  String get imageAutoLoadNeverDescription => '常に手動で表示';
 
   @override
   String get settingsGeneralVoiceTitle => 'ボイスチャット';
@@ -180,8 +172,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsGeneralAutoWatchVideoStreams => '映像配信が開始されたら自動で再生する';
 
   @override
-  String get settingsGeneralAutoWatchVideoStreamsSub =>
-      '通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します';
+  String get settingsGeneralAutoWatchVideoStreamsSub => '画面共有やカメラ配信を自動で視聴します';
 
   @override
   String get settingsGeneralWindowTitle => 'ウィンドウ';
@@ -206,48 +197,32 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsChatAutoResizeUploadImages => '大きい画像を自動でリサイズする';
 
   @override
-  String get settingsChatAutoResizeUploadImagesSub =>
-      '長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします';
+  String get settingsChatAutoResizeUploadImagesSub => '長辺 2048px を超える画像を縮小';
 
   @override
   String get settingsChatConvertUploadImagesToWebp =>
       'JPEG・PNG を WebP に変換してアップロードする';
 
   @override
-  String get settingsChatConvertUploadImagesToWebpSub =>
-      '送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）';
+  String get settingsChatConvertUploadImagesToWebpSub => 'アニメーション画像はそのまま送信します';
 
   @override
   String get settingsLanguageTitle => '言語';
 
   @override
-  String get settingsLanguageDescription =>
-      '表示言語を選択します。システムに従う場合は OS の設定が使われます。';
-
-  @override
   String get settingsLanguageSystem => 'システムに従う';
-
-  @override
-  String get settingsLanguageSystemSub => 'システムの言語設定に従います';
 
   @override
   String get settingsNotificationsShow => '通知を表示';
 
   @override
-  String get settingsNotificationsShowSub => '新着メッセージをデスクトップ / 端末の通知で知らせます';
-
-  @override
   String get settingsNotificationsMentionsOnly => 'メンションと DM だけ';
 
   @override
-  String get settingsNotificationsMentionsOnlySub =>
-      'グループのルームは @メンションされたときだけ通知します';
+  String get settingsNotificationsMentionsOnlySub => 'グループは @メンション時のみ通知';
 
   @override
   String get settingsNotificationsSound => '通知音';
-
-  @override
-  String get settingsNotificationsSoundSub => '通知と一緒に音を鳴らします';
 
   @override
   String get settingsNotificationsFocusedNote => '表示中のルームにフォーカスがあるときは通知しません。';
@@ -269,8 +244,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsAboutCacheTitle => 'キャッシュ';
 
   @override
-  String get settingsAboutCacheDescription =>
-      '画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。';
+  String get settingsAboutCacheDescription => '画像などの一時ファイル';
 
   @override
   String get settingsAboutCacheUsageUncalculated => 'まだ計算していません';
@@ -1446,10 +1420,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceFullscreen => 'フルスクリーン';
 
   @override
-  String get voiceSettingsDescription =>
-      '入出力デバイス ・ VAD 入力感度 ・ Push-to-Talk ・ ノイズ抑制・入力ゲイン';
-
-  @override
   String get voiceDefaultDevice => '既定のデバイス';
 
   @override
@@ -1462,28 +1432,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceInputMode => '入力モード';
 
   @override
-  String get voiceInputSensitivityPrefix => '入力感度（';
+  String get voiceInputSensitivity => '入力感度（VAD しきい値）';
 
   @override
-  String get voiceVadThresholdLabel => 'VAD ゲートしきい値';
-
-  @override
-  String get voiceInputSensitivitySuffix => ' / ヒステリシス 300ms）';
-
-  @override
-  String get voiceVadBelowThreshold =>
-      'しきい値未満は送信しません（バーの色: ライム = 送信 / 黄 → 赤 = 大きすぎ）';
+  String get voiceVadBelowThreshold => 'しきい値未満は送信しません';
 
   @override
   String get voiceNoiseSuppression => 'ノイズ抑制';
 
   @override
-  String get voiceRnnoiseNote =>
-      '※ マイク入力直後に RNNoise（48kHz / 10ms）を適用します（ヘッドセット推奨 ・ WebRTC AEC 無効）';
-
-  @override
-  String get voiceRnnoiseWithAecNote =>
-      '※ マイク入力に RNNoise（48kHz / 10ms）を適用します（WebRTC AEC と併用可）';
+  String get voiceRnnoiseNote => 'ヘッドセット推奨（エコー抑制は無効）';
 
   @override
   String get voiceEchoCancellation => 'エコー抑制';
@@ -1492,19 +1450,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceRnnoiseGainDisablesAec => 'RNNoise / 入力ゲイン使用時は無効';
 
   @override
-  String get voiceWebrtcAec => 'WebRTC AEC';
-
-  @override
   String get voiceAutoGain => '自動ゲイン';
-
-  @override
-  String get voiceWebrtcAgc => 'WebRTC AGC';
 
   @override
   String get voiceOtherUsersNoiseDefault => '他ユーザーのノイズ除去（既定）';
 
   @override
-  String get voiceOtherUsersNoiseDefaultSub => 'RNNoise（通話中の右クリックでユーザーごとに変更可）';
+  String get voiceOtherUsersNoiseDefaultSub => '通話中にユーザーごとに変更できます';
 
   @override
   String get voiceJoinInitialState => '通話参加時の初期状態';
@@ -1550,19 +1502,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceCameraSettingsTitle => 'カメラ設定';
 
   @override
-  String get voiceCameraSettingsDescription => 'カメラ配信に使用するカメラと画質を設定します。';
-
-  @override
   String get voiceCameraBackTitle => 'リアカメラ';
 
   @override
-  String get voiceCameraBackSub => '背面カメラでの配信を有効にする';
-
-  @override
   String get voiceCameraFrontTitle => 'フロントカメラ';
-
-  @override
-  String get voiceCameraFrontSub => '前面カメラでの配信を有効にする';
 
   @override
   String get voiceCameraDefaultFacingTitle => '初期カメラの向き';
@@ -1606,21 +1549,14 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get voiceCameraWifiHint => 'Wi-Fi（有線を含む）接続時の配信に適用されます';
-
-  @override
-  String get voiceCameraMobileHint => 'モバイル回線（4G / 5G 等）での配信に適用されます';
-
-  @override
   String get voiceCameraQualityApplyNote =>
-      '接続中の回線（Wi-Fi / モバイル）に応じて自動切替され、ビットレートは配信中も即時反映されます。解像度の変更は次回カメラ開始時から有効になります。';
+      '回線に応じて自動切替されます。解像度の変更は次回のカメラ開始時から反映されます。';
 
   @override
-  String get voiceCameraQualityApplyNoteWifiOnly =>
-      'ビットレートは配信中も即時反映されます。解像度の変更は次回カメラ開始時から有効になります。';
+  String get voiceCameraQualityApplyNoteWifiOnly => '解像度の変更は次回のカメラ開始時から反映されます。';
 
   @override
-  String get voiceCameraBackgroundNote => 'バックグラウンド遷移時はカメラを自動停止し、音声通話のみ継続します。';
+  String get voiceCameraBackgroundNote => 'バックグラウンド時はカメラを自動停止します。';
 
   @override
   String get voiceErrorCameraDisabled => '設定でカメラが無効になっています';
@@ -1671,9 +1607,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceScreenShareSettingsTitle => '画面共有設定';
-
-  @override
-  String get voiceScreenShareSettingsDescription => '共有する画面の解像度や画質を設定します';
 
   @override
   String get voiceScreenShareTabScreens => '画面';
@@ -1770,18 +1703,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceScreenShareCursorTitle => 'カーソルを表示';
 
   @override
-  String get voiceScreenShareCursorSub => '共有映像にマウスカーソルを含めます';
-
-  @override
-  String get voiceScreenShareApplyNote =>
-      '解像度・システム音声・カーソル・コーデックとフレームレートの引き上げは次回の共有開始時、ビットレートとフレームレートの引き下げは配信中にも反映されます';
+  String get voiceScreenShareApplyNote => '一部の設定は次回の共有開始時から反映されます';
 
   @override
   String get voiceScreenShareCodecTitle => 'コーデック';
 
   @override
-  String get voiceScreenShareCodecNote =>
-      'どれも CPU でエンコードします。VP9 は同じビットレートでも VP8 よりきれいになりやすい代わりに、CPU の負荷が上がります。サーバーが対応していないコーデックは自動で別のコーデックに切り替わります';
+  String get voiceScreenShareCodecNote => 'VP9 は高画質ですが CPU 負荷が上がります（非対応時は自動切替）';
 
   @override
   String get voicePttShortcut => 'PTT ショートカット';
@@ -2014,9 +1942,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsThemeCustomEmpty => 'カスタムテーマはまだありません。';
-
-  @override
-  String get settingsThemeCustomMeta => 'ダーク / ライト ・ カスタム';
 
   @override
   String get settingsThemeCustomNote => 'カスタムテーマは JSON ファイルとして書き出し・読み込みできます。';

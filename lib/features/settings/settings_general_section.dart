@@ -44,8 +44,6 @@ class SettingsGeneralSection extends ConsumerWidget {
       padding: const EdgeInsets.all(24),
       children: [
         Text(l10n.settingsGeneralImageLoadTitle, style: text.section),
-        const SizedBox(height: 6),
-        Text(l10n.settingsGeneralImageLoadDescription, style: text.dim),
         const SizedBox(height: 10),
         for (final mode in ImageAutoLoadMode.values) ...[
           SettingsChoiceCard(

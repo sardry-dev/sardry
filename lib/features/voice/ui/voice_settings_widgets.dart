@@ -13,13 +13,13 @@ class VoiceSettingsToggleCard extends StatelessWidget {
   const VoiceSettingsToggleCard({
     super.key,
     required this.title,
-    required this.sub,
+    this.sub,
     required this.value,
     required this.onChanged,
   });
 
   final String title;
-  final String sub;
+  final String? sub;
   final bool value;
   final ValueChanged<bool>? onChanged;
 
@@ -44,7 +44,7 @@ class VoiceSettingsToggleCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title, style: const TextStyle(fontSize: 13)),
-                      Text(sub, style: text.handle),
+                      if (sub != null) Text(sub!, style: text.handle),
                     ],
                   ),
                 ),

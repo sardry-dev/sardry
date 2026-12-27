@@ -271,7 +271,6 @@ void main() {
       );
       expect(backToggle, findsOneWidget);
       expect(find.text(l10n.voiceCameraSettingsTitle), findsOneWidget);
-      expect(find.text(l10n.voiceCameraSettingsDescription), findsOneWidget);
 
       await tester.tap(
         find.descendant(of: backToggle, matching: find.byType(Switch)),
@@ -377,7 +376,6 @@ void main() {
       );
 
       // 初期状態は Wi-Fi タブ。
-      expect(find.text(l10n.voiceCameraWifiHint), findsOneWidget);
       expect(find.text(l10n.voiceCameraBitrateValue(3000)), findsOneWidget);
 
       // Wi-Fi の解像度を 1080p に変更する。
@@ -401,7 +399,6 @@ void main() {
       await tester.tap(mobileTab);
       await tester.pumpAndSettle();
 
-      expect(find.text(l10n.voiceCameraMobileHint), findsOneWidget);
       expect(find.text(l10n.voiceCameraBitrateValue(1200)), findsOneWidget);
 
       // モバイル回線の解像度を 480p に変更する。
@@ -495,8 +492,6 @@ void main() {
         findsNothing,
       );
       expect(find.text(l10n.voiceCameraNetworkWifi), findsOneWidget);
-      expect(find.text(l10n.voiceCameraWifiHint), findsOneWidget);
-      expect(find.text(l10n.voiceCameraMobileHint), findsNothing);
 
       final p1080 = find.byKey(const Key('cameraSettings.resolution.p1080'));
       await tester.scrollUntilVisible(

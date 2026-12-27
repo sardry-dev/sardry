@@ -130,7 +130,7 @@ abstract class AppLocalizations {
   /// No description provided for @sendKeyEnterDescription.
   ///
   /// In ja, this message translates to:
-  /// **'Enter で送信、Shift+Enter で改行（既定）'**
+  /// **'Shift+Enter で改行（既定）'**
   String get sendKeyEnterDescription;
 
   /// No description provided for @sendKeyCtrlEnterLabel.
@@ -142,7 +142,7 @@ abstract class AppLocalizations {
   /// No description provided for @sendKeyCtrlEnterDescription.
   ///
   /// In ja, this message translates to:
-  /// **'Ctrl+Enter（macOS では Cmd+Enter）で送信、Enter で改行'**
+  /// **'Enter で改行（macOS は Cmd+Enter）'**
   String get sendKeyCtrlEnterDescription;
 
   /// No description provided for @sendKeyShiftEnterLabel.
@@ -154,7 +154,7 @@ abstract class AppLocalizations {
   /// No description provided for @sendKeyShiftEnterDescription.
   ///
   /// In ja, this message translates to:
-  /// **'Shift+Enter で送信、Enter で改行'**
+  /// **'Enter で改行'**
   String get sendKeyShiftEnterDescription;
 
   /// No description provided for @settingsTitle.
@@ -355,23 +355,11 @@ abstract class AppLocalizations {
   /// **'画像の読み込み'**
   String get settingsGeneralImageLoadTitle;
 
-  /// No description provided for @settingsGeneralImageLoadDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'チャット内の画像を自動で読み込む条件を設定します。'**
-  String get settingsGeneralImageLoadDescription;
-
   /// No description provided for @imageAutoLoadAlwaysLabel.
   ///
   /// In ja, this message translates to:
   /// **'常に自動で読み込む'**
   String get imageAutoLoadAlwaysLabel;
-
-  /// No description provided for @imageAutoLoadAlwaysDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'Wi-Fi・モバイル回線を問わず画像を自動で読み込みます'**
-  String get imageAutoLoadAlwaysDescription;
 
   /// No description provided for @imageAutoLoadWifiOnlyLabel.
   ///
@@ -382,7 +370,7 @@ abstract class AppLocalizations {
   /// No description provided for @imageAutoLoadWifiOnlyDescription.
   ///
   /// In ja, this message translates to:
-  /// **'モバイル回線では画像を自動で読み込まず、ボタンから表示します'**
+  /// **'モバイル回線では手動で表示'**
   String get imageAutoLoadWifiOnlyDescription;
 
   /// No description provided for @imageAutoLoadWifiOnlyMobileOnly.
@@ -400,7 +388,7 @@ abstract class AppLocalizations {
   /// No description provided for @imageAutoLoadNeverDescription.
   ///
   /// In ja, this message translates to:
-  /// **'すべての回線で画像を自動で読み込まず、ボタンから表示します'**
+  /// **'常に手動で表示'**
   String get imageAutoLoadNeverDescription;
 
   /// No description provided for @settingsGeneralVoiceTitle.
@@ -418,7 +406,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsGeneralAutoWatchVideoStreamsSub.
   ///
   /// In ja, this message translates to:
-  /// **'通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します'**
+  /// **'画面共有やカメラ配信を自動で視聴します'**
   String get settingsGeneralAutoWatchVideoStreamsSub;
 
   /// No description provided for @settingsGeneralWindowTitle.
@@ -466,7 +454,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsChatAutoResizeUploadImagesSub.
   ///
   /// In ja, this message translates to:
-  /// **'長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします'**
+  /// **'長辺 2048px を超える画像を縮小'**
   String get settingsChatAutoResizeUploadImagesSub;
 
   /// No description provided for @settingsChatConvertUploadImagesToWebp.
@@ -478,7 +466,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsChatConvertUploadImagesToWebpSub.
   ///
   /// In ja, this message translates to:
-  /// **'送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）'**
+  /// **'アニメーション画像はそのまま送信します'**
   String get settingsChatConvertUploadImagesToWebpSub;
 
   /// No description provided for @settingsLanguageTitle.
@@ -487,35 +475,17 @@ abstract class AppLocalizations {
   /// **'言語'**
   String get settingsLanguageTitle;
 
-  /// No description provided for @settingsLanguageDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'表示言語を選択します。システムに従う場合は OS の設定が使われます。'**
-  String get settingsLanguageDescription;
-
   /// No description provided for @settingsLanguageSystem.
   ///
   /// In ja, this message translates to:
   /// **'システムに従う'**
   String get settingsLanguageSystem;
 
-  /// No description provided for @settingsLanguageSystemSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'システムの言語設定に従います'**
-  String get settingsLanguageSystemSub;
-
   /// No description provided for @settingsNotificationsShow.
   ///
   /// In ja, this message translates to:
   /// **'通知を表示'**
   String get settingsNotificationsShow;
-
-  /// No description provided for @settingsNotificationsShowSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'新着メッセージをデスクトップ / 端末の通知で知らせます'**
-  String get settingsNotificationsShowSub;
 
   /// No description provided for @settingsNotificationsMentionsOnly.
   ///
@@ -526,7 +496,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsNotificationsMentionsOnlySub.
   ///
   /// In ja, this message translates to:
-  /// **'グループのルームは @メンションされたときだけ通知します'**
+  /// **'グループは @メンション時のみ通知'**
   String get settingsNotificationsMentionsOnlySub;
 
   /// No description provided for @settingsNotificationsSound.
@@ -534,12 +504,6 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'通知音'**
   String get settingsNotificationsSound;
-
-  /// No description provided for @settingsNotificationsSoundSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'通知と一緒に音を鳴らします'**
-  String get settingsNotificationsSoundSub;
 
   /// No description provided for @settingsNotificationsFocusedNote.
   ///
@@ -580,7 +544,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAboutCacheDescription.
   ///
   /// In ja, this message translates to:
-  /// **'画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。'**
+  /// **'画像などの一時ファイル'**
   String get settingsAboutCacheDescription;
 
   /// No description provided for @settingsAboutCacheUsageUncalculated.
@@ -2629,12 +2593,6 @@ abstract class AppLocalizations {
   /// **'フルスクリーン'**
   String get voiceFullscreen;
 
-  /// No description provided for @voiceSettingsDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'入出力デバイス ・ VAD 入力感度 ・ Push-to-Talk ・ ノイズ抑制・入力ゲイン'**
-  String get voiceSettingsDescription;
-
   /// No description provided for @voiceDefaultDevice.
   ///
   /// In ja, this message translates to:
@@ -2659,28 +2617,16 @@ abstract class AppLocalizations {
   /// **'入力モード'**
   String get voiceInputMode;
 
-  /// No description provided for @voiceInputSensitivityPrefix.
+  /// No description provided for @voiceInputSensitivity.
   ///
   /// In ja, this message translates to:
-  /// **'入力感度（'**
-  String get voiceInputSensitivityPrefix;
-
-  /// No description provided for @voiceVadThresholdLabel.
-  ///
-  /// In ja, this message translates to:
-  /// **'VAD ゲートしきい値'**
-  String get voiceVadThresholdLabel;
-
-  /// No description provided for @voiceInputSensitivitySuffix.
-  ///
-  /// In ja, this message translates to:
-  /// **' / ヒステリシス 300ms）'**
-  String get voiceInputSensitivitySuffix;
+  /// **'入力感度（VAD しきい値）'**
+  String get voiceInputSensitivity;
 
   /// No description provided for @voiceVadBelowThreshold.
   ///
   /// In ja, this message translates to:
-  /// **'しきい値未満は送信しません（バーの色: ライム = 送信 / 黄 → 赤 = 大きすぎ）'**
+  /// **'しきい値未満は送信しません'**
   String get voiceVadBelowThreshold;
 
   /// No description provided for @voiceNoiseSuppression.
@@ -2692,14 +2638,8 @@ abstract class AppLocalizations {
   /// No description provided for @voiceRnnoiseNote.
   ///
   /// In ja, this message translates to:
-  /// **'※ マイク入力直後に RNNoise（48kHz / 10ms）を適用します（ヘッドセット推奨 ・ WebRTC AEC 無効）'**
+  /// **'ヘッドセット推奨（エコー抑制は無効）'**
   String get voiceRnnoiseNote;
-
-  /// No description provided for @voiceRnnoiseWithAecNote.
-  ///
-  /// In ja, this message translates to:
-  /// **'※ マイク入力に RNNoise（48kHz / 10ms）を適用します（WebRTC AEC と併用可）'**
-  String get voiceRnnoiseWithAecNote;
 
   /// No description provided for @voiceEchoCancellation.
   ///
@@ -2713,23 +2653,11 @@ abstract class AppLocalizations {
   /// **'RNNoise / 入力ゲイン使用時は無効'**
   String get voiceRnnoiseGainDisablesAec;
 
-  /// No description provided for @voiceWebrtcAec.
-  ///
-  /// In ja, this message translates to:
-  /// **'WebRTC AEC'**
-  String get voiceWebrtcAec;
-
   /// No description provided for @voiceAutoGain.
   ///
   /// In ja, this message translates to:
   /// **'自動ゲイン'**
   String get voiceAutoGain;
-
-  /// No description provided for @voiceWebrtcAgc.
-  ///
-  /// In ja, this message translates to:
-  /// **'WebRTC AGC'**
-  String get voiceWebrtcAgc;
 
   /// No description provided for @voiceOtherUsersNoiseDefault.
   ///
@@ -2740,7 +2668,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceOtherUsersNoiseDefaultSub.
   ///
   /// In ja, this message translates to:
-  /// **'RNNoise（通話中の右クリックでユーザーごとに変更可）'**
+  /// **'通話中にユーザーごとに変更できます'**
   String get voiceOtherUsersNoiseDefaultSub;
 
   /// No description provided for @voiceJoinInitialState.
@@ -2827,35 +2755,17 @@ abstract class AppLocalizations {
   /// **'カメラ設定'**
   String get voiceCameraSettingsTitle;
 
-  /// No description provided for @voiceCameraSettingsDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'カメラ配信に使用するカメラと画質を設定します。'**
-  String get voiceCameraSettingsDescription;
-
   /// No description provided for @voiceCameraBackTitle.
   ///
   /// In ja, this message translates to:
   /// **'リアカメラ'**
   String get voiceCameraBackTitle;
 
-  /// No description provided for @voiceCameraBackSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'背面カメラでの配信を有効にする'**
-  String get voiceCameraBackSub;
-
   /// No description provided for @voiceCameraFrontTitle.
   ///
   /// In ja, this message translates to:
   /// **'フロントカメラ'**
   String get voiceCameraFrontTitle;
-
-  /// No description provided for @voiceCameraFrontSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'前面カメラでの配信を有効にする'**
-  String get voiceCameraFrontSub;
 
   /// No description provided for @voiceCameraDefaultFacingTitle.
   ///
@@ -2935,34 +2845,22 @@ abstract class AppLocalizations {
   /// **'{value} kbps'**
   String voiceCameraBitrateValue(int value);
 
-  /// No description provided for @voiceCameraWifiHint.
-  ///
-  /// In ja, this message translates to:
-  /// **'Wi-Fi（有線を含む）接続時の配信に適用されます'**
-  String get voiceCameraWifiHint;
-
-  /// No description provided for @voiceCameraMobileHint.
-  ///
-  /// In ja, this message translates to:
-  /// **'モバイル回線（4G / 5G 等）での配信に適用されます'**
-  String get voiceCameraMobileHint;
-
   /// No description provided for @voiceCameraQualityApplyNote.
   ///
   /// In ja, this message translates to:
-  /// **'接続中の回線（Wi-Fi / モバイル）に応じて自動切替され、ビットレートは配信中も即時反映されます。解像度の変更は次回カメラ開始時から有効になります。'**
+  /// **'回線に応じて自動切替されます。解像度の変更は次回のカメラ開始時から反映されます。'**
   String get voiceCameraQualityApplyNote;
 
   /// No description provided for @voiceCameraQualityApplyNoteWifiOnly.
   ///
   /// In ja, this message translates to:
-  /// **'ビットレートは配信中も即時反映されます。解像度の変更は次回カメラ開始時から有効になります。'**
+  /// **'解像度の変更は次回のカメラ開始時から反映されます。'**
   String get voiceCameraQualityApplyNoteWifiOnly;
 
   /// No description provided for @voiceCameraBackgroundNote.
   ///
   /// In ja, this message translates to:
-  /// **'バックグラウンド遷移時はカメラを自動停止し、音声通話のみ継続します。'**
+  /// **'バックグラウンド時はカメラを自動停止します。'**
   String get voiceCameraBackgroundNote;
 
   /// No description provided for @voiceErrorCameraDisabled.
@@ -3060,12 +2958,6 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'画面共有設定'**
   String get voiceScreenShareSettingsTitle;
-
-  /// No description provided for @voiceScreenShareSettingsDescription.
-  ///
-  /// In ja, this message translates to:
-  /// **'共有する画面の解像度や画質を設定します'**
-  String get voiceScreenShareSettingsDescription;
 
   /// No description provided for @voiceScreenShareTabScreens.
   ///
@@ -3241,16 +3133,10 @@ abstract class AppLocalizations {
   /// **'カーソルを表示'**
   String get voiceScreenShareCursorTitle;
 
-  /// No description provided for @voiceScreenShareCursorSub.
-  ///
-  /// In ja, this message translates to:
-  /// **'共有映像にマウスカーソルを含めます'**
-  String get voiceScreenShareCursorSub;
-
   /// No description provided for @voiceScreenShareApplyNote.
   ///
   /// In ja, this message translates to:
-  /// **'解像度・システム音声・カーソル・コーデックとフレームレートの引き上げは次回の共有開始時、ビットレートとフレームレートの引き下げは配信中にも反映されます'**
+  /// **'一部の設定は次回の共有開始時から反映されます'**
   String get voiceScreenShareApplyNote;
 
   /// No description provided for @voiceScreenShareCodecTitle.
@@ -3262,7 +3148,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceScreenShareCodecNote.
   ///
   /// In ja, this message translates to:
-  /// **'どれも CPU でエンコードします。VP9 は同じビットレートでも VP8 よりきれいになりやすい代わりに、CPU の負荷が上がります。サーバーが対応していないコーデックは自動で別のコーデックに切り替わります'**
+  /// **'VP9 は高画質ですが CPU 負荷が上がります（非対応時は自動切替）'**
   String get voiceScreenShareCodecNote;
 
   /// No description provided for @voicePttShortcut.
@@ -3660,12 +3546,6 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'カスタムテーマはまだありません。'**
   String get settingsThemeCustomEmpty;
-
-  /// No description provided for @settingsThemeCustomMeta.
-  ///
-  /// In ja, this message translates to:
-  /// **'ダーク / ライト ・ カスタム'**
-  String get settingsThemeCustomMeta;
 
   /// No description provided for @settingsThemeCustomNote.
   ///

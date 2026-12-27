@@ -142,13 +142,10 @@ class SettingsLanguageSection extends ConsumerWidget {
       padding: const EdgeInsets.all(24),
       children: [
         Text(l10n.settingsLanguageTitle, style: text.section),
-        const SizedBox(height: 6),
-        Text(l10n.settingsLanguageDescription, style: text.dim),
         const SizedBox(height: 10),
         SettingsChoiceCard(
           selected: selectedLocale == null,
           title: l10n.settingsLanguageSystem,
-          subtitle: l10n.settingsLanguageSystemSub,
           tapKey: const Key('settings.language.system'),
           onTap: () => unawaited(n.setLocale(null)),
         ),

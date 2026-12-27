@@ -28,7 +28,6 @@ class ScreenShareSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
-    final text = context.appText;
 
     final l10n = context.l10n;
     final settings =
@@ -41,13 +40,13 @@ class ScreenShareSettingsPage extends ConsumerWidget {
     final body = ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(
-          l10n.voiceScreenShareSettingsTitle,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 2),
-        Text(l10n.voiceScreenShareSettingsDescription, style: text.dim),
-        const SizedBox(height: 20),
+        if (!embedded) ...[
+          Text(
+            l10n.voiceScreenShareSettingsTitle,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 20),
+        ],
         _buildCard(
           colors,
           child: ScreenShareQualityControls(
@@ -87,7 +86,6 @@ class ScreenShareSettingsPage extends ConsumerWidget {
           key: const Key('screenShareSettings.cursorToggle'),
           child: VoiceSettingsToggleCard(
             title: l10n.voiceScreenShareCursorTitle,
-            sub: l10n.voiceScreenShareCursorSub,
             value: settings.screenShareShowCursor,
             onChanged: (v) =>
                 update((s) => s.copyWith(screenShareShowCursor: v)),

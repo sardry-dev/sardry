@@ -129,7 +129,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(CameraSettingsPage), findsOneWidget);
-      expect(find.text(l10n.voiceCameraSettingsDescription), findsOneWidget);
+      expect(find.text(l10n.voiceCameraSettingsTitle), findsNothing);
       expect(
         find.byKey(const Key('voiceSettings.backCameraEnabled')),
         findsOneWidget,
@@ -161,12 +161,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(CameraSettingsPage), findsOneWidget);
-      expect(find.text(l10n.voiceCameraSettingsDescription), findsOneWidget);
-      // AppBar の「カメラ」と本文の「カメラ設定」が重複しない。
-      expect(find.text(l10n.voiceCameraSettingsTitle), findsOneWidget);
+      // 埋め込み表示では本文に重複見出しを出さない。
+      expect(find.text(l10n.voiceCameraSettingsTitle), findsNothing);
       expect(
-        find.widgetWithText(AppBar, l10n.voiceCameraSettingsTitle),
-        findsNothing,
+        find.byKey(const Key('voiceSettings.backCameraEnabled')),
+        findsOneWidget,
       );
     });
 
@@ -208,10 +207,8 @@ void main() {
     testWidgets('「システムに従う」と対応ロケールだけを列挙する', (tester) async {
       await openLanguage(tester);
 
-      expect(find.text(l10n.settingsLanguageDescription), findsOneWidget);
       expect(find.byKey(const Key('settings.language.system')), findsOneWidget);
       expect(find.text(l10n.settingsLanguageSystem), findsOneWidget);
-      expect(find.text(l10n.settingsLanguageSystemSub), findsOneWidget);
 
       // 対応ロケールを追加すると選択肢も自動で増える。
       expect(AppLocalizations.supportedLocales, isNotEmpty);

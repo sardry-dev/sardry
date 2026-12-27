@@ -25,9 +25,9 @@ class SettingsNotificationSection extends ConsumerWidget {
     final n = ref.read(notificationSettingsProvider.notifier);
     Widget toggle(
       String title,
-      String sub,
       bool value,
       NotificationSettings Function(bool) f, {
+      String? sub,
       bool enabled = true,
     }) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -48,7 +48,7 @@ class SettingsNotificationSection extends ConsumerWidget {
                       color: enabled ? null : colors.textMuted,
                     ),
                   ),
-                  Text(sub, style: text.handle),
+                  if (sub != null) Text(sub, style: text.handle),
                 ],
               ),
             ),
@@ -67,20 +67,18 @@ class SettingsNotificationSection extends ConsumerWidget {
       children: [
         toggle(
           l10n.settingsNotificationsShow,
-          l10n.settingsNotificationsShowSub,
           s.enabled,
           (v) => s.copyWith(enabled: v),
         ),
         toggle(
           l10n.settingsNotificationsMentionsOnly,
-          l10n.settingsNotificationsMentionsOnlySub,
           s.mentionsAndDmsOnly,
           (v) => s.copyWith(mentionsAndDmsOnly: v),
+          sub: l10n.settingsNotificationsMentionsOnlySub,
           enabled: s.enabled,
         ),
         toggle(
           l10n.settingsNotificationsSound,
-          l10n.settingsNotificationsSoundSub,
           s.playSound,
           (v) => s.copyWith(playSound: v),
           enabled: s.enabled,

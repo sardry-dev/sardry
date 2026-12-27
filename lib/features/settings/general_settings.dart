@@ -28,8 +28,8 @@ enum ImageAutoLoadMode {
     ImageAutoLoadMode.never => l10n.imageAutoLoadNeverLabel,
   };
 
-  String description(AppLocalizations l10n) => switch (this) {
-    ImageAutoLoadMode.always => l10n.imageAutoLoadAlwaysDescription,
+  String? description(AppLocalizations l10n) => switch (this) {
+    ImageAutoLoadMode.always => null,
     ImageAutoLoadMode.wifiOnly => l10n.imageAutoLoadWifiOnlyDescription,
     ImageAutoLoadMode.never => l10n.imageAutoLoadNeverDescription,
   };

@@ -174,13 +174,13 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
     final body = ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(
-          context.l10n.voiceSettings,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 2),
-        Text(context.l10n.voiceSettingsDescription, style: text.dim),
-        const SizedBox(height: 20),
+        if (!widget.embedded) ...[
+          Text(
+            context.l10n.voiceSettings,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 20),
+        ],
         if (!audioBackendAvailable) ...[
           MvCard(
             shadow: false,
@@ -234,26 +234,9 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
           Row(
             children: [
               Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: context.l10n.voiceInputSensitivityPrefix,
-                        style: text.dim,
-                      ),
-                      TextSpan(
-                        text: context.l10n.voiceVadThresholdLabel,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      TextSpan(
-                        text: context.l10n.voiceInputSensitivitySuffix,
-                        style: text.dim,
-                      ),
-                    ],
-                  ),
+                child: Text(
+                  context.l10n.voiceInputSensitivity,
+                  style: text.dim,
                 ),
               ),
               Text('${settings.vadThresholdDb.round()} dB', style: text.code),
@@ -283,16 +266,12 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
               unawaited(_update((s) => s.copyWith(noiseSuppressionMode: m))),
         ),
         if (settings.noiseSuppressionMode == NoiseSuppressionMode.rnnoise &&
-            rnnoiseSupported) ...[
+            rnnoiseSupported &&
+            rnnoiseDisablesAec) ...[
           const SizedBox(height: 6),
           Text(
-            rnnoiseDisablesAec
-                ? context.l10n.voiceRnnoiseNote
-                : context.l10n.voiceRnnoiseWithAecNote,
-            style: TextStyle(
-              fontSize: 11,
-              color: rnnoiseDisablesAec ? colors.warning : colors.textDim,
-            ),
+            context.l10n.voiceRnnoiseNote,
+            style: TextStyle(fontSize: 11, color: colors.warning),
           ),
         ],
         const SizedBox(height: 16),
@@ -321,7 +300,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
                 title: context.l10n.voiceEchoCancellation,
                 sub: customCapturerActive
                     ? context.l10n.voiceRnnoiseGainDisablesAec
-                    : context.l10n.voiceWebrtcAec,
+                    : null,
                 value: customCapturerActive ? false : settings.echoCancellation,
                 onChanged: customCapturerActive
                     ? null
@@ -331,7 +310,6 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
               ),
               VoiceSettingsToggleCard(
                 title: context.l10n.voiceAutoGain,
-                sub: context.l10n.voiceWebrtcAgc,
                 value: settings.autoGainControl,
                 onChanged: (v) =>
                     unawaited(_update((s) => s.copyWith(autoGainControl: v))),

@@ -66,13 +66,13 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
     final body = ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(
-          l10n.voiceCameraSettingsTitle,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 2),
-        Text(l10n.voiceCameraSettingsDescription, style: text.dim),
-        const SizedBox(height: 20),
+        if (!widget.embedded) ...[
+          Text(
+            l10n.voiceCameraSettingsTitle,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 20),
+        ],
         // テストキーは音声設定にあった頃の voiceSettings.* を互換のため維持する。
         Column(
           children: [
@@ -80,7 +80,6 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
               key: const Key('voiceSettings.backCameraEnabled'),
               child: VoiceSettingsToggleCard(
                 title: l10n.voiceCameraBackTitle,
-                sub: l10n.voiceCameraBackSub,
                 value: settings.backCameraEnabled,
                 onChanged: (v) =>
                     _update((s) => s.copyWith(backCameraEnabled: v)),
@@ -91,7 +90,6 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
               key: const Key('voiceSettings.frontCameraEnabled'),
               child: VoiceSettingsToggleCard(
                 title: l10n.voiceCameraFrontTitle,
-                sub: l10n.voiceCameraFrontSub,
                 value: settings.frontCameraEnabled,
                 onChanged: (v) =>
                     _update((s) => s.copyWith(frontCameraEnabled: v)),
@@ -193,13 +191,6 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
                       ),
                     );
                   },
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  network == CameraNetworkType.wifi
-                      ? l10n.voiceCameraWifiHint
-                      : l10n.voiceCameraMobileHint,
-                  style: text.handle,
                 ),
               ],
             ),
