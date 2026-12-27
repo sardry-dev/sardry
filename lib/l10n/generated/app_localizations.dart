@@ -2419,12 +2419,6 @@ abstract class AppLocalizations {
   /// **'まだ誰も通話していません'**
   String get voiceEmptyTitle;
 
-  /// No description provided for @voiceEmptyBody.
-  ///
-  /// In ja, this message translates to:
-  /// **'参加すると、Element Call / Element X からも同じ通話に入れます。'**
-  String get voiceEmptyBody;
-
   /// No description provided for @voiceJoinCall.
   ///
   /// In ja, this message translates to:

@@ -1326,9 +1326,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceEmptyTitle => 'まだ誰も通話していません';
 
   @override
-  String get voiceEmptyBody => '参加すると、Element Call / Element X からも同じ通話に入れます。';
-
-  @override
   String get voiceJoinCall => '通話に参加';
 
   @override

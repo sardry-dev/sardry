@@ -997,7 +997,6 @@
   "voiceChatSidePaneClose": "チャットサイドペインを閉じる",
   "voiceChatSidePaneOpen": "チャットサイドペインを開く",
   "voiceEmptyTitle": "まだ誰も通話していません",
-  "voiceEmptyBody": "参加すると、Element Call / Element X からも同じ通話に入れます。",
   "voiceJoinCall": "通話に参加",
   "voiceMoveToCall": "この通話に移動",
   "voiceMute": "ミュート",

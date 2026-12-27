@@ -33,12 +33,6 @@ class EmptyCall extends StatelessWidget {
                 style: text.header,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 4),
-              Text(
-                context.l10n.voiceEmptyBody,
-                style: text.dim,
-                textAlign: TextAlign.center,
-              ),
             ],
           ),
         ),
