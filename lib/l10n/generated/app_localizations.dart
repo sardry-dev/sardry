@@ -517,6 +517,12 @@ abstract class AppLocalizations {
   /// **'Discord 風の Matrix クライアント（チャット・音声通話）。'**
   String get settingsAboutDescription;
 
+  /// No description provided for @settingsAboutVersionTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'バージョン'**
+  String get settingsAboutVersionTitle;
+
   /// No description provided for @settingsAboutLicense.
   ///
   /// In ja, this message translates to:

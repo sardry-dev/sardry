@@ -98,14 +98,32 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
           AppConfig.appName,
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
-        const SizedBox(height: 2),
-        Text(
-          info.label(l10n),
-          key: const Key('settings.about.version'),
-          style: text.dim,
-        ),
         const SizedBox(height: 8),
         Text(l10n.settingsAboutDescription, style: text.dim),
+        const SizedBox(height: 16),
+        MvCard(
+          shadow: false,
+          color: colors.cardRaised,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.settingsAboutVersionTitle,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                info.label(l10n),
+                key: const Key('settings.about.version'),
+                style: text.dim,
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         const SettingsUpdateCard(),
         const SizedBox(height: 16),

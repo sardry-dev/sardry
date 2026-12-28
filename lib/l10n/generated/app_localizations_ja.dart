@@ -231,6 +231,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsAboutDescription => 'Discord 風の Matrix クライアント（チャット・音声通話）。';
 
   @override
+  String get settingsAboutVersionTitle => 'バージョン';
+
+  @override
   String get settingsAboutLicense => 'ライセンス: AGPL-3.0-or-later';
 
   @override

@@ -90,6 +90,7 @@
   "settingsNotificationsSound": "通知音を有効にする",
   "settingsNotificationsFocusedNote": "表示中のルームにフォーカスがあるときは通知しません。",
   "settingsAboutDescription": "Discord 風の Matrix クライアント（チャット・音声通話）。",
+  "settingsAboutVersionTitle": "バージョン",
   "settingsAboutLicense": "ライセンス: AGPL-3.0-or-later",
   "settingsAboutCredits": "matrix Dart SDK（AGPL-3.0）、livekit_client（Apache-2.0）ほかを使用しています。",
   "settingsAboutOpenSourceLicenses": "オープンソースライセンス",
