@@ -890,7 +890,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String chatComposerHint(String room) {
-    return '#$room へメッセージを入力… (Markdown / 添付対応)';
+    return '#$room へメッセージを入力…';
   }
 
   @override

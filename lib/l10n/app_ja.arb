@@ -731,7 +731,7 @@
       }
     }
   },
-  "chatComposerHint": "#{room} へメッセージを入力… (Markdown / 添付対応)",
+  "chatComposerHint": "#{room} へメッセージを入力…",
   "@chatComposerHint": {
     "description": "メッセージ入力欄のプレースホルダー",
     "placeholders": {

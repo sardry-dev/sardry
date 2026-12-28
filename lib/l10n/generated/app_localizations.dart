@@ -1630,7 +1630,7 @@ abstract class AppLocalizations {
   /// メッセージ入力欄のプレースホルダー
   ///
   /// In ja, this message translates to:
-  /// **'#{room} へメッセージを入力… (Markdown / 添付対応)'**
+  /// **'#{room} へメッセージを入力…'**
   String chatComposerHint(String room);
 
   /// No description provided for @chatCannotPostNoEncryption.
