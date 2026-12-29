@@ -175,6 +175,7 @@ class RoomEntry {
     this.encrypted = false,
     this.topic = '',
     this.via = const [],
+    this.canonicalAlias,
     this.parentSpaceId,
     this.parentSpaceJoined = true,
     this.parentSpaceVia = const [],
@@ -183,6 +184,9 @@ class RoomEntry {
   final String roomId;
   final String name;
   final RoomKind kind;
+
+  /// ルームの正規エイリアス（未設定なら null）。
+  final String? canonicalAlias;
 
   /// 参加していないルーム（スペース階層 API から得たもの）。
   final bool joined;
@@ -288,6 +292,7 @@ List<RoomCategory> buildRoomTree(
     encrypted: r.encrypted,
     topic: r.topic,
     via: normalizeSpaceVia(via),
+    canonicalAlias: r.canonicalAlias,
     parentSpaceId: parentSpaceId,
     parentSpaceJoined: parentSpaceJoined,
     parentSpaceVia: normalizeSpaceVia(parentSpaceVia),

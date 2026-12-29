@@ -204,6 +204,39 @@ void main() {
       expect(entry.parentSpaceVia, isEmpty);
     });
 
+    test('SpaceRoomInfo の canonicalAlias を RoomEntry に引き継ぐ', () {
+      final rooms = {
+        '!a:example.org': const SpaceRoomInfo(
+          id: '!a:example.org',
+          name: 'a',
+          canonicalAlias: '#general:example.org',
+        ),
+        '!b:example.org': room('!b:example.org', 'b'),
+      };
+      const space = SpaceRoomInfo(
+        id: '!s:example.org',
+        name: 's',
+        isSpace: true,
+        children: [
+          SpaceChildRef('!a:example.org'),
+          SpaceChildRef('!b:example.org'),
+        ],
+      );
+      final entries = buildRoomTree(
+        space,
+        (id) => rooms[id],
+        l10n: l10n,
+      )[0].rooms;
+      expect(
+        entries.firstWhere((e) => e.roomId == '!a:example.org').canonicalAlias,
+        '#general:example.org',
+      );
+      expect(
+        entries.firstWhere((e) => e.roomId == '!b:example.org').canonicalAlias,
+        isNull,
+      );
+    });
+
     test('未参加の子スペース配下ルームは親の情報も引き継ぐ', () {
       final rooms = <String, SpaceRoomInfo>{
         '!sub:example.org': const SpaceRoomInfo(

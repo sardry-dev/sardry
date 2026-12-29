@@ -9,9 +9,11 @@ import 'package:matrix/matrix.dart';
 import '../../core/app_config.dart';
 import '../../core/client_manager.dart';
 import '../../core/logging.dart';
+import 'join_diagnostics.dart';
 import 'space_hierarchy_cache.dart';
 import 'space_tree.dart';
 
+export 'join_diagnostics.dart';
 export 'space_dialogs.dart';
 
 /// ルームを作成し、スペースの子として登録する。
@@ -76,15 +78,8 @@ Future<RoomId> createRoom(
 /// m.space.child の via を優先し、空なら `!localpart:server` 形式のルーム ID の
 /// ドメイン部を 1 件だけ使う。Room v12 の `!hash` 形式ではサーバーを推測
 /// できないので null（サーバーに任せる）。
-List<String>? resolveJoinVia(String roomId, List<String> via) {
-  final normalized = normalizeSpaceVia(via);
-  if (normalized.isNotEmpty) return normalized;
-  final colon = roomId.indexOf(':');
-  if (!roomId.startsWith('!') || colon < 0 || colon == roomId.length - 1) {
-    return null;
-  }
-  return [roomId.substring(colon + 1)];
-}
+List<String>? resolveJoinVia(String roomId, List<String> via) =>
+    resolveJoinViaDetail(roomId, via).via;
 
 /// 同期にルームが join として現れるのを待つ購読。
 ///
@@ -127,7 +122,12 @@ class _RoomSyncWait {
     try {
       await _completer.future.timeout(timeout);
     } catch (e, s) {
-      log('spaces').warning('ルーム $roomId の参加を確認できませんでした。続行します', e, s);
+      log('spaces').warning(
+        'ルーム ${sanitizeDiagnosticValue(roomId)} の参加を確認できませんでした。続行します '
+        'detail=${formatJoinErrorDetail(e)}',
+        null,
+        s,
+      );
     } finally {
       cancel();
     }
@@ -150,7 +150,7 @@ Future<void> waitForRoomJoinInSync(
   RoomId roomId, {
   Duration syncTimeout = const Duration(seconds: 15),
 }) async {
-  if (client.getRoomById(roomId)?.membership == Membership.join) return;
+  if (safeClientRoomMembership(client, roomId) == Membership.join) return;
   await _RoomSyncWait(client, roomId).wait(syncTimeout);
 }
 
@@ -163,30 +163,59 @@ Future<RoomId> joinRoomAndWait(
   String roomIdOrAlias, {
   List<String>? via,
   Duration syncTimeout = const Duration(seconds: 15),
+  List<String>? rawVia,
+  List<String>? resolvedVia,
+  JoinViaSource? viaSource,
+  String? canonicalAlias,
+  String? parentSpaceId,
+  bool? parentSpaceJoined,
+  List<String>? parentRawVia,
+  List<String>? parentResolvedVia,
+  JoinViaSource? parentViaSource,
 }) async {
   final knownRoomId = roomIdOrAlias.startsWith('!')
       ? RoomId(roomIdOrAlias)
       : null;
   final alreadyJoined =
       knownRoomId != null &&
-      client.getRoomById(knownRoomId)?.membership == Membership.join;
+      safeClientRoomMembership(client, knownRoomId) == Membership.join;
+  final hasVia = via != null && via.isNotEmpty;
+  // 診断コンテキストは同期の購読を開始する前に計算する。
+  // ここで例外が起きても購読が残らないようにするため。
+  final attemptContext = formatJoinAttemptLogForClient(
+    client,
+    roomIdOrAlias,
+    rawVia: rawVia ?? via,
+    resolvedVia: resolvedVia ?? (hasVia ? via : null),
+    viaSource:
+        viaSource ?? (hasVia ? JoinViaSource.explicit : JoinViaSource.none),
+    canonicalAlias: canonicalAlias,
+    parentSpaceId: parentSpaceId,
+    parentSpaceJoined: parentSpaceJoined,
+    parentRawVia: parentRawVia,
+    parentResolvedVia: parentResolvedVia,
+    parentViaSource: parentViaSource,
+  );
   final syncWait = (knownRoomId != null && !alreadyJoined)
       ? _RoomSyncWait(client, knownRoomId)
       : null;
 
   final RoomId joinedId;
   try {
-    joinedId = await client.joinRoom(
-      roomIdOrAlias,
-      via: (via == null || via.isEmpty) ? null : via,
-    );
-  } catch (_) {
+    log('spaces').info('ルーム参加を開始します: $attemptContext');
+    joinedId = await client.joinRoom(roomIdOrAlias, via: hasVia ? via : null);
+  } catch (e, s) {
     // 参加に失敗したら待機は不要。購読を必ず解除する。
     syncWait?.cancel();
+    log('spaces').warning(
+      'ルーム参加 API が失敗しました: $attemptContext detail=${formatJoinErrorDetail(e)}',
+      null,
+      s,
+    );
     rethrow;
   }
 
-  if (client.getRoomById(joinedId)?.membership == Membership.join) {
+  if (safeClientRoomMembership(client, joinedId) == Membership.join) {
     syncWait?.cancel();
     return joinedId;
   }
@@ -207,23 +236,48 @@ Future<RoomId> joinRoomAndWait(
 /// 親への参加に失敗しても（public なルーム等）子の参加は試みる。
 Future<RoomId> joinRoom(Client client, RoomEntry entry) async {
   final parentSpaceId = entry.parentSpaceId;
+  final parentResolved = parentSpaceId == null
+      ? null
+      : resolveJoinViaDetail(parentSpaceId, entry.parentSpaceVia);
   if (parentSpaceId != null && !entry.parentSpaceJoined) {
+    final resolved = parentResolved!;
+    final safeParentSpaceId = sanitizeDiagnosticValue(parentSpaceId);
+    final context = formatJoinAttemptLogForClient(
+      client,
+      parentSpaceId,
+      rawVia: entry.parentSpaceVia,
+      resolvedVia: resolved.via,
+      viaSource: resolved.source,
+    );
+    log('spaces').info('親スペース $safeParentSpaceId に参加します: $context');
     try {
       // restricted の判定はサーバー側のメンバーシップで行われるため、
       // 親の /sync 反映は待たない（待つと子の参加まで最大 15 秒遅れる）。
-      await client.joinRoom(
-        parentSpaceId,
-        via: resolveJoinVia(parentSpaceId, entry.parentSpaceVia),
-      );
+      await client.joinRoom(parentSpaceId, via: resolved.via);
     } catch (e, s) {
-      log('spaces')
-          .warning('親スペース $parentSpaceId に参加できませんでした。ルーム参加を続行します', e, s);
+      log('spaces').warning(
+        '親スペース $safeParentSpaceId に参加できませんでした。ルーム参加を続行します: '
+        'resolvedVia=${formatDiagnosticList(resolved.via)} '
+        'detail=${formatJoinErrorDetail(e)}',
+        null,
+        s,
+      );
     }
   }
+  final resolved = resolveJoinViaDetail(entry.roomId, entry.via);
   return joinRoomAndWait(
     client,
     entry.roomId,
-    via: resolveJoinVia(entry.roomId, entry.via),
+    via: resolved.via,
+    rawVia: entry.via,
+    resolvedVia: resolved.via,
+    viaSource: resolved.source,
+    canonicalAlias: entry.canonicalAlias,
+    parentSpaceId: entry.parentSpaceId,
+    parentSpaceJoined: entry.parentSpaceJoined,
+    parentRawVia: entry.parentSpaceVia,
+    parentResolvedVia: parentResolved?.via,
+    parentViaSource: parentResolved?.source,
   );
 }
 
