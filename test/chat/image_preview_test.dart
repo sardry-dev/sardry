@@ -390,6 +390,71 @@ void main() {
       );
     });
 
+    testWidgets('入力欄フォーカス中に画像プレビューを開くとフォーカスが外れ、閉じても戻らない (Issue #226)', (
+      tester,
+    ) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final image = previewImageFile('photo.png');
+      await pumpComposerWithPendingFiles(tester, container, room, [image]);
+
+      final input = find.byKey(const Key('composer.input'));
+      await tester.tap(input);
+      await tester.pump();
+      final tf = tester.widget<TextField>(input);
+      expect(tf.focusNode!.hasFocus, isTrue);
+
+      await openPreviewFromTile(tester, 0);
+      expect(find.byType(PendingAttachmentPreview), findsOneWidget);
+      expect(tf.focusNode!.hasFocus, isFalse);
+
+      await tester.tap(find.byKey(const Key('imagePreview.close')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PendingAttachmentPreview), findsNothing);
+      final afterCloseTf = tester.widget<TextField>(input);
+      expect(afterCloseTf.focusNode!.hasFocus, isFalse);
+    });
+
+    testWidgets('テキスト入力以外のフォーカスはプレビューを開閉しても失われない', (tester) async {
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      final hostContext = await pumpPreviewHost(
+        tester,
+        home: (_) => Scaffold(
+          body: Center(
+            child: Focus(
+              focusNode: focusNode,
+              child: const SizedBox(
+                key: Key('nonTextFocus'),
+                width: 100,
+                height: 40,
+              ),
+            ),
+          ),
+        ),
+      );
+      focusNode.requestFocus();
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+
+      final image = previewImageFile('photo.png');
+      unawaited(
+        showPendingAttachmentPreview(
+          hostContext,
+          files: [image],
+          initialFile: image,
+          onRemove: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PendingAttachmentPreview), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('imagePreview.close')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PendingAttachmentPreview), findsNothing);
+      expect(focusNode.hasFocus, isTrue);
+    });
+
     testWidgets('showPendingAttachmentPreview は別ダイアログ前面時・非画像時は開かない', (
       tester,
     ) async {

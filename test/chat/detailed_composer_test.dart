@@ -13,6 +13,7 @@ import 'package:sardry/features/chat/chat_settings.dart';
 import 'package:sardry/features/chat/composer.dart';
 import 'package:sardry/features/chat/composer_state.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/detailed_composer_toolbar.dart';
 import 'package:sardry/features/chat/detailed_composer_view.dart';
 import 'package:sardry/features/chat/mention_list.dart';
 import 'package:sardry/features/chat/pending_attachment_list.dart';
@@ -568,6 +569,58 @@ void main() {
     expect(screenRect.contains(modalRect.bottomRight), isTrue);
     expect(modalRect.width, lessThanOrEqualTo(720));
     expect(modalRect.height, lessThan(screenRect.height));
+  });
+
+  testWidgets('デスクトップでパネル外をタップすると詳細入力のフォーカスが外れる', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final input = find.byKey(const Key('detailedComposer.input'));
+    final tf = tester.widget<TextField>(input);
+    expect(tf.focusNode!.hasFocus, isTrue);
+
+    // モーダルパネル外の背景をタップする。
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump();
+    expect(tf.focusNode!.hasFocus, isFalse);
+  });
+
+  testWidgets('詳細入力のパネル内の余白をタップしてもフォーカスが外れない', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final input = find.byKey(const Key('detailedComposer.input'));
+    final tf = tester.widget<TextField>(input);
+    expect(tf.focusNode!.hasFocus, isTrue);
+
+    // ツールバー右側のボタンがない余白をタップする。
+    final toolbarFinder = inDetailed(find.byType(DetailedComposerToolbar));
+    final toolbarRect = tester.getRect(toolbarFinder);
+    final buttons = find.descendant(
+      of: toolbarFinder,
+      matching: find.byType(IconButton),
+    );
+    final lastButtonRect = tester.getRect(buttons.last);
+    final paddingPoint = Offset(toolbarRect.right - 12, toolbarRect.center.dy);
+    expect(paddingPoint.dx, greaterThan(lastButtonRect.right));
+
+    await tester.tapAt(paddingPoint);
+    await tester.pump();
+    expect(tf.focusNode!.hasFocus, isTrue);
   });
 
   testWidgets('詳細入力でもメンション補完でき、本文がある状態で Esc を押すと破棄確認を表示する', (tester) async {

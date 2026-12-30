@@ -5,16 +5,31 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/theme.dart';
 import 'package:sardry/app/widgets/mv_avatar.dart';
+import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/shell/room_sidebar.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 
+class _MockClient extends Mock implements Client {}
+
+class _MockRoom extends Mock implements Room {}
+
 const _roomId = '!voice:example.org';
 const _localMute = 'ローカルミュート（自分だけ消音）';
+
+_MockClient _client() {
+  final client = _MockClient();
+  final room = _MockRoom();
+  when(() => room.membership).thenReturn(Membership.join);
+  when(() => client.getRoomById(const RoomId(_roomId))).thenReturn(room);
+  return client;
+}
 
 Color? _iconColor(WidgetTester tester, IconData icon) =>
     tester.widget<Icon>(find.byIcon(icon)).color;
@@ -45,6 +60,7 @@ Future<void> _pump(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        clientProvider.overrideWithValue(_client()),
         voiceCallStateProvider.overrideWith((ref) => Stream.value(call)),
         roomVoiceParticipantsProvider(_roomId)
             .overrideWith((ref) => Stream.value(participants)),
@@ -393,6 +409,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          clientProvider.overrideWithValue(_client()),
           voiceCallStateProvider.overrideWith(
             (ref) => Stream.value(const VoiceCallState()),
           ),

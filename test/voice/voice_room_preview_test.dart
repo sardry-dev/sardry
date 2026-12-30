@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/navigation.dart';
 import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/chat/chat_settings_button.dart';
 import 'package:sardry/features/shell/room_sidebar.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/features/voice/audio_settings.dart';
@@ -75,6 +76,7 @@ void main() {
     when(() => room.highlightCount).thenReturn(0);
     // 未参加ルーム（参加処理の前にメンバーシップを確認する）。
     when(() => room.membership).thenReturn(Membership.leave);
+    when(() => room.leave()).thenAnswer((_) async {});
 
     when(() => client.getRoomById(const RoomId(roomId))).thenReturn(room);
     when(() => client.joinRoom(any(), via: any(named: 'via')))
@@ -617,6 +619,85 @@ void main() {
         expect(container.read(navProvider).mainView, MainView.chat);
       },
     );
+
+    testWidgets('ヘッダー右上にルーム設定ボタンを表示し、メニューには退出のみがある', (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('ja'));
+      when(() => room.membership).thenReturn(Membership.join);
+      await pumpVoiceView(
+        tester,
+        callState: const VoiceCallState(),
+        participants: const [alice],
+      );
+
+      expect(find.byType(ChatSettingsButton), findsOneWidget);
+      expect(find.byTooltip(l10n.roomSettings), findsOneWidget);
+      final viewRect = tester.getRect(find.byType(VoiceRoomView));
+      final settingsRect = tester.getRect(find.byType(ChatSettingsButton));
+      expect(viewRect.contains(settingsRect.center), isTrue);
+      expect(viewRect.right - settingsRect.right, inInclusiveRange(0, 24));
+
+      await tester.tap(find.byType(ChatSettingsButton));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.roomLeave), findsOneWidget);
+      expect(find.byType(CheckedPopupMenuItem<String>), findsNothing);
+      expect(find.text(l10n.chatThreadRepliesShowInTimeline), findsNothing);
+    });
+
+    testWidgets('設定メニューから確認ダイアログを経てルームから退出できる', (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('ja'));
+      when(() => room.membership).thenReturn(Membership.join);
+      final container = await pumpVoiceView(
+        tester,
+        callState: const VoiceCallState(),
+        participants: const [alice],
+      );
+      container
+          .read(navProvider.notifier)
+          .openRoom(roomId, view: MainView.voice);
+      await tester.pump();
+
+      await tester.tap(find.byType(ChatSettingsButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.roomLeave));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text(l10n.roomLeaveConfirmTitle), findsOneWidget);
+      expect(find.text(l10n.roomLeaveConfirmBody('雑談ボイス')), findsOneWidget);
+
+      await tester.tap(find.text(l10n.roomLeaveAction));
+      await tester.pumpAndSettle();
+
+      verify(() => room.leave()).called(1);
+      expect(container.read(navProvider).roomId, isNull);
+      expect(container.read(navProvider).mainView, MainView.chat);
+    });
+
+    testWidgets('未参加ルームではヘッダーにルーム設定ボタンを表示しない', (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('ja'));
+      await pumpVoiceView(
+        tester,
+        callState: const VoiceCallState(),
+        participants: const [alice],
+      );
+
+      expect(find.byType(ChatSettingsButton), findsNothing);
+      expect(find.byTooltip(l10n.roomSettings), findsNothing);
+      expect(find.text(l10n.roomLeave), findsNothing);
+    });
+
+    testWidgets('招待中ルームではヘッダーにルーム設定ボタンを表示しない', (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('ja'));
+      when(() => room.membership).thenReturn(Membership.invite);
+      await pumpVoiceView(
+        tester,
+        callState: const VoiceCallState(),
+        participants: const [alice],
+      );
+
+      expect(find.byType(ChatSettingsButton), findsNothing);
+      expect(find.byTooltip(l10n.roomSettings), findsNothing);
+      expect(find.text(l10n.roomLeave), findsNothing);
+    });
   });
 
   group('NavController スペース切替時の MainView 復元', () {

@@ -942,6 +942,83 @@ void main() {
     });
   });
 
+  group('入力欄外タップ時のフォーカス', () {
+    // Composer が画面全体に引き伸ばされず、外側の余白をタップできるようにする。
+    Widget buildShrinkWrappedApp(ProviderContainer container) {
+      return UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          scaffoldMessengerKey: rootMessengerKey,
+          locale: const Locale('ja'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: Composer(room: room),
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('Composer 外をタップすると入力欄のフォーカスが外れる', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildShrinkWrappedApp(container));
+      final input = find.byKey(const Key('composer.input'));
+      await tester.tap(input);
+      await tester.pump();
+      final tf = tester.widget<TextField>(input);
+      expect(tf.focusNode!.hasFocus, isTrue);
+
+      // composer.box の下の余白をタップする（レイアウト変更に追従する）。
+      final boxRect = tester.getRect(find.byKey(const Key('composer.box')));
+      final screenHeight =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      final outside = Offset(
+        boxRect.center.dx,
+        (boxRect.bottom + 40).clamp(0.0, screenHeight - 1),
+      );
+      expect(boxRect.contains(outside), isFalse);
+      await tester.tapAt(outside);
+      await tester.pump();
+      expect(tf.focusNode!.hasFocus, isFalse);
+    });
+
+    testWidgets('Composer 内の余白やボタンをタップしてもフォーカスが外れない', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildShrinkWrappedApp(container));
+      final input = find.byKey(const Key('composer.input'));
+      await tester.tap(input);
+      await tester.pump();
+      final tf = tester.widget<TextField>(input);
+      expect(tf.focusNode!.hasFocus, isTrue);
+
+      // 本文が空なので送信は行われず、フォーカスだけを検証できる。
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await tester.pump();
+      expect(tf.focusNode!.hasFocus, isTrue);
+
+      // ツールバー行のボタン間（展開ボタンと送信ボタンの間の余白）をタップする。
+      final expandRect = tester.getRect(
+        find.byKey(const Key('composer.expand')),
+      );
+      final sendRect = tester.getRect(find.byKey(const Key('composer.send')));
+      expect(sendRect.left, greaterThan(expandRect.right));
+      final gapPoint = Offset(
+        (expandRect.right + sendRect.left) / 2,
+        sendRect.center.dy,
+      );
+      await tester.tapAt(gapPoint);
+      await tester.pump();
+      expect(tf.focusNode!.hasFocus, isTrue);
+    });
+  });
+
   group('背景色と外側余白', () {
     testWidgets('ライトテーマおよびダークテーマで入力枠の背景色が palette.card になる', (tester) async {
       for (final palette in [

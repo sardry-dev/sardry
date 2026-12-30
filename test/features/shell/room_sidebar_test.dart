@@ -1,11 +1,8 @@
-// ルームサイドバーのカテゴリ折りたたみ状態に関する回帰テスト。
-//
-// カテゴリの並び順が変わったときや、別のスペースへ切り替えたときに、
-// 折りたたみ状態が別のカテゴリへ移らないことを確認する（Issue #27）。
+// ルームサイドバーのカテゴリ折りたたみ状態・ルーム退出メニューに関する回帰テスト。
 
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -15,129 +12,18 @@ import 'package:matrix/matrix.dart';
 import 'package:matrix/src/utils/space_child.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/navigation.dart';
-import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/shell/room_sidebar.dart';
+import 'package:sardry/features/shell/voice_participant_row.dart';
 import 'package:sardry/features/spaces/space_actions.dart';
 import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
+import 'package:sardry/features/voice/ui/participant_volume_popover.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _MockClient extends Mock implements Client {}
-
-class _MockRoom extends Mock implements Room {}
-
-class _MockStrippedStateEvent extends Mock implements StrippedStateEvent {}
-
-const _spaceA = '!space-a:example.org';
-const _spaceB = '!space-b:example.org';
-const _categoryB = '!category-b:example.org';
-const _categoryC = '!category-c:example.org';
-const _roomA = '!room-a:example.org';
-const _roomB = '!room-b:example.org';
-const _roomC = '!room-c:example.org';
-
-/// スペースの `m.space.child` 1 件分。子ルームの情報自体は
-/// `spaceHierarchyProvider` の override から供給する。
-SpaceChild _spaceChild(String roomId, String order) {
-  final event = _MockStrippedStateEvent();
-  when(() => event.type).thenReturn(EventTypes.SpaceChild);
-  when(() => event.stateKey).thenReturn(roomId);
-  when(() => event.content).thenReturn({'order': order});
-  return SpaceChild.fromState(event);
-}
-
-/// スペースの [Room]。`buildSpaceTree` と `_SpaceHeader` が読むものだけを返す。
-_MockRoom _spaceRoom(String id, String name, List<SpaceChild> children) {
-  final room = _MockRoom();
-  when(() => room.id).thenReturn(RoomId(id));
-  when(() => room.membership).thenReturn(Membership.join);
-  when(() => room.isSpace).thenReturn(true);
-  when(() => room.getLocalizedDisplayname()).thenReturn(name);
-  when(() => room.spaceChildren).thenReturn(children);
-  when(() => room.notificationCount).thenReturn(0);
-  when(() => room.highlightCount).thenReturn(0);
-  when(() => room.encrypted).thenReturn(false);
-  when(() => room.topic).thenReturn('');
-  when(() => room.canonicalAlias).thenReturn(const RoomAlias(''));
-  when(() => room.canChangeStateEvent(EventTypes.SpaceChild)).thenReturn(true);
-  return room;
-}
-
-/// 参加済みの通常ルーム。
-_MockRoom _joinedRoom(String id, String name) {
-  final room = _MockRoom();
-  when(() => room.id).thenReturn(RoomId(id));
-  when(() => room.membership).thenReturn(Membership.join);
-  when(() => room.isSpace).thenReturn(false);
-  when(() => room.getLocalizedDisplayname()).thenReturn(name);
-  when(() => room.spaceChildren).thenReturn(const []);
-  when(() => room.notificationCount).thenReturn(0);
-  when(() => room.highlightCount).thenReturn(0);
-  when(() => room.encrypted).thenReturn(false);
-  when(() => room.topic).thenReturn('');
-  when(() => room.canonicalAlias).thenReturn(const RoomAlias(''));
-  when(() => room.getState(EventTypes.RoomCreate)).thenReturn(null);
-  return room;
-}
-
-/// スペースの Room だけを返し、子ルームは階層プロバイダに任せる Client。
-_MockClient _clientWith(Map<String, Room> rooms) {
-  final client = _MockClient();
-  when(() => client.getRoomById(any())).thenAnswer((invocation) {
-    final id = invocation.positionalArguments.first as RoomId;
-    return rooms[id];
-  });
-  return client;
-}
-
-Future<ProviderContainer> _pumpSidebar(
-  WidgetTester tester, {
-  required Client client,
-  required Map<String, Map<String, SpaceRoomInfo>> hierarchies,
-  required String spaceId,
-  Future<Map<String, SpaceRoomInfo>> Function(String spaceId)? loadHierarchy,
-  bool settle = true,
-  void Function(ProviderContainer container)? prepare,
-}) async {
-  final container = ProviderContainer(
-    overrides: [
-      clientProvider.overrideWithValue(client),
-      syncTickProvider.overrideWithValue(const AsyncData(0)),
-      voiceCallStateProvider.overrideWithValue(
-        const AsyncData(VoiceCallState()),
-      ),
-      // 毎回新しい Map を返し、invalidate のたびに確実に再描画させる。
-      spaceHierarchyProvider.overrideWith((ref, id) async {
-        if (loadHierarchy != null) return loadHierarchy(id);
-        return Map<String, SpaceRoomInfo>.of(hierarchies[id] ?? {});
-      }),
-    ],
-  );
-  addTearDown(container.dispose);
-  container.read(navProvider.notifier).selectSpace(spaceId);
-  prepare?.call(container);
-
-  await tester.binding.setSurfaceSize(const Size(1000, 700));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
-
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
-      child: const MaterialApp(
-        locale: Locale('ja'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: RoomSidebar()),
-      ),
-    ),
-  );
-  await tester.pump();
-  if (settle) await tester.pumpAndSettle();
-  return container;
-}
+import 'room_sidebar_test_helpers.dart';
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));
@@ -152,35 +38,35 @@ void main() {
   });
 
   testWidgets('カテゴリの並び順が変わっても折りたたみ状態は同じカテゴリに残る', (tester) async {
-    final space = _spaceRoom(_spaceA, 'スペース A', [
-      _spaceChild(_categoryB, 'a'),
-      _spaceChild(_categoryC, 'b'),
+    final space = spaceRoom(spaceIdA, 'スペース A', [
+      spaceChild(categoryIdB, 'a'),
+      spaceChild(categoryIdC, 'b'),
     ]);
-    final client = _clientWith({_spaceA: space});
+    final client = clientWith({spaceIdA: space});
     final hierarchies = <String, Map<String, SpaceRoomInfo>>{
-      _spaceA: {
-        _categoryB: const SpaceRoomInfo(
-          id: _categoryB,
+      spaceIdA: {
+        categoryIdB: const SpaceRoomInfo(
+          id: categoryIdB,
           name: 'B',
           isSpace: true,
-          children: [SpaceChildRef(_roomB)],
+          children: [SpaceChildRef(roomIdB)],
         ),
-        _categoryC: const SpaceRoomInfo(
-          id: _categoryC,
+        categoryIdC: const SpaceRoomInfo(
+          id: categoryIdC,
           name: 'C',
           isSpace: true,
-          children: [SpaceChildRef(_roomC)],
+          children: [SpaceChildRef(roomIdC)],
         ),
-        _roomB: const SpaceRoomInfo(id: _roomB, name: 'B のルーム'),
-        _roomC: const SpaceRoomInfo(id: _roomC, name: 'C のルーム'),
+        roomIdB: const SpaceRoomInfo(id: roomIdB, name: 'B のルーム'),
+        roomIdC: const SpaceRoomInfo(id: roomIdC, name: 'C のルーム'),
       },
     };
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: hierarchies,
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
     );
 
     // 初期状態は 展開: B → 展開: C の順。
@@ -198,11 +84,11 @@ void main() {
 
     // 同期で order が入れ替わった（B: 'b', C: 'a'）状態を作る。
     final reordered = [
-      _spaceChild(_categoryC, 'a'),
-      _spaceChild(_categoryB, 'b'),
+      spaceChild(categoryIdC, 'a'),
+      spaceChild(categoryIdB, 'b'),
     ];
     when(() => space.spaceChildren).thenReturn(reordered);
-    container.invalidate(spaceHierarchyProvider(_spaceA));
+    container.invalidate(spaceHierarchyProvider(spaceIdA));
     await tester.pumpAndSettle();
 
     // 折りたたんだ C は折りたたまれたまま、B は展開されたまま。
@@ -219,14 +105,14 @@ void main() {
   });
 
   testWidgets('スペースヘッダーに m.space タグを表示しない', (tester) async {
-    final space = _spaceRoom(_spaceA, 'スペース A', const []);
-    final client = _clientWith({_spaceA: space});
+    final space = spaceRoom(spaceIdA, 'スペース A', const []);
+    final client = clientWith({spaceIdA: space});
 
-    await _pumpSidebar(
+    await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
     );
 
     expect(find.text('スペース A'), findsOneWidget);
@@ -234,19 +120,19 @@ void main() {
   });
 
   testWidgets('別のスペースに切り替えると折りたたみ状態は引き継がれない', (tester) async {
-    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_roomA, 'a')]);
-    final spaceB = _spaceRoom(_spaceB, 'スペース B', [_spaceChild(_roomB, 'a')]);
-    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+    final spaceA = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+    final spaceB = spaceRoom(spaceIdB, 'スペース B', [spaceChild(roomIdB, 'a')]);
+    final client = clientWith({spaceIdA: spaceA, spaceIdB: spaceB});
     final hierarchies = <String, Map<String, SpaceRoomInfo>>{
-      _spaceA: {_roomA: const SpaceRoomInfo(id: _roomA, name: 'A のルーム')},
-      _spaceB: {_roomB: const SpaceRoomInfo(id: _roomB, name: 'B のルーム')},
+      spaceIdA: {roomIdA: const SpaceRoomInfo(id: roomIdA, name: 'A のルーム')},
+      spaceIdB: {roomIdB: const SpaceRoomInfo(id: roomIdB, name: 'B のルーム')},
     };
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: hierarchies,
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
     );
 
     expect(find.text('スペース A'), findsOneWidget);
@@ -259,7 +145,7 @@ void main() {
     expect(find.text('A のルーム'), findsNothing);
 
     // スペース B へ切り替える。
-    container.read(navProvider.notifier).selectSpace(_spaceB);
+    container.read(navProvider.notifier).selectSpace(spaceIdB);
     await tester.pumpAndSettle();
 
     expect(find.text('スペース B'), findsOneWidget);
@@ -277,7 +163,7 @@ void main() {
     String roomId(String space, int i) => '!$space-room-$i:example.org';
 
     List<SpaceChild> spaceChildren(String space) => [
-      for (var i = 0; i < count; i++) _spaceChild(categoryId(space, i), 'o$i'),
+      for (var i = 0; i < count; i++) spaceChild(categoryId(space, i), 'o$i'),
     ];
 
     Map<String, SpaceRoomInfo> hierarchyOf(String space) => {
@@ -295,19 +181,19 @@ void main() {
         ),
     };
 
-    final spaceA = _spaceRoom(_spaceA, 'スペース A', spaceChildren('a'));
-    final spaceB = _spaceRoom(_spaceB, 'スペース B', spaceChildren('b'));
-    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+    final spaceA = spaceRoom(spaceIdA, 'スペース A', spaceChildren('a'));
+    final spaceB = spaceRoom(spaceIdB, 'スペース B', spaceChildren('b'));
+    final client = clientWith({spaceIdA: spaceA, spaceIdB: spaceB});
     final hierarchies = <String, Map<String, SpaceRoomInfo>>{
-      _spaceA: hierarchyOf('a'),
-      _spaceB: hierarchyOf('b'),
+      spaceIdA: hierarchyOf('a'),
+      spaceIdB: hierarchyOf('b'),
     };
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: hierarchies,
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
     );
 
     expect(find.text('スペース A'), findsOneWidget);
@@ -321,7 +207,7 @@ void main() {
     // スペース B の階層を先に読み込んでおき、切り替え直後にツリーが
     // 一瞬空になってスクロール位置が 0 にクランプされるのを避ける。
     final keepB = container.listen(
-      spaceHierarchyProvider(_spaceB),
+      spaceHierarchyProvider(spaceIdB),
       (previous, next) {},
       fireImmediately: true,
     );
@@ -337,7 +223,7 @@ void main() {
     );
 
     // スペース B へ切り替えると、スクロール位置は先頭に戻る。
-    container.read(navProvider.notifier).selectSpace(_spaceB);
+    container.read(navProvider.notifier).selectSpace(spaceIdB);
     await tester.pumpAndSettle();
 
     expect(find.text('スペース B'), findsOneWidget);
@@ -345,23 +231,23 @@ void main() {
   });
 
   testWidgets('初回取得中は参加済みルームを描画せず、完了後に同時に描画する', (tester) async {
-    final space = _spaceRoom(_spaceA, 'スペース A', [
+    final space = spaceRoom(spaceIdA, 'スペース A', [
       // 参加済みを order 'b'、未参加を order 'a' にして、参加済みだけを
       // 先に描画した場合に並び順が崩れる状態を作る。
-      _spaceChild(_roomA, 'b'),
-      _spaceChild(_roomB, 'a'),
+      spaceChild(roomIdA, 'b'),
+      spaceChild(roomIdB, 'a'),
     ]);
-    final client = _clientWith({
-      _spaceA: space,
-      _roomA: _joinedRoom(_roomA, '参加済みルーム'),
+    final client = clientWith({
+      spaceIdA: space,
+      roomIdA: joinedRoom(roomIdA, '参加済みルーム'),
     });
     final completer = Completer<Map<String, SpaceRoomInfo>>();
 
-    await _pumpSidebar(
+    await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       loadHierarchy: (_) => completer.future,
       settle: false,
     );
@@ -371,7 +257,7 @@ void main() {
     expect(find.text('参加済みルーム'), findsNothing);
 
     completer.complete({
-      _roomB: const SpaceRoomInfo(id: _roomB, name: '未参加ルーム'),
+      roomIdB: const SpaceRoomInfo(id: roomIdB, name: '未参加ルーム'),
     });
     await tester.pumpAndSettle();
 
@@ -386,23 +272,23 @@ void main() {
   });
 
   testWidgets('キャッシュがある場合は取得完了を待たずに描画し、取得後に最新データへ更新する', (tester) async {
-    final space = _spaceRoom(_spaceA, 'スペース A', [
-      _spaceChild(_roomA, 'a'),
-      _spaceChild(_roomB, 'b'),
+    final space = spaceRoom(spaceIdA, 'スペース A', [
+      spaceChild(roomIdA, 'a'),
+      spaceChild(roomIdB, 'b'),
     ]);
-    final client = _clientWith({_spaceA: space});
+    final client = clientWith({spaceIdA: space});
     final completer = Completer<Map<String, SpaceRoomInfo>>();
 
-    await _pumpSidebar(
+    await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       loadHierarchy: (_) => completer.future,
       prepare: (container) {
-        container.read(spaceHierarchyCacheProvider.notifier).put(_spaceA, {
-          _roomA: const SpaceRoomInfo(id: _roomA, name: 'キャッシュ A'),
-          _roomB: const SpaceRoomInfo(id: _roomB, name: 'キャッシュ B'),
+        container.read(spaceHierarchyCacheProvider.notifier).put(spaceIdA, {
+          roomIdA: const SpaceRoomInfo(id: roomIdA, name: 'キャッシュ A'),
+          roomIdB: const SpaceRoomInfo(id: roomIdB, name: 'キャッシュ B'),
         });
       },
       settle: false,
@@ -413,8 +299,8 @@ void main() {
     expect(find.text('キャッシュ B'), findsOneWidget);
 
     completer.complete({
-      _roomA: const SpaceRoomInfo(id: _roomA, name: '最新 A'),
-      _roomB: const SpaceRoomInfo(id: _roomB, name: '最新 B'),
+      roomIdA: const SpaceRoomInfo(id: roomIdA, name: '最新 A'),
+      roomIdB: const SpaceRoomInfo(id: roomIdB, name: '最新 B'),
     });
     await tester.pumpAndSettle();
 
@@ -425,22 +311,22 @@ void main() {
   });
 
   testWidgets('全ルーム参加済みのスペースはキャッシュが無くても取得完了を待たずに描画する', (tester) async {
-    final space = _spaceRoom(_spaceA, 'スペース A', [
-      _spaceChild(_roomA, 'a'),
-      _spaceChild(_roomB, 'b'),
+    final space = spaceRoom(spaceIdA, 'スペース A', [
+      spaceChild(roomIdA, 'a'),
+      spaceChild(roomIdB, 'b'),
     ]);
-    final client = _clientWith({
-      _spaceA: space,
-      _roomA: _joinedRoom(_roomA, '参加済み A'),
-      _roomB: _joinedRoom(_roomB, '参加済み B'),
+    final client = clientWith({
+      spaceIdA: space,
+      roomIdA: joinedRoom(roomIdA, '参加済み A'),
+      roomIdB: joinedRoom(roomIdB, '参加済み B'),
     });
     final completer = Completer<Map<String, SpaceRoomInfo>>();
 
-    await _pumpSidebar(
+    await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       loadHierarchy: (_) => completer.future,
       settle: false,
     );
@@ -454,27 +340,27 @@ void main() {
   });
 
   testWidgets('別スペースへの切り替え時も取得完了まで参加済みルームを描画しない', (tester) async {
-    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_roomA, 'a')]);
-    final spaceB = _spaceRoom(_spaceB, 'スペース B', [
-      _spaceChild(_roomB, 'a'),
-      _spaceChild(_roomC, 'b'),
+    final spaceA = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+    final spaceB = spaceRoom(spaceIdB, 'スペース B', [
+      spaceChild(roomIdB, 'a'),
+      spaceChild(roomIdC, 'b'),
     ]);
-    final client = _clientWith({
-      _spaceA: spaceA,
-      _spaceB: spaceB,
-      _roomB: _joinedRoom(_roomB, 'B の参加済み'),
+    final client = clientWith({
+      spaceIdA: spaceA,
+      spaceIdB: spaceB,
+      roomIdB: joinedRoom(roomIdB, 'B の参加済み'),
     });
     final completerB = Completer<Map<String, SpaceRoomInfo>>();
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       loadHierarchy: (id) {
-        if (id == _spaceA) {
+        if (id == spaceIdA) {
           return Future.value({
-            _roomA: const SpaceRoomInfo(id: _roomA, name: 'A の未参加'),
+            roomIdA: const SpaceRoomInfo(id: roomIdA, name: 'A の未参加'),
           });
         }
         return completerB.future;
@@ -483,7 +369,7 @@ void main() {
 
     expect(find.text('A の未参加'), findsOneWidget);
 
-    container.read(navProvider.notifier).selectSpace(_spaceB);
+    container.read(navProvider.notifier).selectSpace(spaceIdB);
     await tester.pump();
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -492,7 +378,7 @@ void main() {
     expect(find.text('A の未参加'), findsNothing);
 
     completerB.complete({
-      _roomC: const SpaceRoomInfo(id: _roomC, name: 'B の未参加'),
+      roomIdC: const SpaceRoomInfo(id: roomIdC, name: 'B の未参加'),
     });
     await tester.pumpAndSettle();
 
@@ -502,27 +388,27 @@ void main() {
   });
 
   testWidgets('再取得中は直前のルーム一覧を維持する', (tester) async {
-    final space = _spaceRoom(_spaceA, 'スペース A', [
-      _spaceChild(_roomA, 'a'),
-      _spaceChild(_roomB, 'b'),
+    final space = spaceRoom(spaceIdA, 'スペース A', [
+      spaceChild(roomIdA, 'a'),
+      spaceChild(roomIdB, 'b'),
     ]);
-    final client = _clientWith({
-      _spaceA: space,
-      _roomA: _joinedRoom(_roomA, '参加済みルーム'),
+    final client = clientWith({
+      spaceIdA: space,
+      roomIdA: joinedRoom(roomIdA, '参加済みルーム'),
     });
     var calls = 0;
     final refreshCompleter = Completer<Map<String, SpaceRoomInfo>>();
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       loadHierarchy: (_) {
         calls++;
         if (calls == 1) {
           return Future.value({
-            _roomB: const SpaceRoomInfo(id: _roomB, name: '未参加・旧名'),
+            roomIdB: const SpaceRoomInfo(id: roomIdB, name: '未参加・旧名'),
           });
         }
         return refreshCompleter.future;
@@ -532,7 +418,7 @@ void main() {
     expect(find.text('参加済みルーム'), findsOneWidget);
     expect(find.text('未参加・旧名'), findsOneWidget);
 
-    container.invalidate(spaceHierarchyProvider(_spaceA));
+    container.invalidate(spaceHierarchyProvider(spaceIdA));
     await tester.pump();
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -540,7 +426,7 @@ void main() {
     expect(find.text('未参加・旧名'), findsOneWidget);
 
     refreshCompleter.complete({
-      _roomB: const SpaceRoomInfo(id: _roomB, name: '未参加・新名'),
+      roomIdB: const SpaceRoomInfo(id: roomIdB, name: '未参加・新名'),
     });
     await tester.pumpAndSettle();
 
@@ -549,22 +435,22 @@ void main() {
   });
 
   testWidgets('初回取得に失敗した場合は参加済みルームでフォールバックする', (tester) async {
-    final space = _spaceRoom(_spaceA, 'スペース A', [
-      _spaceChild(_roomA, 'a'),
-      _spaceChild(_roomB, 'b'),
+    final space = spaceRoom(spaceIdA, 'スペース A', [
+      spaceChild(roomIdA, 'a'),
+      spaceChild(roomIdB, 'b'),
     ]);
-    final client = _clientWith({
-      _spaceA: space,
-      _roomA: _joinedRoom(_roomA, '参加済みルーム'),
+    final client = clientWith({
+      spaceIdA: space,
+      roomIdA: joinedRoom(roomIdA, '参加済みルーム'),
     });
     var calls = 0;
     final retryCompleter = Completer<Map<String, SpaceRoomInfo>>();
 
-    await _pumpSidebar(
+    await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       loadHierarchy: (_) async {
         calls++;
         if (calls == 1) throw Exception('offline');
@@ -590,7 +476,7 @@ void main() {
     expect(find.text('未参加ルーム'), findsNothing);
 
     retryCompleter.complete({
-      _roomB: const SpaceRoomInfo(id: _roomB, name: '未参加ルーム'),
+      roomIdB: const SpaceRoomInfo(id: roomIdB, name: '未参加ルーム'),
     });
     await tester.pumpAndSettle();
 
@@ -599,29 +485,29 @@ void main() {
   });
 
   testWidgets('スペース A の更新中にスペース B へ切り替えると B 側に更新表示が残らない', (tester) async {
-    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_roomA, 'a')]);
-    final spaceB = _spaceRoom(_spaceB, 'スペース B', [_spaceChild(_roomB, 'a')]);
-    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+    final spaceA = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+    final spaceB = spaceRoom(spaceIdB, 'スペース B', [spaceChild(roomIdB, 'a')]);
+    final client = clientWith({spaceIdA: spaceA, spaceIdB: spaceB});
     var aCalls = 0;
     final refreshCompleter = Completer<Map<String, SpaceRoomInfo>>();
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       loadHierarchy: (id) {
-        if (id == _spaceA) {
+        if (id == spaceIdA) {
           aCalls++;
           if (aCalls == 1) {
             return Future.value({
-              _roomA: const SpaceRoomInfo(id: _roomA, name: 'A の未参加'),
+              roomIdA: const SpaceRoomInfo(id: roomIdA, name: 'A の未参加'),
             });
           }
           return refreshCompleter.future;
         }
         return Future.value({
-          _roomB: const SpaceRoomInfo(id: _roomB, name: 'B の未参加'),
+          roomIdB: const SpaceRoomInfo(id: roomIdB, name: 'B の未参加'),
         });
       },
     );
@@ -631,7 +517,7 @@ void main() {
     // B の階層を先に読み込んでおき、切り替え時に初回ローディングを挟まず
     // RefreshIndicator の State が再利用される状況を作る。
     final keepB = container.listen(
-      spaceHierarchyProvider(_spaceB),
+      spaceHierarchyProvider(spaceIdB),
       (previous, next) {},
       fireImmediately: true,
     );
@@ -647,7 +533,7 @@ void main() {
     expect(aCalls, 2);
 
     // B へ切り替えると、A の更新状態を引き継がず refresh 表示が消える。
-    container.read(navProvider.notifier).selectSpace(_spaceB);
+    container.read(navProvider.notifier).selectSpace(spaceIdB);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -661,31 +547,31 @@ void main() {
   });
 
   testWidgets('スペース退出時にそのスペースのキャッシュだけをメモリと保存先から削除する', (tester) async {
-    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_roomA, 'a')]);
-    final spaceB = _spaceRoom(_spaceB, 'スペース B', [_spaceChild(_roomB, 'a')]);
+    final spaceA = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+    final spaceB = spaceRoom(spaceIdB, 'スペース B', [spaceChild(roomIdB, 'a')]);
     when(() => spaceA.leave()).thenAnswer((_) async {});
-    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+    final client = clientWith({spaceIdA: spaceA, spaceIdB: spaceB});
     when(() => client.rooms).thenReturn(const []);
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       prepare: (container) {
         final cache = container.read(spaceHierarchyCacheProvider.notifier);
-        cache.put(_spaceA, {
-          _roomA: const SpaceRoomInfo(id: _roomA, name: 'A キャッシュ'),
+        cache.put(spaceIdA, {
+          roomIdA: const SpaceRoomInfo(id: roomIdA, name: 'A キャッシュ'),
         });
-        cache.put(_spaceB, {
-          _roomB: const SpaceRoomInfo(id: _roomB, name: 'B キャッシュ'),
+        cache.put(spaceIdB, {
+          roomIdB: const SpaceRoomInfo(id: roomIdB, name: 'B キャッシュ'),
         });
       },
     );
     await tester.pumpAndSettle();
     final store = container.read(spaceHierarchyCacheStoreProvider);
     await store.idle;
-    expect((await store.load()).keys.toSet(), {_spaceA, _spaceB});
+    expect((await store.load()).keys.toSet(), {spaceIdA, spaceIdB});
 
     await tester.tap(find.byTooltip(l10n.shellSpaceMenu));
     await tester.pumpAndSettle();
@@ -695,32 +581,32 @@ void main() {
 
     verify(() => spaceA.leave()).called(1);
     final memory = container.read(spaceHierarchyCacheProvider);
-    expect(memory.containsKey(_spaceA), isFalse);
-    expect(memory.containsKey(_spaceB), isTrue);
+    expect(memory.containsKey(spaceIdA), isFalse);
+    expect(memory.containsKey(spaceIdB), isTrue);
     final disk = await store.load();
-    expect(disk.containsKey(_spaceA), isFalse);
-    expect(disk.containsKey(_spaceB), isTrue);
+    expect(disk.containsKey(spaceIdA), isFalse);
+    expect(disk.containsKey(spaceIdB), isTrue);
   });
 
   testWidgets('スペース退出に失敗した場合はキャッシュを残す', (tester) async {
-    final spaceA = _spaceRoom(_spaceA, 'スペース A', [_spaceChild(_roomA, 'a')]);
-    final spaceB = _spaceRoom(_spaceB, 'スペース B', [_spaceChild(_roomB, 'a')]);
+    final spaceA = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+    final spaceB = spaceRoom(spaceIdB, 'スペース B', [spaceChild(roomIdB, 'a')]);
     when(() => spaceA.leave())
         .thenAnswer((_) async => throw Exception('leave failed'));
-    final client = _clientWith({_spaceA: spaceA, _spaceB: spaceB});
+    final client = clientWith({spaceIdA: spaceA, spaceIdB: spaceB});
 
-    final container = await _pumpSidebar(
+    final container = await pumpSidebar(
       tester,
       client: client,
       hierarchies: const {},
-      spaceId: _spaceA,
+      spaceId: spaceIdA,
       prepare: (container) {
         final cache = container.read(spaceHierarchyCacheProvider.notifier);
-        cache.put(_spaceA, {
-          _roomA: const SpaceRoomInfo(id: _roomA, name: 'A キャッシュ'),
+        cache.put(spaceIdA, {
+          roomIdA: const SpaceRoomInfo(id: roomIdA, name: 'A キャッシュ'),
         });
-        cache.put(_spaceB, {
-          _roomB: const SpaceRoomInfo(id: _roomB, name: 'B キャッシュ'),
+        cache.put(spaceIdB, {
+          roomIdB: const SpaceRoomInfo(id: roomIdB, name: 'B キャッシュ'),
         });
       },
     );
@@ -736,10 +622,368 @@ void main() {
 
     verify(() => spaceA.leave()).called(1);
     final memory = container.read(spaceHierarchyCacheProvider);
-    expect(memory.containsKey(_spaceA), isTrue);
-    expect(memory.containsKey(_spaceB), isTrue);
+    expect(memory.containsKey(spaceIdA), isTrue);
+    expect(memory.containsKey(spaceIdB), isTrue);
     final disk = await store.load();
-    expect(disk.containsKey(_spaceA), isTrue);
-    expect(disk.containsKey(_spaceB), isTrue);
+    expect(disk.containsKey(spaceIdA), isTrue);
+    expect(disk.containsKey(spaceIdB), isTrue);
+  });
+
+  group('ルームから退出', () {
+    Future<void> openMenu(WidgetTester tester, String name) async {
+      await tester.tap(find.text(name), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> confirmLeave(WidgetTester tester, String name) async {
+      expect(find.text(l10n.roomLeave), findsOneWidget);
+      await tester.tap(find.text(l10n.roomLeave));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text(l10n.roomLeaveConfirmTitle), findsOneWidget);
+      expect(find.text(l10n.roomLeaveConfirmBody(name)), findsOneWidget);
+      await tester.tap(find.text(l10n.roomLeaveAction));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('スペース内の参加済みテキストルームを右クリックして退出できる', (tester) async {
+      final room = joinedRoom(roomIdA, '参加済みルーム');
+      when(() => room.leave()).thenAnswer((_) async {});
+      final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+      final client = clientWith({spaceIdA: space, roomIdA: room});
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: spaceIdA,
+        prepare: (container) =>
+            container.read(navProvider.notifier).openRoom(roomIdA),
+      );
+
+      await openMenu(tester, '参加済みルーム');
+      await confirmLeave(tester, '参加済みルーム');
+
+      verify(() => room.leave()).called(1);
+      final nav = container.read(navProvider);
+      expect(nav.roomId, isNull);
+      expect(nav.mainView, MainView.chat);
+      expect(nav.lastRoomBySpace.containsKey(spaceIdA), isFalse);
+    });
+
+    testWidgets('スペース内の参加済みボイスルームを右クリックして退出できる', (tester) async {
+      final room = joinedRoom(roomIdA, '参加済みボイス', voice: true);
+      when(() => room.leave()).thenAnswer((_) async {});
+      final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+      final client = clientWith({spaceIdA: space, roomIdA: room});
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: spaceIdA,
+        prepare: (container) => container
+            .read(navProvider.notifier)
+            .openRoom(roomIdA, view: MainView.voice),
+        overrides: [
+          roomVoiceParticipantsProvider(roomIdA)
+              .overrideWith((ref) => Stream.value(const [])),
+        ],
+      );
+
+      await openMenu(tester, '参加済みボイス');
+      await confirmLeave(tester, '参加済みボイス');
+
+      verify(() => room.leave()).called(1);
+      final nav = container.read(navProvider);
+      expect(nav.roomId, isNull);
+      expect(nav.mainView, MainView.chat);
+    });
+
+    testWidgets('未参加ルームでは右クリック・長押ししても退出メニューを出さない', (tester) async {
+      final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdB, 'a')]);
+      final client = clientWith({spaceIdA: space});
+      when(() => client.joinRoom(any(), via: any(named: 'via')))
+          .thenAnswer((_) async => const RoomId(roomIdB));
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: {
+          spaceIdA: {roomIdB: const SpaceRoomInfo(id: roomIdB, name: '未参加ルーム')},
+        },
+        spaceId: spaceIdA,
+      );
+
+      await openMenu(tester, '未参加ルーム');
+      expect(find.text(l10n.roomLeave), findsNothing);
+
+      await tester.longPress(find.text('未参加ルーム'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.roomLeave), findsNothing);
+      verifyNever(() => client.joinRoom(any(), via: any(named: 'via')));
+      final nav = container.read(navProvider);
+      expect(nav.spaceId, spaceIdA);
+      expect(nav.roomId, isNull);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('別ルームを退出しても現在のルームは維持し、履歴のみ削除する', (tester) async {
+      final room1 = joinedRoom(roomIdA, '参加済み A');
+      final room2 = joinedRoom(roomIdB, '参加済み B');
+      when(() => room1.leave()).thenAnswer((_) async {});
+      final space = spaceRoom(spaceIdA, 'スペース A', [
+        spaceChild(roomIdA, 'a'),
+        spaceChild(roomIdB, 'b'),
+      ]);
+      final client = clientWith({
+        spaceIdA: space,
+        roomIdA: room1,
+        roomIdB: room2,
+      });
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: spaceIdA,
+        prepare: (container) {
+          final nav = container.read(navProvider.notifier);
+          nav.openRoom(roomIdA, view: MainView.voice, spaceId: spaceIdB);
+          nav.openRoom(roomIdB, view: MainView.voice, spaceId: spaceIdA);
+        },
+      );
+
+      await openMenu(tester, '参加済み A');
+      await confirmLeave(tester, '参加済み A');
+
+      verify(() => room1.leave()).called(1);
+      final nav = container.read(navProvider);
+      expect(nav.spaceId, spaceIdA);
+      expect(nav.roomId, roomIdB);
+      expect(nav.mainView, MainView.voice);
+      expect(nav.lastRoomBySpace.containsKey(spaceIdB), isFalse);
+      expect(nav.lastRoomBySpace[spaceIdA], roomIdB);
+      expect(nav.lastViewBySpace.containsKey(spaceIdB), isFalse);
+      expect(nav.lastViewBySpace[spaceIdA], MainView.voice);
+    });
+
+    testWidgets('ホーム一覧の DM とその他のルームを右クリックして退出できる', (tester) async {
+      final dm = joinedRoom('!dm:example.org', 'ダイレクト');
+      when(() => dm.isDirectChat).thenReturn(true);
+      when(() => dm.leave()).thenAnswer((_) async {});
+      final other = joinedRoom(roomIdA, 'その他のルーム');
+      when(() => other.leave()).thenAnswer((_) async {});
+      final invite = joinedRoom(roomIdB, '招待ルーム');
+      when(() => invite.membership).thenReturn(Membership.invite);
+      final client = clientWith(
+        {'!dm:example.org': dm, roomIdA: other, roomIdB: invite},
+        allRooms: [dm, other, invite],
+      );
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: null,
+        prepare: (container) =>
+            container.read(navProvider.notifier).openRoom('!dm:example.org'),
+      );
+
+      await openMenu(tester, 'ダイレクト');
+      await confirmLeave(tester, 'ダイレクト');
+      verify(() => dm.leave()).called(1);
+      expect(container.read(navProvider).roomId, isNull);
+
+      container.read(navProvider.notifier).openRoom(roomIdA);
+      await tester.pump();
+      await openMenu(tester, 'その他のルーム');
+      await confirmLeave(tester, 'その他のルーム');
+      verify(() => other.leave()).called(1);
+      expect(container.read(navProvider).roomId, isNull);
+    });
+
+    testWidgets('ホーム一覧の招待中ルームでは退出メニューを出さない', (tester) async {
+      final invite = joinedRoom(roomIdB, '招待ルーム');
+      when(() => invite.membership).thenReturn(Membership.invite);
+      final client = clientWith({roomIdB: invite}, allRooms: [invite]);
+      when(() => client.joinRoom(any(), via: any(named: 'via')))
+          .thenAnswer((_) async => const RoomId(roomIdB));
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: null,
+      );
+
+      await openMenu(tester, '招待ルーム');
+      expect(find.text(l10n.roomLeave), findsNothing);
+
+      await tester.longPress(find.text('招待ルーム'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.roomLeave), findsNothing);
+      verifyNever(() => client.joinRoom(any(), via: any(named: 'via')));
+      final nav = container.read(navProvider);
+      expect(nav.spaceId, isNull);
+      expect(nav.roomId, isNull);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('通話中のボイスルーム退出では先に通話を切断し、完了後に room.leave を呼ぶ', (tester) async {
+      final room = joinedRoom(roomIdA, '参加済みボイス', voice: true);
+      final vc = MockVoiceController();
+      final leaveCompleter = Completer<void>();
+      final order = <String>[];
+      when(() => vc.leave()).thenAnswer((_) {
+        order.add('voice');
+        return leaveCompleter.future;
+      });
+      when(() => room.leave()).thenAnswer((_) async {
+        order.add('room');
+      });
+      final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+      final client = clientWith({spaceIdA: space, roomIdA: room});
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: spaceIdA,
+        callState: const VoiceCallState(
+          roomId: roomIdA,
+          status: VoiceConnectionStatus.connected,
+        ),
+        prepare: (container) => container
+            .read(navProvider.notifier)
+            .openRoom(roomIdA, view: MainView.voice),
+        overrides: [
+          voiceControllerProvider.overrideWithValue(vc),
+          audioSettingsProvider.overrideWith(FixedAudioSettingsNotifier.new),
+          roomVoiceParticipantsProvider(roomIdA)
+              .overrideWith((ref) => Stream.value(const [])),
+        ],
+      );
+
+      await openMenu(tester, '参加済みボイス');
+      await tester.tap(find.text(l10n.roomLeave));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.roomLeaveAction));
+      await tester.pumpAndSettle();
+
+      verify(() => vc.leave()).called(1);
+      verifyNever(() => room.leave());
+      expect(order, ['voice']);
+
+      leaveCompleter.complete();
+      await tester.pumpAndSettle();
+
+      verify(() => room.leave()).called(1);
+      expect(order, ['voice', 'room']);
+      expect(container.read(navProvider).roomId, isNull);
+    });
+
+    testWidgets('接続失敗状態のボイスルームでも VoiceController.leave を呼んでから退出する', (
+      tester,
+    ) async {
+      final room = joinedRoom(roomIdA, '失敗ボイス', voice: true);
+      when(() => room.leave()).thenAnswer((_) async {});
+      final vc = MockVoiceController();
+      when(() => vc.leave()).thenAnswer((_) async {});
+      final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+      final client = clientWith({spaceIdA: space, roomIdA: room});
+
+      final container = await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: spaceIdA,
+        callState: const VoiceCallState(
+          roomId: roomIdA,
+          status: VoiceConnectionStatus.failed,
+          error: '接続に失敗しました',
+        ),
+        prepare: (container) => container
+            .read(navProvider.notifier)
+            .openRoom(roomIdA, view: MainView.voice),
+        overrides: [
+          voiceControllerProvider.overrideWithValue(vc),
+          audioSettingsProvider.overrideWith(FixedAudioSettingsNotifier.new),
+          roomVoiceParticipantsProvider(roomIdA)
+              .overrideWith((ref) => Stream.value(const [])),
+        ],
+      );
+
+      await openMenu(tester, '失敗ボイス');
+      await confirmLeave(tester, '失敗ボイス');
+
+      verify(() => vc.leave()).called(1);
+      verify(() => room.leave()).called(1);
+      expect(container.read(navProvider).roomId, isNull);
+    });
+
+    testWidgets('モバイルの長押しでも退出メニューを開く', (tester) async {
+      final room = joinedRoom(roomIdA, '参加済みルーム');
+      final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+      final client = clientWith({spaceIdA: space, roomIdA: room});
+
+      await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: spaceIdA,
+      );
+
+      await tester.longPress(find.text('参加済みルーム'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.roomLeave), findsOneWidget);
+    });
+
+    testWidgets('ボイス参加者の音量メニューとルーム退出メニューは干渉しない', (tester) async {
+      final room = joinedRoom(roomIdA, '参加済みボイス', voice: true);
+      final vc = MockVoiceController();
+      when(() => vc.leave()).thenAnswer((_) async {});
+      when(() => vc.setParticipantVolume(any(), any(), any()))
+          .thenAnswer((_) async {});
+      when(() => vc.setParticipantNoiseSuppression(any(), any(), any()))
+          .thenAnswer((_) async {});
+      const participant = VoiceParticipant(
+        userId: '@alice:example.org',
+        deviceId: 'DEV1',
+        displayName: 'Alice',
+      );
+      final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
+      final client = clientWith({spaceIdA: space, roomIdA: room});
+
+      await pumpSidebar(
+        tester,
+        client: client,
+        hierarchies: const {},
+        spaceId: spaceIdA,
+        callState: const VoiceCallState(
+          roomId: roomIdA,
+          status: VoiceConnectionStatus.connected,
+        ),
+        overrides: [
+          voiceControllerProvider.overrideWithValue(vc),
+          audioSettingsProvider.overrideWith(FixedAudioSettingsNotifier.new),
+          roomVoiceParticipantsProvider(roomIdA)
+              .overrideWith((ref) => Stream.value(const [participant])),
+        ],
+      );
+
+      await tester.tap(
+        find.byType(VoiceParticipantRow),
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ParticipantVolumePopover), findsOneWidget);
+
+      Navigator.of(tester.element(find.byType(ParticipantVolumePopover))).pop();
+      await tester.pumpAndSettle();
+
+      await openMenu(tester, '参加済みボイス');
+      expect(find.text(l10n.roomLeave), findsOneWidget);
+    });
   });
 }

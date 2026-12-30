@@ -331,23 +331,30 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
       if (!next.isEmpty) _focus.requestFocus();
     });
 
-    final panel = DropTarget(
-      onDragEntered: (_) {
-        if (ref.read(composerUiProvider(_key)).sending) return;
-        _ui.setDragging(true);
-      },
-      onDragExited: (_) => _ui.setDragging(false),
-      onDragDone: (details) {
-        _ui.setDragging(false);
-        if (ref.read(composerUiProvider(_key)).sending) return;
-        unawaited(widget.onDrop(details));
-      },
-      child: _buildPanel(
-        context,
-        target: target,
-        ui: ui,
-        chatSettings: chatSettings,
-        isMobile: isMobile,
+    // ヘッダー・ツールバー・候補リスト・余白等を含むパネル全体を入力欄の
+    // タップ領域に含め、パネル外（デスクトップの背景など）のタップだけで
+    // フォーカスを外す。behavior を opaque にして余白も領域内として扱う。
+    final panel = TapRegion(
+      groupId: EditableText,
+      behavior: HitTestBehavior.opaque,
+      child: DropTarget(
+        onDragEntered: (_) {
+          if (ref.read(composerUiProvider(_key)).sending) return;
+          _ui.setDragging(true);
+        },
+        onDragExited: (_) => _ui.setDragging(false),
+        onDragDone: (details) {
+          _ui.setDragging(false);
+          if (ref.read(composerUiProvider(_key)).sending) return;
+          unawaited(widget.onDrop(details));
+        },
+        child: _buildPanel(
+          context,
+          target: target,
+          ui: ui,
+          chatSettings: chatSettings,
+          isMobile: isMobile,
+        ),
       ),
     );
 
@@ -425,6 +432,9 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                             textAlignVertical: TextAlignVertical.top,
                             keyboardType: TextInputType.multiline,
                             textInputAction: TextInputAction.newline,
+                            // モバイルのタッチでもパネル外タップでフォーカスと
+                            // IME を閉じる。
+                            onTapOutside: (_) => _focus.unfocus(),
                             style: TextStyle(
                               fontSize: 14,
                               color: colors.text,

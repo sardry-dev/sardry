@@ -13,6 +13,7 @@ import '../../app/widgets/mv_avatar.dart';
 import '../../app/widgets/mv_card.dart';
 import '../../core/client_manager.dart';
 import '../chat/unread_badges.dart';
+import '../spaces/room_leave_action.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_tree.dart';
 import 'sidebar_tile.dart';
@@ -55,6 +56,11 @@ class HomeList extends ConsumerWidget {
       return SidebarTile(
         selected: selected,
         onTap: () => open(r),
+        onContextMenu: r.membership == Membership.join
+            ? (position) => unawaited(
+                showRoomContextMenu(context, ref, room: r, position: position),
+              )
+            : null,
         unreadDot: u.unread && !selected,
         leading: dm
             ? MvAvatar(

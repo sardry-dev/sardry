@@ -788,7 +788,24 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatThreadReplyContext => 'スレッドの返信';
 
   @override
-  String get chatDisplaySettings => '表示設定';
+  String get roomSettings => 'ルーム設定';
+
+  @override
+  String get roomLeave => 'ルームから退出';
+
+  @override
+  String get roomLeaveFailed => 'ルームから退出できませんでした';
+
+  @override
+  String get roomLeaveConfirmTitle => 'ルームから退出しますか？';
+
+  @override
+  String roomLeaveConfirmBody(String roomName) {
+    return '「$roomName」から退出します。招待制のルームには、再招待されない限り戻れません。';
+  }
+
+  @override
+  String get roomLeaveAction => '退出';
 
   @override
   String get chatMembers => 'メンバー';

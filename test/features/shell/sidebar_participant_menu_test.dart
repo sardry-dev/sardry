@@ -4,8 +4,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/theme.dart';
+import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/shell/room_sidebar.dart';
 import 'package:sardry/features/shell/voice_participant_row.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
@@ -17,7 +19,16 @@ import 'package:sardry/l10n/generated/app_localizations.dart';
 
 class _MockVoiceController extends Mock implements VoiceController {}
 
+class _MockClient extends Mock implements Client {}
+
 const _roomId = '!voice:example.org';
+
+_MockClient _client() {
+  final client = _MockClient();
+  when(() => client.getRoomById(any())).thenReturn(null);
+  return client;
+}
+
 const _otherRoomId = '!other-voice:example.org';
 
 VoiceParticipant _p(
@@ -45,6 +56,7 @@ Future<void> _pump(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        clientProvider.overrideWithValue(_client()),
         voiceControllerProvider.overrideWithValue(controller),
         voiceCallStateProvider.overrideWith((ref) => Stream.value(call)),
         roomVoiceParticipantsProvider(_roomId)
@@ -319,6 +331,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          clientProvider.overrideWithValue(_client()),
           voiceControllerProvider.overrideWithValue(vc),
           voiceCallStateProvider.overrideWith(
             (ref) => Stream.value(activeCall),

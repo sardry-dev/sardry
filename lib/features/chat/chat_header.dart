@@ -100,7 +100,7 @@ class ChatHeader extends ConsumerWidget {
               MembersToggle(onOpenMembers: compact ? onOpenMembers : null),
               const SizedBox(width: 6),
             ],
-            const ChatSettingsButton(),
+            ChatSettingsButton(room: room),
           ],
         ),
       ),

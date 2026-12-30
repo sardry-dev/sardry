@@ -336,6 +336,105 @@ void main() {
     });
   });
 
+  group('NavController.onRoomLeft', () {
+    late ProviderContainer container;
+    late NavController nav;
+
+    setUp(() {
+      container = ProviderContainer();
+      addTearDown(container.dispose);
+      nav = container.read(navProvider.notifier);
+    });
+
+    test('現在表示中のルームを退出すると選択を外してテキストチャットへ戻す', () {
+      const spaceId = '!space:example.org';
+      const roomId = '!room:example.org';
+      nav.openRoom(roomId, view: MainView.voice, spaceId: spaceId);
+      nav.openThread(r'$root');
+      nav.setThreadList(true);
+
+      nav.onRoomLeft(roomId);
+
+      final state = container.read(navProvider);
+      expect(state.spaceId, spaceId);
+      expect(state.roomId, isNull);
+      expect(state.mainView, MainView.chat);
+      expect(state.threadRootId, isNull);
+      expect(state.rightPanel, RightPanel.members);
+      expect(state.showVoiceChatPane, isFalse);
+      expect(state.showThreadList, isFalse);
+      expect(state.lastRoomBySpace.containsKey(spaceId), isFalse);
+      expect(state.lastViewBySpace.containsKey(spaceId), isFalse);
+    });
+
+    test('複数スペースの履歴に同じルームがある場合はすべてのキーを削除する', () {
+      const roomId = '!room:example.org';
+      const otherRoomId = '!other:example.org';
+      const spaceA = '!space-a:example.org';
+      const spaceB = '!space-b:example.org';
+      const spaceC = '!space-c:example.org';
+      const spaceD = '!space-d:example.org';
+      nav.openRoom(roomId, spaceId: spaceA, view: MainView.voice);
+      nav.openRoom(roomId, spaceId: spaceB);
+      nav.openRoom(roomId, spaceId: spaceC, view: MainView.voice);
+      nav.openRoom(otherRoomId, spaceId: spaceD, view: MainView.voice);
+
+      nav.onRoomLeft(roomId);
+
+      final state = container.read(navProvider);
+      expect(state.lastRoomBySpace.containsKey(spaceA), isFalse);
+      expect(state.lastRoomBySpace.containsKey(spaceB), isFalse);
+      expect(state.lastRoomBySpace.containsKey(spaceC), isFalse);
+      expect(state.lastRoomBySpace[spaceD], otherRoomId);
+      expect(state.lastViewBySpace.containsKey(spaceA), isFalse);
+      expect(state.lastViewBySpace.containsKey(spaceB), isFalse);
+      expect(state.lastViewBySpace.containsKey(spaceC), isFalse);
+      expect(state.lastViewBySpace[spaceD], MainView.voice);
+    });
+
+    test('退出したルームに対応する lastViewBySpace だけを削除する', () {
+      const roomId = '!room:example.org';
+      const otherRoomId = '!other:example.org';
+      const spaceA = '!space-a:example.org';
+      const spaceB = '!space-b:example.org';
+      nav.openRoom(roomId, spaceId: spaceA, view: MainView.voice);
+      nav.openRoom(otherRoomId, spaceId: spaceB, view: MainView.chat);
+      nav.setMainView(MainView.voice);
+
+      nav.onRoomLeft(roomId);
+
+      final state = container.read(navProvider);
+      expect(state.lastRoomBySpace[spaceB], otherRoomId);
+      expect(state.lastViewBySpace.containsKey(spaceA), isFalse);
+      expect(state.lastViewBySpace[spaceB], MainView.voice);
+    });
+
+    test('別スペースの履歴のみ削除し、非表示ルーム退出時は現在画面を維持する', () {
+      const roomId = '!room:example.org';
+      const currentRoomId = '!current:example.org';
+      const spaceA = '!space-a:example.org';
+      const spaceB = '!space-b:example.org';
+      nav.openRoom(roomId, spaceId: spaceA, view: MainView.voice);
+      nav.openRoom(currentRoomId, spaceId: spaceB, view: MainView.voice);
+      nav.openThread(r'$root');
+      nav.setThreadList(true);
+
+      nav.onRoomLeft(roomId);
+
+      final state = container.read(navProvider);
+      expect(state.spaceId, spaceB);
+      expect(state.roomId, currentRoomId);
+      expect(state.mainView, MainView.voice);
+      expect(state.threadRootId, r'$root');
+      expect(state.rightPanel, RightPanel.thread);
+      expect(state.showThreadList, isTrue);
+      expect(state.lastRoomBySpace.containsKey(spaceA), isFalse);
+      expect(state.lastRoomBySpace[spaceB], currentRoomId);
+      expect(state.lastViewBySpace.containsKey(spaceA), isFalse);
+      expect(state.lastViewBySpace[spaceB], MainView.voice);
+    });
+  });
+
   group('resolveStartupNavLocation', () {
     test('参加中のスペースとルームはそのまま復元する', () {
       final space = _room('!space:example.org', isSpace: true);

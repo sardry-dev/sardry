@@ -123,6 +123,7 @@ void main() {
     controller = _MockVoiceController();
 
     when(() => room.id).thenReturn(const RoomId(roomId));
+    when(() => room.membership).thenReturn(Membership.join);
     when(() => room.getLocalizedDisplayname()).thenReturn('雑談ボイス');
     when(() => room.isUnread).thenReturn(false);
     when(() => room.hasNewMessages).thenReturn(false);

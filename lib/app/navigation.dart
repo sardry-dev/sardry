@@ -438,6 +438,42 @@ class NavController extends Notifier<NavState> {
   void setThreadPaneWidth(double width) =>
       state = state.copyWith(threadPaneWidth: clampThreadPaneWidth(width));
 
+  /// ルームから退出したときに、そのルームを指す履歴と現在の選択を整理する。
+  ///
+  /// 現在開いているルームなら選択を外してテキストチャットへ戻す。
+  /// 別のルームを開いている場合は現在の画面を維持し、履歴だけを更新する。
+  void onRoomLeft(String roomId) {
+    final removedKeys = <String>{
+      for (final entry in state.lastRoomBySpace.entries)
+        if (entry.value == roomId) entry.key,
+    };
+    final lastRoomBySpace = {
+      for (final entry in state.lastRoomBySpace.entries)
+        if (!removedKeys.contains(entry.key)) entry.key: entry.value,
+    };
+    final lastViewBySpace = {
+      for (final entry in state.lastViewBySpace.entries)
+        if (!removedKeys.contains(entry.key)) entry.key: entry.value,
+    };
+    if (state.roomId == roomId) {
+      state = state.copyWith(
+        roomId: null,
+        mainView: MainView.chat,
+        threadRootId: null,
+        rightPanel: RightPanel.members,
+        showVoiceChatPane: false,
+        showThreadList: false,
+        lastRoomBySpace: lastRoomBySpace,
+        lastViewBySpace: lastViewBySpace,
+      );
+    } else {
+      state = state.copyWith(
+        lastRoomBySpace: lastRoomBySpace,
+        lastViewBySpace: lastViewBySpace,
+      );
+    }
+  }
+
   /// ルームから退出した・ルームが消えたときに選択を外す。
   void clearRoom() => state = state.copyWith(
     roomId: null,

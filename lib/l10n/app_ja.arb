@@ -618,9 +618,34 @@
   "@chatThreadReplyContext": {
     "description": "メインタイムラインにインライン表示されたスレッド返信の元スレッドラベル"
   },
-  "chatDisplaySettings": "表示設定",
-  "@chatDisplaySettings": {
-    "description": "チャットの表示設定メニューのボタン"
+  "roomSettings": "ルーム設定",
+  "@roomSettings": {
+    "description": "ルームの設定メニューのボタン"
+  },
+  "roomLeave": "ルームから退出",
+  "@roomLeave": {
+    "description": "ルームから退出するメニュー項目"
+  },
+  "roomLeaveFailed": "ルームから退出できませんでした",
+  "@roomLeaveFailed": {
+    "description": "ルームの退出が例外で失敗したときのスナックバー"
+  },
+  "roomLeaveConfirmTitle": "ルームから退出しますか？",
+  "@roomLeaveConfirmTitle": {
+    "description": "ルームから退出する確認ダイアログのタイトル"
+  },
+  "roomLeaveConfirmBody": "「{roomName}」から退出します。招待制のルームには、再招待されない限り戻れません。",
+  "@roomLeaveConfirmBody": {
+    "description": "ルームから退出する確認ダイアログの本文",
+    "placeholders": {
+      "roomName": {
+        "type": "String"
+      }
+    }
+  },
+  "roomLeaveAction": "退出",
+  "@roomLeaveAction": {
+    "description": "ルームから退出する確認ダイアログの確定ボタン"
   },
   "chatMembers": "メンバー",
   "chatTimelineLoadFailed": "読み込めません: {error}",

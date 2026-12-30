@@ -12,6 +12,7 @@ import '../../../app/l10n.dart';
 import '../../../app/responsive.dart';
 import '../../../app/theme.dart';
 import '../../../core/client_manager.dart';
+import '../../chat/chat_settings_button.dart';
 import '../../chat/members_toggle.dart';
 import '../audio_settings.dart';
 import '../broadcast_settings.dart';
@@ -142,6 +143,10 @@ class VoiceRoomView extends ConsumerWidget {
                 if (isDesktop) ...[
                   const SizedBox(width: 6),
                   MembersToggle(onOpenMembers: compact ? onOpenMembers : null),
+                ],
+                if (room.membership == Membership.join) ...[
+                  const SizedBox(width: 6),
+                  ChatSettingsButton(room: room, showDisplaySettings: false),
                 ],
               ],
             ),

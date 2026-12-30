@@ -293,6 +293,8 @@ class _ComposerState extends ConsumerState<Composer> {
             maxLines: 8,
             keyboardType: TextInputType.multiline,
             textInputAction: TextInputAction.newline,
+            // モバイルのタッチでも入力欄外タップでフォーカスと IME を閉じる。
+            onTapOutside: (_) => _focus.unfocus(),
             style: TextStyle(fontSize: 14, color: colors.text),
             decoration: InputDecoration(
               hintText: canSend
@@ -375,23 +377,30 @@ class _ComposerState extends ConsumerState<Composer> {
       ),
     );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (ui.mentionCandidates.isNotEmpty)
-          MentionList(
-            candidates: ui.mentionCandidates,
-            selected: ui.mentionIndex,
-            onSelect: _insertMention,
+    // Composer 内のボタン・メンション候補・添付ストリップ・余白等のタップでは
+    // 入力欄の onTapOutside が発火しないようにまとめてタップ領域に含める。
+    // behavior を opaque にして、子がヒットしない余白も領域内として扱う。
+    return TapRegion(
+      groupId: EditableText,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (ui.mentionCandidates.isNotEmpty)
+            MentionList(
+              candidates: ui.mentionCandidates,
+              selected: ui.mentionIndex,
+              onSelect: _insertMention,
+            ),
+          DropTarget(
+            onDragEntered: (_) => _ui.setDragging(true),
+            onDragExited: (_) => _ui.setDragging(false),
+            onDragDone: (d) => unawaited(_onDrop(d)),
+            child: box,
           ),
-        DropTarget(
-          onDragEntered: (_) => _ui.setDragging(true),
-          onDragExited: (_) => _ui.setDragging(false),
-          onDragDone: (d) => unawaited(_onDrop(d)),
-          child: box,
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1471,11 +1471,41 @@ abstract class AppLocalizations {
   /// **'スレッドの返信'**
   String get chatThreadReplyContext;
 
-  /// チャットの表示設定メニューのボタン
+  /// ルームの設定メニューのボタン
   ///
   /// In ja, this message translates to:
-  /// **'表示設定'**
-  String get chatDisplaySettings;
+  /// **'ルーム設定'**
+  String get roomSettings;
+
+  /// ルームから退出するメニュー項目
+  ///
+  /// In ja, this message translates to:
+  /// **'ルームから退出'**
+  String get roomLeave;
+
+  /// ルームの退出が例外で失敗したときのスナックバー
+  ///
+  /// In ja, this message translates to:
+  /// **'ルームから退出できませんでした'**
+  String get roomLeaveFailed;
+
+  /// ルームから退出する確認ダイアログのタイトル
+  ///
+  /// In ja, this message translates to:
+  /// **'ルームから退出しますか？'**
+  String get roomLeaveConfirmTitle;
+
+  /// ルームから退出する確認ダイアログの本文
+  ///
+  /// In ja, this message translates to:
+  /// **'「{roomName}」から退出します。招待制のルームには、再招待されない限り戻れません。'**
+  String roomLeaveConfirmBody(String roomName);
+
+  /// ルームから退出する確認ダイアログの確定ボタン
+  ///
+  /// In ja, this message translates to:
+  /// **'退出'**
+  String get roomLeaveAction;
 
   /// No description provided for @chatMembers.
   ///

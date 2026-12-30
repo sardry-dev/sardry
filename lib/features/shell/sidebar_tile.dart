@@ -14,6 +14,7 @@ class SidebarTile extends StatelessWidget {
     required this.title,
     this.trailing = const [],
     this.unreadDot = false,
+    this.onContextMenu,
   });
 
   final bool selected;
@@ -23,9 +24,56 @@ class SidebarTile extends StatelessWidget {
   final List<Widget> trailing;
   final bool unreadDot;
 
+  /// 右クリック（モバイルは長押し）でメニューを開くコールバック。
+  final void Function(Offset globalPosition)? onContextMenu;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final contextMenu = onContextMenu;
+
+    Widget tile = InkWell(
+      borderRadius: MvRadius.brMd,
+      hoverColor: colors.hover,
+      onTap: onTap,
+      child: SizedBox(
+        height: 34,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 10,
+              child: unreadDot
+                  ? Center(
+                      child: Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: colors.accentBright,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+            SizedBox(width: 18, child: Center(child: leading)),
+            const SizedBox(width: 8),
+            Expanded(child: title),
+            for (final t in trailing) ...[t, const SizedBox(width: 6)],
+            const SizedBox(width: 4),
+          ],
+        ),
+      ),
+    );
+    tile = GestureDetector(
+      onSecondaryTapDown: contextMenu == null
+          ? null
+          : (details) => contextMenu(details.globalPosition),
+      // メニューがない行でも長押しをタップとして扱わない。
+      onLongPressStart: contextMenu == null
+          ? (_) {}
+          : (details) => contextMenu(details.globalPosition),
+      child: tile,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
@@ -43,38 +91,7 @@ class SidebarTile extends StatelessWidget {
                   style: BorderStyle.none,
                 ),
         ),
-        child: InkWell(
-          borderRadius: MvRadius.brMd,
-          hoverColor: colors.hover,
-          onTap: onTap,
-          child: SizedBox(
-            height: 34,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 10,
-                  child: unreadDot
-                      ? Center(
-                          child: Container(
-                            width: 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: colors.accentBright,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        )
-                      : null,
-                ),
-                SizedBox(width: 18, child: Center(child: leading)),
-                const SizedBox(width: 8),
-                Expanded(child: title),
-                for (final t in trailing) ...[t, const SizedBox(width: 6)],
-                const SizedBox(width: 4),
-              ],
-            ),
-          ),
-        ),
+        child: tile,
       ),
     );
   }

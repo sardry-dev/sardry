@@ -14,6 +14,15 @@ Future<void> pushImagePreviewRoute(
 }) {
   final route = ModalRoute.of(context);
   if (route == null || !route.isCurrent) return Future<void>.value();
+  // プレビューを閉じた後に背後の入力欄へフォーカスが復元されて IME が
+  // 再表示されないよう、テキスト入力にフォーカスがある場合だけ push 前に
+  // 明示的にフォーカスを外す（Issue #226）。ボタン等のフォーカス履歴は
+  // 消さない。
+  final focus = FocusManager.instance.primaryFocus;
+  if (focus != null &&
+      focus.context?.findAncestorStateOfType<EditableTextState>() != null) {
+    focus.unfocus();
+  }
   return Navigator.of(context, rootNavigator: true).push<void>(
     PageRouteBuilder<void>(
       settings: RouteSettings(name: routeName),
