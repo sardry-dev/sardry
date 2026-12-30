@@ -234,7 +234,11 @@ Future<RoomId> joinRoomAndWait(
 /// 未参加の子スペース（カテゴリ）配下のルームは、その子スペースの
 /// メンバーシップが参加条件になっている（restricted）ため、先に親へ参加する。
 /// 親への参加に失敗しても（public なルーム等）子の参加は試みる。
-Future<RoomId> joinRoom(Client client, RoomEntry entry) async {
+Future<RoomId> joinRoom(
+  Client client,
+  RoomEntry entry, {
+  JoinViaSource? viaSource,
+}) async {
   final parentSpaceId = entry.parentSpaceId;
   final parentResolved = parentSpaceId == null
       ? null
@@ -264,7 +268,11 @@ Future<RoomId> joinRoom(Client client, RoomEntry entry) async {
       );
     }
   }
-  final resolved = resolveJoinViaDetail(entry.roomId, entry.via);
+  final resolved = resolveJoinViaDetail(
+    entry.roomId,
+    entry.via,
+    nonEmptySource: viaSource ?? JoinViaSource.spaceChild,
+  );
   return joinRoomAndWait(
     client,
     entry.roomId,

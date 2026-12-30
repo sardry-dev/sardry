@@ -200,6 +200,9 @@ Future<void> openRoomLink(
             parentSpaceJoined: false,
             parentSpaceVia: tap.p,
           ),
+          viaSource: normalizeSpaceVia(link.via).isNotEmpty
+              ? JoinViaSource.explicit
+              : null,
         );
         if (context.mounted &&
             tap.id != null &&
