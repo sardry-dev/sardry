@@ -11,6 +11,7 @@ import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/ui_action.dart';
 import '../../app/widgets/mv_card.dart';
+import '../spaces/space_actions.dart';
 
 class InviteView extends ConsumerWidget {
   const InviteView({super.key, required this.room});
@@ -53,7 +54,7 @@ class InviteView extends ConsumerWidget {
                   onPressed: () => unawaited(
                     runUiAction(
                       context,
-                      () => room.join(),
+                      () => joinInvitedRoom(room),
                       errorMessage: l10n.chatJoinRoomFailed,
                     ),
                   ),

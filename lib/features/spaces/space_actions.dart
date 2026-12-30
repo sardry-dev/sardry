@@ -281,6 +281,36 @@ Future<RoomId> joinRoom(Client client, RoomEntry entry) async {
   );
 }
 
+/// 招待されているルームに参加する（診断ログ付き）。
+Future<void> joinInvitedRoom(Room room) async {
+  String? canonicalAlias;
+  try {
+    final alias = room.canonicalAlias;
+    if (alias.isNotEmpty) canonicalAlias = alias;
+  } catch (_) {
+    // モック等で未スタブの場合は null 扱い。
+  }
+  final attemptContext = formatJoinAttemptLogForClient(
+    room.client,
+    room.id,
+    rawVia: const [],
+    resolvedVia: null,
+    viaSource: JoinViaSource.none,
+    canonicalAlias: canonicalAlias,
+  );
+  log('spaces').info('招待ルームに参加します: $attemptContext');
+  try {
+    await room.join();
+  } catch (e, s) {
+    log('spaces').warning(
+      '招待ルーム参加 API が失敗しました: $attemptContext detail=${formatJoinErrorDetail(e)}',
+      null,
+      s,
+    );
+    rethrow;
+  }
+}
+
 /// スペース階層 API の 1 ページあたりの取得件数。
 const spaceHierarchyPageLimit = 200;
 

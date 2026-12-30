@@ -939,5 +939,41 @@ void main() {
       expect(parentWarning.message, contains('errcode=M_FORBIDDEN'));
       expect(parentWarning.stackTrace, isNotNull);
     });
+
+    test('joinInvitedRoom は INFO/WARNING 診断ログを出力して例外を再送出する', () async {
+      final room = _MockRoom();
+      when(() => room.client).thenReturn(client);
+      when(() => room.id).thenReturn(const RoomId(_roomId));
+      when(() => room.canonicalAlias)
+          .thenReturn(const RoomAlias('#invited:example.org'));
+      when(() => room.membership).thenReturn(Membership.invite);
+      when(() => client.getRoomById(const RoomId(_roomId))).thenReturn(room);
+      final error = MatrixException.fromJson({
+        'errcode': 'M_BAD_JSON',
+        'error': 'M_BAD_JSON: Event does not have an origin server name.',
+      });
+      when(() => room.join()).thenThrow(error);
+      final records = <lg.LogRecord>[];
+      final logSub = lg.Logger.root.onRecord.listen(records.add);
+      addTearDown(logSub.cancel);
+
+      await expectLater(joinInvitedRoom(room), throwsA(same(error)));
+
+      final spacesLogs = records
+          .where((r) => r.loggerName == 'spaces')
+          .toList();
+      expect(spacesLogs, hasLength(2));
+      expect(spacesLogs[0].level, lg.Level.INFO);
+      expect(spacesLogs[0].message, contains('roomId=$_roomId'));
+      expect(
+        spacesLogs[0].message,
+        contains('canonicalAlias=#invited:example.org'),
+      );
+      expect(spacesLogs[0].message, contains('localMembership=invite'));
+      expect(spacesLogs[1].level, lg.Level.WARNING);
+      expect(spacesLogs[1].message, contains('errcode=M_BAD_JSON'));
+      expect(spacesLogs[1].error, isNull);
+      expect(spacesLogs[1].stackTrace, isNotNull);
+    });
   });
 }
