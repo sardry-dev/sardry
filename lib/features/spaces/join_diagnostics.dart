@@ -89,12 +89,8 @@ final _sensitiveKeyPattern = RegExp(
   r'''(?<![A-Za-z0-9_.-])("([^"\r\n]+)"|'([^'\r\n]+)'|([A-Za-z0-9_.-]+))(\s*[:=]\s*)''',
   caseSensitive: false,
 );
-final _sensitiveTextPattern = RegExp(
-  r'''(?<![A-Za-z0-9_.-])("([^"\r\n]+)"|'([^'\r\n]+)'|([A-Za-z0-9_.-]+))(\s*[:=]\s*)("((?:\\.|[^"\\\r\n])*)"|'((?:\\.|[^'\\\r\n])*)'|((?:bearer\s+|basic\s+)?(?:\\.|[^\s&,;'"<>()\[\]{}\\])+))''',
-  caseSensitive: false,
-);
 final _bearerPattern = RegExp(
-  r'''\b(bearer)\s+[A-Za-z0-9._~+/=-]+''',
+  r'''\b(bearer)\s+(?:(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|\\"(?:\\.|[^"\\\r\n])*\\"|\\'(?:\\.|[^'\\\r\n])*\\'|["'][^\s]*|[A-Za-z0-9._~+/=-]+)[^\s&,;'"<>()\[\]{}]*)''',
   caseSensitive: false,
 );
 final _alreadyMaskedBearerPattern = RegExp(
@@ -112,6 +108,211 @@ Match? _nextSensitiveMatch(String text, int start, int limit) {
     cursor = match.start + 1;
   }
   return null;
+}
+
+const _openBracketClosers = <int, int>{
+  0x5b: 0x5d, // [
+  0x7b: 0x7d, // {
+  0x28: 0x29, // (
+  0x3c: 0x3e, // <
+};
+
+bool _isDiagnosticWhitespace(int codeUnit) =>
+    codeUnit <= 0x20 || (codeUnit >= 0x7f && codeUnit <= 0xa0);
+
+bool _isQuoteCodeUnit(int codeUnit) => codeUnit == 0x22 || codeUnit == 0x27;
+
+bool _isUnquotedValueDelimiter(int codeUnit) {
+  if (_isDiagnosticWhitespace(codeUnit)) return true;
+  return switch (codeUnit) {
+    0x26 || 0x2c || 0x3b => true, // & , ;
+    0x22 || 0x27 => true, // " '
+    0x28 || 0x29 => true, // ( )
+    0x3c || 0x3e => true, // < >
+    0x5b || 0x5d => true, // [ ]
+    0x7b || 0x7d => true, // { }
+    _ => false,
+  };
+}
+
+int _scanBackslashRun(String text, int start, int limit) {
+  var cursor = start;
+  while (cursor < limit && text.codeUnitAt(cursor) == 0x5c) {
+    cursor++;
+  }
+  return cursor;
+}
+
+int _findClosingQuote(String text, int quoteStart, int limit) {
+  final quote = text.codeUnitAt(quoteStart);
+  var cursor = quoteStart + 1;
+  while (cursor < limit) {
+    final code = text.codeUnitAt(cursor);
+    if (code == 0x5c) {
+      final runEnd = _scanBackslashRun(text, cursor, limit);
+      if (runEnd < limit && _isQuoteCodeUnit(text.codeUnitAt(runEnd))) {
+        cursor = runEnd + 1;
+      } else {
+        cursor = runEnd;
+      }
+      continue;
+    }
+    if (code == quote) return cursor;
+    cursor++;
+  }
+  return -1;
+}
+
+int _findClosingBracket(String text, int start, int limit) {
+  final stack = <int>[];
+  var cursor = start;
+  while (cursor < limit) {
+    final code = text.codeUnitAt(cursor);
+    if (_isQuoteCodeUnit(code)) {
+      final close = _findClosingQuote(text, cursor, limit);
+      if (close < 0) return limit;
+      cursor = close + 1;
+      continue;
+    }
+    if (code == 0x5c) {
+      final runEnd = _scanBackslashRun(text, cursor, limit);
+      if (runEnd < limit && _isQuoteCodeUnit(text.codeUnitAt(runEnd))) {
+        cursor = runEnd + 1;
+      } else {
+        cursor = runEnd;
+      }
+      continue;
+    }
+    final closer = _openBracketClosers[code];
+    if (closer != null) {
+      stack.add(closer);
+    } else if (stack.isNotEmpty && code == stack.last) {
+      stack.removeLast();
+      if (stack.isEmpty) return cursor + 1;
+    }
+    cursor++;
+  }
+  return limit;
+}
+
+int _findEscapedQuoteEnd(String text, int start, int limit) {
+  final openRunEnd = _scanBackslashRun(text, start, limit);
+  if (openRunEnd >= limit || !_isQuoteCodeUnit(text.codeUnitAt(openRunEnd))) {
+    return limit;
+  }
+  final quote = text.codeUnitAt(openRunEnd);
+  var cursor = openRunEnd + 1;
+  while (cursor < limit) {
+    final code = text.codeUnitAt(cursor);
+    if (code == 0x5c) {
+      final runEnd = _scanBackslashRun(text, cursor, limit);
+      if (runEnd < limit && text.codeUnitAt(runEnd) == quote) {
+        return runEnd + 1;
+      }
+      cursor = runEnd;
+      continue;
+    }
+    if (code == quote) return cursor + 1;
+    cursor++;
+  }
+  return limit;
+}
+
+int _scanUnquotedValueEnd(String text, int start, int limit) {
+  var cursor = start;
+  while (cursor < limit) {
+    final code = text.codeUnitAt(cursor);
+    if (code == 0x5c) {
+      cursor = cursor + 1 < limit ? cursor + 2 : limit;
+      continue;
+    }
+    if (_isUnquotedValueDelimiter(code)) break;
+    cursor++;
+  }
+  return cursor;
+}
+
+int _scanToWhitespaceEnd(String text, int start, int limit) {
+  var cursor = start;
+  while (cursor < limit && !_isDiagnosticWhitespace(text.codeUnitAt(cursor))) {
+    cursor++;
+  }
+  return cursor;
+}
+
+int _extendAttachedValueEnd(String text, int start, int limit) {
+  var cursor = start;
+  while (cursor < limit) {
+    final code = text.codeUnitAt(cursor);
+    if (_isDiagnosticWhitespace(code)) break;
+    if (_openBracketClosers.containsKey(code)) {
+      final bracketEnd = _findClosingBracket(text, cursor, limit);
+      if (bracketEnd > cursor) {
+        cursor = bracketEnd;
+        continue;
+      }
+      break;
+    }
+    if (_isUnquotedValueDelimiter(code)) break;
+    if (code == 0x5c) {
+      final runEnd = _scanBackslashRun(text, cursor, limit);
+      if (runEnd < limit && _isQuoteCodeUnit(text.codeUnitAt(runEnd))) {
+        final escapedEnd = _findEscapedQuoteEnd(text, cursor, limit);
+        cursor = escapedEnd > cursor ? escapedEnd : limit;
+      } else {
+        cursor = runEnd;
+      }
+      continue;
+    }
+    cursor++;
+  }
+  return cursor;
+}
+
+bool _matchesScheme(String text, int start, int limit, String scheme) {
+  if (start + scheme.length >= limit) return false;
+  for (var i = 0; i < scheme.length; i++) {
+    final code = text.codeUnitAt(start + i);
+    final expected = scheme.codeUnitAt(i);
+    if (code >= 0x41 && code <= 0x5a) {
+      if (code + 0x20 != expected) return false;
+    } else if (code != expected) {
+      return false;
+    }
+  }
+  return _isDiagnosticWhitespace(text.codeUnitAt(start + scheme.length));
+}
+
+int _scanAuthAwareUnquotedValueEnd(String text, int start, int limit) {
+  String? scheme;
+  if (_matchesScheme(text, start, limit, 'bearer')) {
+    scheme = 'bearer';
+  } else if (_matchesScheme(text, start, limit, 'basic')) {
+    scheme = 'basic';
+  }
+  if (scheme == null) return _scanUnquotedValueEnd(text, start, limit);
+  var cursor = start + scheme.length;
+  while (cursor < limit && _isDiagnosticWhitespace(text.codeUnitAt(cursor))) {
+    cursor++;
+  }
+  if (cursor >= limit) return cursor;
+  final code = text.codeUnitAt(cursor);
+  if (_isQuoteCodeUnit(code)) {
+    final close = _findClosingQuote(text, cursor, limit);
+    if (close < 0) return limit;
+    return _extendAttachedValueEnd(text, close + 1, limit);
+  }
+  if (code == 0x5c) {
+    final runEnd = _scanBackslashRun(text, cursor, limit);
+    if (runEnd < limit && _isQuoteCodeUnit(text.codeUnitAt(runEnd))) {
+      final escapedEnd = _findEscapedQuoteEnd(text, cursor, limit);
+      return escapedEnd >= limit
+          ? limit
+          : _extendAttachedValueEnd(text, escapedEnd, limit);
+    }
+  }
+  final tokenEnd = _scanUnquotedValueEnd(text, cursor, limit);
+  return tokenEnd > cursor ? tokenEnd : cursor;
 }
 
 String _redactSensitiveText(String value) {
@@ -146,45 +347,104 @@ String _redactSensitiveText(String value) {
     final sensitive = _isSensitiveKey(key);
     final quotedStart =
         valueStart < frame.end &&
-        (masked.codeUnitAt(valueStart) == 0x22 ||
-            masked.codeUnitAt(valueStart) == 0x27);
+        _isQuoteCodeUnit(masked.codeUnitAt(valueStart));
     if (!sensitive && !quotedStart) {
       output.write(rawKey);
       output.write(separator);
       index = valueStart;
       continue;
     }
-    final full = _sensitiveTextPattern.matchAsPrefix(masked, match.start);
-    if (full == null || full.end > frame.end) {
+    if (!sensitive) {
+      // 非機密キーの引用符付き値の中も再帰的にスキャンして機密キーを伏せる。
+      final quote = masked.codeUnitAt(valueStart);
+      final close = _findClosingQuote(masked, valueStart, frame.end);
       output.write(rawKey);
       output.write(separator);
+      output.writeCharCode(quote);
+      if (close < 0) {
+        frames.add((end: frame.end, suffix: '', resume: frame.end));
+        index = valueStart + 1;
+      } else {
+        frames.add((
+          end: close,
+          suffix: String.fromCharCode(quote),
+          resume: close + 1,
+        ));
+        index = valueStart + 1;
+      }
+      continue;
+    }
+    output.write(rawKey);
+    output.write(separator);
+    if (valueStart >= frame.end) {
+      output.write('***');
+      index = frame.end;
+      continue;
+    }
+    final code = masked.codeUnitAt(valueStart);
+    if (_isQuoteCodeUnit(code)) {
+      final close = _findClosingQuote(masked, valueStart, frame.end);
+      if (close < 0) {
+        // 未閉じ引用符はフレーム末尾まで伏せ字にする。
+        output.write('***');
+        index = frame.end;
+        continue;
+      }
+      final inner = masked.substring(valueStart + 1, close);
+      if (_alreadyMaskedBearerPattern.hasMatch(inner)) {
+        output.write(masked.substring(valueStart, close + 1));
+      } else {
+        output.writeCharCode(code);
+        output.write('***');
+        output.writeCharCode(code);
+      }
+      index = _extendAttachedValueEnd(masked, close + 1, frame.end);
+      continue;
+    }
+    if (_openBracketClosers.containsKey(code)) {
+      final bracketEnd = _findClosingBracket(masked, valueStart, frame.end);
+      final end = bracketEnd >= frame.end
+          ? frame.end
+          : _extendAttachedValueEnd(masked, bracketEnd, frame.end);
+      output.write('***');
+      index = end > valueStart ? end : frame.end;
+      continue;
+    }
+    if (code == 0x5c) {
+      final runEnd = _scanBackslashRun(masked, valueStart, frame.end);
+      if (runEnd < frame.end && _isQuoteCodeUnit(masked.codeUnitAt(runEnd))) {
+        final escapedEnd = _findEscapedQuoteEnd(masked, valueStart, frame.end);
+        final end = escapedEnd >= frame.end
+            ? frame.end
+            : _extendAttachedValueEnd(masked, escapedEnd, frame.end);
+        output.write('***');
+        index = end > valueStart ? end : frame.end;
+        continue;
+      }
+    }
+    if (code == 0x26 || code == 0x2c || code == 0x3b) {
+      final end = _scanToWhitespaceEnd(masked, valueStart, frame.end);
+      output.write('***');
+      index = end > valueStart ? end : frame.end;
+      continue;
+    }
+    var end = _scanAuthAwareUnquotedValueEnd(masked, valueStart, frame.end);
+    if (end <= valueStart &&
+        valueStart + 1 < frame.end &&
+        !_isDiagnosticWhitespace(masked.codeUnitAt(valueStart + 1))) {
+      end = _scanToWhitespaceEnd(masked, valueStart + 1, frame.end);
+    }
+    if (end <= valueStart) {
+      // 閉じ括弧など区切り文字だけの場合は区切り文字を残す。
+      output.write('***');
       index = valueStart;
       continue;
     }
-    final rawValue = full[6]!;
-    final quoted = rawValue.startsWith('"') || rawValue.startsWith("'");
-    if (!sensitive) {
-      final quote = rawValue[0];
-      output.write('$rawKey$separator$quote');
-      frames.add((end: full.end - 1, suffix: quote, resume: full.end));
-      index = valueStart + 1;
-      continue;
-    }
-    final innerValue = quoted
-        ? rawValue.substring(1, rawValue.length - 1)
-        : rawValue;
-    if (_alreadyMaskedBearerPattern.hasMatch(innerValue)) {
-      output.write(full[0]!);
-      index = full.end;
-      continue;
-    }
-    if (quoted) {
-      final quote = rawValue[0];
-      output.write('$rawKey$separator$quote***$quote');
-    } else {
-      output.write('$rawKey$separator***');
-    }
-    index = full.end;
+    final rawValue = masked.substring(valueStart, end);
+    output.write(
+      _alreadyMaskedBearerPattern.hasMatch(rawValue) ? rawValue : '***',
+    );
+    index = end;
   }
   return output.toString();
 }
@@ -217,6 +477,57 @@ String _truncate(String value, int maxLength) {
   }
   buffer.write(suffix);
   return buffer.toString();
+}
+
+/// 診断ログ 1 行を [maxDiagnosticLineLength] 文字以内に収める。
+///
+/// [prefix] の後ろに [context] と `detail=<detail>` を空白区切りで並べる。
+/// 長い場合は詳細（例外情報）を優先して残し、[context] を先に切り詰める。
+String formatDiagnosticLogLine(
+  String prefix, {
+  String context = '',
+  String? detail,
+}) {
+  var prefixText = _toSingleLine(prefix);
+  final safeContext = _toSingleLine(context);
+  final safeDetail = detail == null ? null : _toSingleLine(detail);
+  var detailText = safeDetail == null || safeDetail.isEmpty
+      ? ''
+      : 'detail=$safeDetail';
+  final hasDetail = detailText.isNotEmpty;
+  final hasContext = safeContext.isNotEmpty;
+
+  if (!hasDetail && !hasContext) {
+    return _truncate(prefixText, maxDiagnosticLineLength);
+  }
+  if (hasDetail) {
+    if (prefixText.length + 1 + detailText.length > maxDiagnosticLineLength) {
+      final available = maxDiagnosticLineLength - prefixText.length - 1;
+      if (available > 0) {
+        detailText = _truncate(detailText, available);
+      } else {
+        prefixText = _truncate(prefixText, maxDiagnosticLineLength);
+        return prefixText;
+      }
+    }
+  } else if (prefixText.length >= maxDiagnosticLineLength) {
+    return _truncate(prefixText, maxDiagnosticLineLength);
+  }
+
+  if (!hasContext) {
+    return hasDetail ? '$prefixText $detailText' : prefixText;
+  }
+  final used = prefixText.length + (hasDetail ? 1 + detailText.length : 0);
+  final contextBudget = maxDiagnosticLineLength - used - 1;
+  if (contextBudget <= 0) {
+    return hasDetail ? '$prefixText $detailText' : prefixText;
+  }
+  final contextText = safeContext.length <= contextBudget
+      ? safeContext
+      : _truncate(safeContext, contextBudget);
+  return hasDetail
+      ? '$prefixText $contextText $detailText'
+      : '$prefixText $contextText';
 }
 
 /// 診断ログに埋め込む値を 1 行に正規化し、機密パターンを伏せて切り詰める。

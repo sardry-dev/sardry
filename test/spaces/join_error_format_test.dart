@@ -608,6 +608,62 @@ void main() {
       );
     });
 
+    test('引用符・括弧・区切り始まりや Bearer 引用符の機密値を漏らさずマスクする', () {
+      final cases = <(String, String, String)>[
+        ('token=<secret>', 'token=***', 'secret'),
+        ('password="secret', 'password=***', 'secret'),
+        ('{"token":["secret"]}', '{"token":***}', 'secret'),
+        ('token=&secret', 'token=***', 'secret'),
+        (
+          '"note": "password=\\"my secret\\""',
+          '"note": "password=***"',
+          'secret',
+        ),
+        (
+          'Authorization: Bearer "syt_123"',
+          'Authorization: Bearer ***',
+          'syt_123',
+        ),
+        ('Bearer "syt_123"', 'Bearer ***', 'syt_123'),
+        ('Bearer \\"syt_123\\"', 'Bearer ***', 'syt_123'),
+      ];
+      for (final (input, expected, secret) in cases) {
+        final sanitized = sanitizeDiagnosticValue(input);
+        expect(sanitized, isNot(contains(secret)), reason: input);
+        expect(sanitized, contains('***'), reason: input);
+        expect(sanitized, expected, reason: input);
+      }
+    });
+
+    test('バックスラッシュ・閉じ括弧・二重エスケープ・単独 Bearer の機密も漏らさない', () {
+      final cases = <(String, String, String)>[
+        (r'token=\\secret', 'token=***', 'secret'),
+        (r'token=\&secret', 'token=***', 'secret'),
+        (r'token=abc\secret', 'token=***', 'secret'),
+        (r'token=\<secret>', 'token=***>', 'secret'),
+        (r'token=\\"secret\\"', 'token=***', 'secret'),
+        (
+          r'"note": "password=\\"my secret\\""',
+          '"note": "password=***"',
+          'my secret',
+        ),
+        (r'token=)secret', 'token=***', 'secret'),
+        (r'token=}secret', 'token=***', 'secret'),
+        (r'token=<secret>tail', 'token=***', 'secret'),
+        (r'token=[a][secret]', 'token=***', 'secret'),
+        ("Bearer 'syt_123'", 'Bearer ***', 'syt_123'),
+        ('Bearer "syt_123', 'Bearer ***', 'syt_123'),
+        ('Bearer "syt_123"secret', 'Bearer ***', 'secret'),
+        ("Bearer 'syt_123", 'Bearer ***', 'syt_123'),
+      ];
+      for (final (input, expected, secret) in cases) {
+        final sanitized = sanitizeDiagnosticValue(input);
+        expect(sanitized, isNot(contains(secret)), reason: input);
+        expect(sanitized, expected, reason: input);
+      }
+      expect(sanitizeDiagnosticValue('Bearer ***'), 'Bearer ***');
+    });
+
     test('長大・敵対的入力でもマスキングが線形時間で完了する', () {
       final inputs = <String>['a' * 20000, '"${'a' * 20000}', 'a=' * 5000];
       for (final input in inputs) {
@@ -770,6 +826,29 @@ void main() {
       expect(detail, isNot(contains('k1')));
       expect(detail, isNot(contains('x' * 300)));
       expect(detail, isNot(contains('y' * 300)));
+    });
+
+    test('formatDiagnosticLogLine は上限を超えず詳細を優先して残す', () {
+      final context = 'context=${'c' * 3000}';
+      final detail = 'errcode=M_FORBIDDEN error=${'e' * 3000}';
+      final line = formatDiagnosticLogLine(
+        '失敗:',
+        context: context,
+        detail: detail,
+      );
+      expect(line.length, lessThanOrEqualTo(maxDiagnosticLineLength));
+      expect(line, startsWith('失敗: '));
+      expect(line, contains('detail=errcode=M_FORBIDDEN'));
+      expect(line, contains('...'));
+
+      final detailOnly = formatDiagnosticLogLine('失敗:', detail: detail);
+      expect(detailOnly.length, lessThanOrEqualTo(maxDiagnosticLineLength));
+      expect(detailOnly, contains('detail=errcode=M_FORBIDDEN'));
+
+      expect(
+        formatDiagnosticLogLine('x' * 3000).length,
+        lessThanOrEqualTo(maxDiagnosticLineLength),
+      );
     });
 
     test('formatJoinAttemptLog は改行注入と長大値を 1 行・上限内に抑える', () {

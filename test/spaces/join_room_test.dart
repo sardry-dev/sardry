@@ -644,6 +644,66 @@ void main() {
       expect(warning.stackTrace, isNotNull);
     });
 
+    test('長い roomId・via・raw でもログは上限内に収まり例外詳細を残す', () async {
+      final longRoomId = '!${'r' * 400}:${'s' * 100}.example.org';
+      final longVia = [
+        for (var i = 0; i < 10; i++) '${'via$i-' * 60}.example.org',
+      ];
+      final longRaw = [
+        for (var i = 0; i < 12; i++) '${'raw$i-' * 60}.example.org',
+      ];
+      final error = MatrixException.fromJson({
+        'errcode': 'M_FORBIDDEN',
+        'error': 'not allowed',
+      });
+      when(() => client.joinRoom(any(), via: any(named: 'via')))
+          .thenThrow(error);
+      final records = <lg.LogRecord>[];
+      final logSub = lg.Logger.root.onRecord.listen(records.add);
+      addTearDown(logSub.cancel);
+      await expectLater(
+        joinRoomAndWait(
+          client,
+          longRoomId,
+          via: longVia,
+          rawVia: longRaw,
+          resolvedVia: longVia,
+          viaSource: JoinViaSource.spaceChild,
+          canonicalAlias: '#${'a' * 200}:example.org',
+          parentSpaceId: '!${'p' * 300}:example.org',
+          parentSpaceJoined: false,
+          parentRawVia: longRaw,
+          parentResolvedVia: longVia,
+          parentViaSource: JoinViaSource.spaceChild,
+        ),
+        throwsA(same(error)),
+      );
+      final info = records.where(
+        (r) =>
+            r.loggerName == 'spaces' &&
+            r.level == lg.Level.INFO &&
+            r.message.contains('ルーム参加を開始します'),
+      );
+      final warning = records.where(
+        (r) =>
+            r.loggerName == 'spaces' &&
+            r.level == lg.Level.WARNING &&
+            r.message.contains('ルーム参加 API が失敗しました'),
+      );
+      expect(info, hasLength(1));
+      expect(warning, hasLength(1));
+      for (final record in [info.single, warning.single]) {
+        expect(
+          record.message.length,
+          lessThanOrEqualTo(maxDiagnosticLineLength),
+        );
+        expect(record.message.contains('\n'), isFalse);
+      }
+      expect(warning.single.message, contains('detail='));
+      expect(warning.single.message, contains('errcode=M_FORBIDDEN'));
+      expect(warning.single.message, contains('error=not allowed'));
+    });
+
     test('formatJoinAttemptLogForClient はモックの例外・null でも落ちない', () {
       when(() => client.getRoomById(any())).thenThrow(StateError('room'));
       when(() => client.homeserver).thenThrow(StateError('hs'));

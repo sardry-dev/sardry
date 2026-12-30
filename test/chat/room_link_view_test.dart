@@ -195,12 +195,14 @@ void main() {
       expect(text.kind, RoomLinkKind.text);
       expect(text.resolvedId, testTextId);
       expect(text.joined, isTrue);
+      expect(text.canonicalAlias, '#general:example.org');
       final alias = resolveRoomLinkDisplay(
         link: const MatrixRoomLink(target: '#general:example.org'),
         client: client,
       );
       expect(alias.name, '#一般');
       expect(alias.resolvedId, testTextId);
+      expect(alias.canonicalAlias, '#general:example.org');
       expect(
         resolveRoomLinkDisplay(
           link: const MatrixRoomLink(target: testVoiceId),
@@ -229,6 +231,7 @@ void main() {
       expect(byId.kind, RoomLinkKind.voice);
       expect(byId.joined, isFalse);
       expect(byId.resolvedId, testVoiceId);
+      expect(byId.canonicalAlias, isNull);
       final byAlias = resolveRoomLinkDisplay(
         link: const MatrixRoomLink(target: '#news:example.org'),
         client: client,
@@ -238,12 +241,47 @@ void main() {
       expect(byAlias.kind, RoomLinkKind.text);
       expect(byAlias.joined, isFalse);
       expect(byAlias.resolvedId, testTextId);
+      expect(byAlias.canonicalAlias, '#news:example.org');
       final space = resolveRoomLinkDisplay(
         link: const MatrixRoomLink(target: testChildSpaceId),
         client: client,
         hierarchy: hierarchy,
       );
       expect(space.kind, RoomLinkKind.space);
+    });
+
+    test('canonicalAlias はローカル Room を優先し、空・例外時は階層へフォールバックする', () {
+      final localRoom = mockRoom(
+        id: testTextId,
+        name: 'ローカル',
+        canonicalAlias: '#local:example.org',
+      );
+      final localClient = mockClient(byId: {testTextId: localRoom});
+      final local = resolveRoomLinkDisplay(
+        link: const MatrixRoomLink(target: testTextId),
+        client: localClient,
+        hierarchy: spaceHierarchy(),
+      );
+      expect(local.canonicalAlias, '#local:example.org');
+
+      final emptyAliasRoom = mockRoom(id: testTextId, name: 'ローカル');
+      final fallbackClient = mockClient(byId: {testTextId: emptyAliasRoom});
+      final fallback = resolveRoomLinkDisplay(
+        link: const MatrixRoomLink(target: testTextId),
+        client: fallbackClient,
+        hierarchy: spaceHierarchy(),
+      );
+      expect(fallback.canonicalAlias, '#news:example.org');
+
+      final throwingRoom = mockRoom(id: testTextId, name: '例外');
+      when(() => throwingRoom.canonicalAlias).thenThrow(StateError('alias'));
+      final throwingClient = mockClient(byId: {testTextId: throwingRoom});
+      final throwing = resolveRoomLinkDisplay(
+        link: const MatrixRoomLink(target: testTextId),
+        client: throwingClient,
+        hierarchy: spaceHierarchy(),
+      );
+      expect(throwing.canonicalAlias, '#news:example.org');
     });
 
     test('未解決時は rawLabel を優先し、! 始まりや URL は target にフォールバックする', () {
@@ -765,10 +803,59 @@ void main() {
       );
       expect(targetInfo, hasLength(1));
       expect(targetInfo.single.message, contains('viaSource=explicit'));
+      expect(
+        targetInfo.single.message,
+        contains('canonicalAlias=#new:example.org'),
+      );
       final nav = container.read(navProvider);
       expect(nav.spaceId, testSpaceId);
       expect(nav.roomId, testTargetId);
       expect(nav.mainView, MainView.voice);
+    });
+
+    testWidgets('ローカル Room の canonicalAlias をルームリンク参加ログへ記録する', (tester) async {
+      final syncClient = Client('room-link-test', database: FakeDb());
+      final localRoom = mockRoom(
+        id: testTextId,
+        name: 'ローカル',
+        membership: Membership.leave,
+        canonicalAlias: '#local:example.org',
+      );
+      final joinedRoom = mockRoom(
+        id: testTextId,
+        name: 'ローカル',
+        canonicalAlias: '#local:example.org',
+      );
+      var joined = false;
+      final client = mockClient();
+      when(() => client.onSync).thenReturn(syncClient.onSync);
+      when(() => client.getRoomById(any())).thenAnswer((invocation) {
+        final id = (invocation.positionalArguments.first as RoomId).value;
+        if (id == testTextId) return joined ? joinedRoom : localRoom;
+        return null;
+      });
+      when(() => client.joinRoom(any(), via: any(named: 'via')))
+          .thenAnswer((invocation) async {
+            joined = true;
+            return RoomId(invocation.positionalArguments.first as String);
+          });
+      final records = <lg.LogRecord>[];
+      final logSub = lg.Logger.root.onRecord.listen(records.add);
+      addTearDown(logSub.cancel);
+      await pumpMarkdown(
+        tester,
+        client: client,
+        data: 'https://matrix.to/#/$testTextId',
+      );
+      await tester.tap(find.byType(RoomLinkPill));
+      await tester.pumpAndSettle();
+      expect(find.text('ルームに参加しますか？'), findsOneWidget);
+      await tester.tap(find.text('参加'));
+      await tester.pumpAndSettle();
+      final info = records.singleWhere(
+        (r) => r.loggerName == 'spaces' && r.message.contains('ルーム参加を開始します'),
+      );
+      expect(info.message, contains('canonicalAlias=#local:example.org'));
     });
 
     testWidgets('リンクの via が空文字のみで階層 via のみなら viaSource=spaceChild を記録する', (

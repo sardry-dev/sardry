@@ -123,8 +123,10 @@ class _RoomSyncWait {
       await _completer.future.timeout(timeout);
     } catch (e, s) {
       log('spaces').warning(
-        'ルーム ${sanitizeDiagnosticValue(roomId)} の参加を確認できませんでした。続行します '
-        'detail=${formatJoinErrorDetail(e)}',
+        formatDiagnosticLogLine(
+          'ルーム ${sanitizeDiagnosticValue(roomId)} の参加を確認できませんでした。続行します',
+          detail: formatJoinErrorDetail(e),
+        ),
         null,
         s,
       );
@@ -202,13 +204,18 @@ Future<RoomId> joinRoomAndWait(
 
   final RoomId joinedId;
   try {
-    log('spaces').info('ルーム参加を開始します: $attemptContext');
+    log('spaces')
+        .info(formatDiagnosticLogLine('ルーム参加を開始します:', context: attemptContext));
     joinedId = await client.joinRoom(roomIdOrAlias, via: hasVia ? via : null);
   } catch (e, s) {
     // 参加に失敗したら待機は不要。購読を必ず解除する。
     syncWait?.cancel();
     log('spaces').warning(
-      'ルーム参加 API が失敗しました: $attemptContext detail=${formatJoinErrorDetail(e)}',
+      formatDiagnosticLogLine(
+        'ルーム参加 API が失敗しました:',
+        context: attemptContext,
+        detail: formatJoinErrorDetail(e),
+      ),
       null,
       s,
     );
@@ -253,16 +260,23 @@ Future<RoomId> joinRoom(
       resolvedVia: resolved.via,
       viaSource: resolved.source,
     );
-    log('spaces').info('親スペース $safeParentSpaceId に参加します: $context');
+    log('spaces').info(
+      formatDiagnosticLogLine(
+        '親スペース $safeParentSpaceId に参加します:',
+        context: context,
+      ),
+    );
     try {
       // restricted の判定はサーバー側のメンバーシップで行われるため、
       // 親の /sync 反映は待たない（待つと子の参加まで最大 15 秒遅れる）。
       await client.joinRoom(parentSpaceId, via: resolved.via);
     } catch (e, s) {
       log('spaces').warning(
-        '親スペース $safeParentSpaceId に参加できませんでした。ルーム参加を続行します: '
-        'resolvedVia=${formatDiagnosticList(resolved.via)} '
-        'detail=${formatJoinErrorDetail(e)}',
+        formatDiagnosticLogLine(
+          '親スペース $safeParentSpaceId に参加できませんでした。ルーム参加を続行します:',
+          context: 'resolvedVia=${formatDiagnosticList(resolved.via)}',
+          detail: formatJoinErrorDetail(e),
+        ),
         null,
         s,
       );
@@ -306,12 +320,17 @@ Future<void> joinInvitedRoom(Room room) async {
     viaSource: JoinViaSource.none,
     canonicalAlias: canonicalAlias,
   );
-  log('spaces').info('招待ルームに参加します: $attemptContext');
+  log('spaces')
+      .info(formatDiagnosticLogLine('招待ルームに参加します:', context: attemptContext));
   try {
     await room.join();
   } catch (e, s) {
     log('spaces').warning(
-      '招待ルーム参加 API が失敗しました: $attemptContext detail=${formatJoinErrorDetail(e)}',
+      formatDiagnosticLogLine(
+        '招待ルーム参加 API が失敗しました:',
+        context: attemptContext,
+        detail: formatJoinErrorDetail(e),
+      ),
       null,
       s,
     );

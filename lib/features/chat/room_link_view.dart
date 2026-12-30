@@ -385,6 +385,7 @@ class RoomLinkDisplay {
     required this.name,
     required this.kind,
     this.membership,
+    this.canonicalAlias,
   });
 
   final String target;
@@ -392,6 +393,7 @@ class RoomLinkDisplay {
   final String name;
   final RoomLinkKind kind;
   final Membership? membership;
+  final String? canonicalAlias;
 
   bool get isSpace => kind == RoomLinkKind.space;
   bool get isVoice => kind == RoomLinkKind.voice;
@@ -431,6 +433,19 @@ RoomLinkDisplay resolveRoomLinkDisplay({
       : null;
   final info = _findHierarchyInfo(hierarchy, link);
   final resolvedId = room?.id ?? info?.id ?? link.target;
+  String? canonicalAlias;
+  if (room != null) {
+    try {
+      final alias = room.canonicalAlias;
+      if (alias.isNotEmpty) canonicalAlias = alias;
+    } catch (_) {
+      // モック等で未スタブの場合は階層へフォールバックする。
+    }
+  }
+  if (canonicalAlias == null) {
+    final alias = info?.canonicalAlias;
+    if (alias != null && alias.isNotEmpty) canonicalAlias = alias;
+  }
   final String name;
   final RoomLinkKind kind;
   final Membership? membership;
@@ -457,6 +472,7 @@ RoomLinkDisplay resolveRoomLinkDisplay({
     name: name,
     kind: kind,
     membership: membership,
+    canonicalAlias: canonicalAlias,
   );
 }
 

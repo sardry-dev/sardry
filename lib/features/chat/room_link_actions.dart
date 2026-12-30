@@ -199,6 +199,7 @@ Future<void> openRoomLink(
             parentSpaceId: tap.id,
             parentSpaceJoined: false,
             parentSpaceVia: tap.p,
+            canonicalAlias: display.canonicalAlias,
           ),
           viaSource: normalizeSpaceVia(link.via).isNotEmpty
               ? JoinViaSource.explicit
