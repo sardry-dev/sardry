@@ -365,6 +365,80 @@ void main() {
 
       verify(() => client.joinRoom(roomId, via: any(named: 'via'))).called(1);
     });
+
+    testWidgets('未参加ルームの参加中に破棄されたら onNavigate を呼ばず nav も開かない', (tester) async {
+      final syncClient = Client('voice-preview-test', database: _FakeDb());
+      when(() => client.onSync).thenReturn(syncClient.onSync);
+      final joinedRoom = _MockRoom();
+      when(() => joinedRoom.membership).thenReturn(Membership.join);
+      var joined = false;
+      when(() => client.getRoomById(const RoomId(roomId)))
+          .thenAnswer((_) => joined ? joinedRoom : room);
+      final joinCompleter = Completer<RoomId>();
+      when(() => client.joinRoom(roomId, via: any(named: 'via')))
+          .thenAnswer((_) => joinCompleter.future);
+
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWithValue(client),
+          voiceControllerProvider.overrideWithValue(voiceController),
+          voiceCallStateProvider.overrideWith(
+            (ref) => Stream.value(const VoiceCallState()),
+          ),
+          roomVoiceParticipantsProvider(roomId)
+              .overrideWith((ref) => Stream.value(const [])),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      const entry = RoomEntry(
+        roomId: roomId,
+        name: '未参加ボイス',
+        kind: RoomKind.voice,
+        joined: false,
+      );
+      var navigated = 0;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('ja'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 240,
+                child: VoiceRoomTile(
+                  entry: entry,
+                  selected: false,
+                  onNavigate: () => navigated++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('未参加ボイス'));
+      await tester.pump();
+
+      // 参加処理中にウィジェットを破棄する。
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: SizedBox())),
+        ),
+      );
+
+      joined = true;
+      joinCompleter.complete(const RoomId(roomId));
+      await tester.pumpAndSettle();
+
+      expect(navigated, 0);
+      expect(container.read(navProvider).roomId, isNull);
+    });
   });
 
   group('VoiceRoomView プレビュー', () {

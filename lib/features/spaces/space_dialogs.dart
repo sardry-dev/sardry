@@ -10,6 +10,7 @@ import '../../app/l10n.dart';
 import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../core/client_manager.dart';
+import 'join_error_format.dart';
 import 'space_actions.dart';
 import 'space_tree.dart';
 
@@ -116,20 +117,37 @@ Future<void> showCreateRoomDialog(
   }
 }
 
-/// スペースの作成・参加。
-Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
-  final l10n = context.l10n;
-  final create = TextEditingController();
-  final join = TextEditingController();
-  final result = await showDialog<(bool, String)>(
-    context: context,
-    builder: (context) => DefaultTabController(
+/// スペースの作成・参加ダイアログ。
+///
+/// 入力コントローラはダイアログのルートが破棄されるまで生かしておく。
+class _AddSpaceDialog extends StatefulWidget {
+  const _AddSpaceDialog();
+
+  @override
+  State<_AddSpaceDialog> createState() => _AddSpaceDialogState();
+}
+
+class _AddSpaceDialogState extends State<_AddSpaceDialog> {
+  final _create = TextEditingController();
+  final _join = TextEditingController();
+
+  @override
+  void dispose() {
+    _create.dispose();
+    _join.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return DefaultTabController(
       length: 2,
       child: AlertDialog(
         title: Text(l10n.spacesTitle),
         content: SizedBox(
           width: 420,
-          height: 170,
+          height: 180,
           child: Column(
             children: [
               TabBar(
@@ -146,7 +164,7 @@ Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         TextField(
-                          controller: create,
+                          controller: _create,
                           decoration: InputDecoration(
                             hintText: l10n.spacesNameHint,
                           ),
@@ -154,7 +172,7 @@ Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: () =>
-                              Navigator.pop(context, (true, create.text)),
+                              Navigator.pop(context, (true, _create.text)),
                           child: Text(l10n.spacesCreate),
                         ),
                       ],
@@ -163,7 +181,7 @@ Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         TextField(
-                          controller: join,
+                          controller: _join,
                           decoration: InputDecoration(
                             hintText: l10n.spacesJoinHint,
                           ),
@@ -171,7 +189,7 @@ Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: () =>
-                              Navigator.pop(context, (false, join.text)),
+                              Navigator.pop(context, (false, _join.text)),
                           child: Text(l10n.spacesJoin),
                         ),
                       ],
@@ -183,10 +201,17 @@ Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
           ),
         ),
       ),
-    ),
+    );
+  }
+}
+
+/// スペースの作成・参加。
+Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
+  final l10n = context.l10n;
+  final result = await showDialog<(bool, String)>(
+    context: context,
+    builder: (context) => const _AddSpaceDialog(),
   );
-  create.dispose();
-  join.dispose();
   if (result == null || result.$2.trim().isEmpty) return;
   final client = ref.read(clientProvider);
   try {
@@ -202,7 +227,9 @@ Future<void> showAddSpaceDialog(BuildContext context, WidgetRef ref) async {
     }
     ref.read(navProvider.notifier).selectSpace(id);
   } catch (e) {
-    _toast(l10n.spacesActionFailed('$e'));
+    _toast(
+      result.$1 ? l10n.spacesActionFailed('$e') : formatJoinRoomError(e, l10n),
+    );
   }
 }
 

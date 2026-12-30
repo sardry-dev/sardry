@@ -221,6 +221,38 @@
       }
     }
   },
+  "spacesJoinErrorRateLimited": "リクエストが多すぎます。しばらく待ってからやり直してください",
+  "spacesJoinErrorRateLimitedSeconds": "リクエストが多すぎます。{seconds} 秒ほど待ってからやり直してください",
+  "@spacesJoinErrorRateLimitedSeconds": {
+    "description": "ルーム参加がレート制限され、待ち秒数が分かるときのエラー表示",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "spacesJoinErrorForbidden": "このルームに参加する権限がありません（招待が必要な場合があります）",
+  "spacesJoinErrorNotFound": "ルームが見つかりませんでした",
+  "spacesJoinErrorUnsupportedRoomVersion": "ホームサーバーがこのルームのバージョンに対応していません",
+  "spacesJoinErrorServerCompat": "参加先のホームサーバーとの通信でエラーが発生しました（{detail}）",
+  "@spacesJoinErrorServerCompat": {
+    "description": "ルーム参加時にホームサーバー互換性のエラーが起きたときの詳細付き表示",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "spacesJoinErrorWithReason": "ルームに参加できませんでした（{detail}）",
+  "@spacesJoinErrorWithReason": {
+    "description": "ルーム参加に失敗した理由を添えるときのエラー表示",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "spacesJoinErrorNetwork": "通信エラーのためルームに参加できませんでした。接続を確認してください",
   "spacesDmTitle": "ダイレクトメッセージ",
   "spacesDmStart": "開始",
   "spacesDmInvalidUserId": "ユーザー ID は @user:server の形式で入力してください",

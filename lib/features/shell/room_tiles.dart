@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../app/ui_action.dart';
 import '../../app/widgets/mv_card.dart';
 import '../../core/client_manager.dart';
+import '../spaces/join_error_format.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_tree.dart';
 import '../voice/voice_models.dart';
@@ -32,17 +33,25 @@ Future<bool> _openOrJoin(
     final client = ref.read(clientProvider);
     final nav = ref.read(navProvider.notifier);
     final spaceId = ref.read(navProvider).spaceId;
-    await runUiAction(context, () async {
-      if (!entry.joined) {
-        await joinRoom(client, entry);
-        // 未参加の子スペースに参加した場合だけ階層を取り直す。
-        if (spaceId != null && !entry.parentSpaceJoined && context.mounted) {
-          ref.invalidate(spaceHierarchyProvider(spaceId));
+    final l10n = context.l10n;
+    await runUiAction(
+      context,
+      () async {
+        if (!entry.joined) {
+          await joinRoom(client, entry);
+          if (!context.mounted) return;
+          // 未参加の子スペースに参加した場合だけ階層を取り直す。
+          if (spaceId != null && !entry.parentSpaceJoined) {
+            ref.invalidate(spaceHierarchyProvider(spaceId));
+          }
         }
-      }
-      nav.openRoom(entry.roomId, view: view);
-      ok = true;
-    }, errorMessage: context.l10n.shellJoinRoomFailed);
+        if (!context.mounted) return;
+        nav.openRoom(entry.roomId, view: view);
+        ok = true;
+      },
+      errorMessage: l10n.shellJoinRoomFailed,
+      formatError: (e) => formatJoinRoomError(e, l10n),
+    );
   } finally {
     _joiningRoomIds.remove(entry.roomId);
   }
@@ -83,6 +92,7 @@ class TextRoomTile extends ConsumerWidget {
       selected: selected,
       onTap: () async {
         if (!await _openOrJoin(context, ref, entry)) return;
+        if (!context.mounted) return;
         onNavigate?.call();
       },
       leading: Text(
@@ -143,6 +153,7 @@ class VoiceRoomTile extends ConsumerWidget {
         if (!await _openOrJoin(context, ref, entry, view: MainView.voice)) {
           return;
         }
+        if (!context.mounted) return;
         onNavigate?.call();
       },
       leading: Icon(

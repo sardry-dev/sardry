@@ -9,6 +9,7 @@ import '../../app/l10n.dart';
 import '../../app/navigation.dart';
 import '../../app/ui_action.dart';
 import '../../core/client_manager.dart';
+import '../spaces/join_error_format.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_tree.dart';
 import 'room_link_view.dart';
@@ -185,35 +186,42 @@ Future<void> openRoomLink(
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    await runUiAction(context, () async {
-      final joinedId = await joinRoom(
-        client,
-        RoomEntry(
-          roomId: display.resolvedId,
-          name: display.name,
-          kind: display.isVoice ? RoomKind.voice : RoomKind.text,
-          via: normalizeSpaceVia([...link.via, ...tap.h]),
-          parentSpaceId: tap.id,
-          parentSpaceJoined: false,
-          parentSpaceVia: tap.p,
-        ),
-      );
-      if (context.mounted &&
-          tap.id != null &&
-          currentSpaceId?.isNotEmpty == true) {
-        container.invalidate(spaceHierarchyProvider(currentSpaceId!));
-      }
-      if (!context.mounted) return;
-      final room =
-          client.getRoomById(joinedId) ??
-          (link.isAlias ? client.getRoomByAlias(RoomAlias(link.target)) : null);
-      openRoom(
-        room?.id ?? joinedId,
-        room,
-        room?.isSpace ?? display.isSpace,
-        room != null ? isVoiceRoom(room) : display.isVoice,
-      );
-    }, errorMessage: l10n.chatJoinRoomFailed);
+    await runUiAction(
+      context,
+      () async {
+        final joinedId = await joinRoom(
+          client,
+          RoomEntry(
+            roomId: display.resolvedId,
+            name: display.name,
+            kind: display.isVoice ? RoomKind.voice : RoomKind.text,
+            via: normalizeSpaceVia([...link.via, ...tap.h]),
+            parentSpaceId: tap.id,
+            parentSpaceJoined: false,
+            parentSpaceVia: tap.p,
+          ),
+        );
+        if (context.mounted &&
+            tap.id != null &&
+            currentSpaceId?.isNotEmpty == true) {
+          container.invalidate(spaceHierarchyProvider(currentSpaceId!));
+        }
+        if (!context.mounted) return;
+        final room =
+            client.getRoomById(joinedId) ??
+            (link.isAlias
+                ? client.getRoomByAlias(RoomAlias(link.target))
+                : null);
+        openRoom(
+          room?.id ?? joinedId,
+          room,
+          room?.isSpace ?? display.isSpace,
+          room != null ? isVoiceRoom(room) : display.isVoice,
+        );
+      },
+      errorMessage: l10n.chatJoinRoomFailed,
+      formatError: (e) => formatJoinRoomError(e, l10n),
+    );
   } finally {
     _openingRoomLinkTargets.remove(link.target);
   }

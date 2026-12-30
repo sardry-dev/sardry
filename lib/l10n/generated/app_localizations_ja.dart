@@ -427,6 +427,37 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get spacesJoinErrorRateLimited => 'リクエストが多すぎます。しばらく待ってからやり直してください';
+
+  @override
+  String spacesJoinErrorRateLimitedSeconds(int seconds) {
+    return 'リクエストが多すぎます。$seconds 秒ほど待ってからやり直してください';
+  }
+
+  @override
+  String get spacesJoinErrorForbidden => 'このルームに参加する権限がありません（招待が必要な場合があります）';
+
+  @override
+  String get spacesJoinErrorNotFound => 'ルームが見つかりませんでした';
+
+  @override
+  String get spacesJoinErrorUnsupportedRoomVersion =>
+      'ホームサーバーがこのルームのバージョンに対応していません';
+
+  @override
+  String spacesJoinErrorServerCompat(String detail) {
+    return '参加先のホームサーバーとの通信でエラーが発生しました（$detail）';
+  }
+
+  @override
+  String spacesJoinErrorWithReason(String detail) {
+    return 'ルームに参加できませんでした（$detail）';
+  }
+
+  @override
+  String get spacesJoinErrorNetwork => '通信エラーのためルームに参加できませんでした。接続を確認してください';
+
+  @override
   String get spacesDmTitle => 'ダイレクトメッセージ';
 
   @override

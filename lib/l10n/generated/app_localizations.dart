@@ -871,6 +871,54 @@ abstract class AppLocalizations {
   /// **'できませんでした: {error}'**
   String spacesActionFailed(String error);
 
+  /// No description provided for @spacesJoinErrorRateLimited.
+  ///
+  /// In ja, this message translates to:
+  /// **'リクエストが多すぎます。しばらく待ってからやり直してください'**
+  String get spacesJoinErrorRateLimited;
+
+  /// ルーム参加がレート制限され、待ち秒数が分かるときのエラー表示
+  ///
+  /// In ja, this message translates to:
+  /// **'リクエストが多すぎます。{seconds} 秒ほど待ってからやり直してください'**
+  String spacesJoinErrorRateLimitedSeconds(int seconds);
+
+  /// No description provided for @spacesJoinErrorForbidden.
+  ///
+  /// In ja, this message translates to:
+  /// **'このルームに参加する権限がありません（招待が必要な場合があります）'**
+  String get spacesJoinErrorForbidden;
+
+  /// No description provided for @spacesJoinErrorNotFound.
+  ///
+  /// In ja, this message translates to:
+  /// **'ルームが見つかりませんでした'**
+  String get spacesJoinErrorNotFound;
+
+  /// No description provided for @spacesJoinErrorUnsupportedRoomVersion.
+  ///
+  /// In ja, this message translates to:
+  /// **'ホームサーバーがこのルームのバージョンに対応していません'**
+  String get spacesJoinErrorUnsupportedRoomVersion;
+
+  /// ルーム参加時にホームサーバー互換性のエラーが起きたときの詳細付き表示
+  ///
+  /// In ja, this message translates to:
+  /// **'参加先のホームサーバーとの通信でエラーが発生しました（{detail}）'**
+  String spacesJoinErrorServerCompat(String detail);
+
+  /// ルーム参加に失敗した理由を添えるときのエラー表示
+  ///
+  /// In ja, this message translates to:
+  /// **'ルームに参加できませんでした（{detail}）'**
+  String spacesJoinErrorWithReason(String detail);
+
+  /// No description provided for @spacesJoinErrorNetwork.
+  ///
+  /// In ja, this message translates to:
+  /// **'通信エラーのためルームに参加できませんでした。接続を確認してください'**
+  String get spacesJoinErrorNetwork;
+
   /// No description provided for @spacesDmTitle.
   ///
   /// In ja, this message translates to:

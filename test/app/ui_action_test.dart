@@ -83,6 +83,46 @@ void main() {
     expect(find.text('参加できませんでした'), findsOneWidget);
   });
 
+  testWidgets('formatError が非空文字列を返したらそちらを表示する', (tester) async {
+    final ctx = await pump(tester);
+    await runUiAction(
+      ctx,
+      () async => throw Exception('boom'),
+      errorMessage: '既定のメッセージ',
+      formatError: (e) => '整形済み: $e',
+    );
+    await tester.pump();
+    expect(
+      find.widgetWithText(SnackBar, '整形済み: Exception: boom'),
+      findsOneWidget,
+    );
+    expect(find.text('既定のメッセージ'), findsNothing);
+  });
+
+  testWidgets('formatError が空文字列を返したら errorMessage にフォールバックする', (tester) async {
+    final ctx = await pump(tester);
+    await runUiAction(
+      ctx,
+      () async => throw Exception('boom'),
+      errorMessage: '既定のメッセージ',
+      formatError: (_) => '',
+    );
+    await tester.pump();
+    expect(find.widgetWithText(SnackBar, '既定のメッセージ'), findsOneWidget);
+  });
+
+  testWidgets('formatError が例外を投げたら errorMessage にフォールバックする', (tester) async {
+    final ctx = await pump(tester);
+    await runUiAction(
+      ctx,
+      () async => throw Exception('boom'),
+      errorMessage: '既定のメッセージ',
+      formatError: (_) => throw StateError('formatter failed'),
+    );
+    await tester.pump();
+    expect(find.widgetWithText(SnackBar, '既定のメッセージ'), findsOneWidget);
+  });
+
   testWidgets('ScaffoldMessenger ごと破棄されていたら何もしない', (tester) async {
     final ctx = await pump(tester);
     final completer = Completer<void>();

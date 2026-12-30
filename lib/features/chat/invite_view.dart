@@ -11,17 +11,48 @@ import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/ui_action.dart';
 import '../../app/widgets/mv_card.dart';
+import '../spaces/join_error_format.dart';
 import '../spaces/space_actions.dart';
 
-class InviteView extends ConsumerWidget {
+class InviteView extends ConsumerStatefulWidget {
   const InviteView({super.key, required this.room});
   final Room room;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<InviteView> createState() => _InviteViewState();
+}
+
+class _InviteViewState extends ConsumerState<InviteView> {
+  final Set<String> _busyRoomIds = {};
+
+  Future<void> _run(
+    String roomId,
+    Future<void> Function() action, {
+    required String errorMessage,
+    String Function(Object error)? formatError,
+  }) async {
+    if (_busyRoomIds.contains(roomId)) return;
+    setState(() => _busyRoomIds.add(roomId));
+    try {
+      await runUiAction(
+        context,
+        action,
+        errorMessage: errorMessage,
+        formatError: formatError,
+      );
+    } finally {
+      _busyRoomIds.remove(roomId);
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final text = context.appText;
+    final room = widget.room;
 
     final l10n = context.l10n;
+    final busy = _busyRoomIds.contains(room.id);
     return Center(
       child: MvCard(
         padding: const EdgeInsets.all(28),
@@ -39,25 +70,30 @@ class InviteView extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 OutlinedButton(
-                  onPressed: () => unawaited(
-                    runUiAction(context, () async {
-                      // 辞退するとこの画面は破棄されるので、ref は await の前に読んでおく。
-                      final nav = ref.read(navProvider.notifier);
-                      await room.leave();
-                      nav.clearRoom();
-                    }, errorMessage: l10n.chatDeclineInviteFailed),
-                  ),
+                  onPressed: busy
+                      ? null
+                      : () => unawaited(
+                          _run(room.id, () async {
+                            // 辞退するとこの画面は破棄されるので、ref は await の前に読んでおく。
+                            final nav = ref.read(navProvider.notifier);
+                            await room.leave();
+                            nav.clearRoom();
+                          }, errorMessage: l10n.chatDeclineInviteFailed),
+                        ),
                   child: Text(l10n.chatDeclineInvite),
                 ),
                 const SizedBox(width: 12),
                 FilledButton(
-                  onPressed: () => unawaited(
-                    runUiAction(
-                      context,
-                      () => joinInvitedRoom(room),
-                      errorMessage: l10n.chatJoinRoomFailed,
-                    ),
-                  ),
+                  onPressed: busy
+                      ? null
+                      : () => unawaited(
+                          _run(
+                            room.id,
+                            () => joinInvitedRoom(room),
+                            errorMessage: l10n.chatJoinRoomFailed,
+                            formatError: (e) => formatJoinRoomError(e, l10n),
+                          ),
+                        ),
                   child: Text(l10n.chatJoin),
                 ),
               ],

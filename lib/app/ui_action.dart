@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/logging.dart';
 
 /// [action] を実行し、失敗したらログに残して [errorMessage] をスナックバーで表示する。
+/// [formatError] が非空文字列を返した場合は、そちらを表示する。
 /// 例外は外へ投げないので、`unawaited(runUiAction(...))` のように呼んでよい。
 ///
 /// ボトムシートやダイアログを閉じた直後に呼ばれても表示できるよう、
@@ -13,6 +14,7 @@ Future<void> runUiAction(
   BuildContext context,
   Future<void> Function() action, {
   required String errorMessage,
+  String Function(Object error)? formatError,
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
@@ -20,7 +22,16 @@ Future<void> runUiAction(
   } catch (e, s) {
     log('ui').warning(errorMessage, e, s);
     if (messenger != null && messenger.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(errorMessage)));
+      var message = errorMessage;
+      if (formatError != null) {
+        try {
+          final formatted = formatError(e);
+          if (formatted.isNotEmpty) message = formatted;
+        } catch (_) {
+          // 整形に失敗したら既定のエラーメッセージへフォールバックする。
+        }
+      }
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 }
