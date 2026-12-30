@@ -91,6 +91,7 @@ Future<void> pumpDirectPreview(
   required List<PendingFile> files,
   int initialIndex = 0,
   ValueChanged<PendingFile>? onRemove,
+  bool Function(PendingFile oldFile, PendingFile newFile)? onReplace,
   bool isDesktop = false,
 }) async {
   await pumpPreviewHost(
@@ -100,9 +101,42 @@ Future<void> pumpDirectPreview(
       initialFiles: files,
       initialIndex: initialIndex,
       onRemove: onRemove ?? (_) {},
+      onReplace: onReplace,
     ),
   );
   await tester.pump();
+}
+
+/// 切り抜きダイアログの読み込み完了を待つ。
+Future<void> waitForCropDialogReady(WidgetTester tester) async {
+  await waitForPump(
+    tester,
+    () => find.byKey(const Key('imageCrop.apply')).evaluate().isNotEmpty,
+    reason: 'imageCrop.apply',
+  );
+  await tester.pump(const Duration(milliseconds: 250));
+}
+
+/// 切り抜きダイアログが閉じるまで待機してアニメーションを進める。
+Future<void> waitForCropDialogClosed(WidgetTester tester) async {
+  await waitForPump(tester, () {
+    final elements = find.byKey(const Key('imageCrop.apply')).evaluate();
+    if (elements.isEmpty) return true;
+    final route = ModalRoute.of(elements.single);
+    return route != null && !route.isCurrent;
+  }, reason: 'crop dialog closed');
+  await tester.pump(const Duration(milliseconds: 250));
+}
+
+/// 比率プリセットを選んで切り抜きを適用し、ダイアログが閉じるまで待つ。
+Future<void> applyCropRatio(WidgetTester tester, String ratioKey) async {
+  await waitForCropDialogReady(tester);
+  await tester.tap(find.byKey(Key('imageCrop.ratio.$ratioKey')));
+  await tester.pump();
+  await tester.tap(find.byKey(const Key('imageCrop.apply')));
+  await tester.pump();
+  await waitForCropDialogClosed(tester);
+  await tester.pumpAndSettle();
 }
 
 Future<void> pumpPendingPreviewRoute(

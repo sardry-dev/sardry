@@ -149,6 +149,7 @@ class _ReactionPill extends StatelessWidget {
                 size: 18,
                 fit: BoxFit.contain,
                 thumbnailMethod: ThumbnailMethod.scale,
+                useOriginal: true,
                 cacheManager: CustomEmojiCache.instance.manager,
                 placeholder: Icon(
                   Icons.image_outlined,

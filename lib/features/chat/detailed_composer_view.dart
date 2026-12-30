@@ -23,9 +23,11 @@ import 'detailed_composer_discard_dialog.dart';
 import 'detailed_composer_frame.dart';
 import 'detailed_composer_header.dart';
 import 'detailed_composer_toolbar.dart';
+import 'image_crop_dialog_result.dart';
 import 'mention_list.dart';
 import 'pending_attachment_list.dart';
 import 'pending_attachment_preview.dart';
+import 'pending_file.dart';
 import 'reactions.dart';
 import 'target_bar.dart';
 
@@ -157,6 +159,7 @@ class DetailedComposerView extends ConsumerStatefulWidget {
 class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
   final _focus = FocusNode();
   bool _confirmingClose = false;
+  bool _cropping = false;
 
   String get _key => widget.composerKey;
 
@@ -261,6 +264,22 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
       _close();
     } else {
       _focus.requestFocus();
+    }
+  }
+
+  Future<void> _cropPending(PendingFile file) async {
+    if (_cropping) return;
+    _cropping = true;
+    final cropKey = _key;
+    try {
+      final updated = await cropPendingFile(context, file);
+      if (!mounted || _key != cropKey || updated == null) return;
+      if (ref.read(composerUiProvider(cropKey)).sending) return;
+      ref
+          .read(composerUiProvider(cropKey).notifier)
+          .replacePending(file, updated);
+    } finally {
+      _cropping = false;
     }
   }
 
@@ -475,9 +494,17 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                               }
                               _ui.removePending(removed);
                             },
+                            onReplace: (oldFile, newFile) {
+                              if (!mounted) return false;
+                              if (ref.read(composerUiProvider(_key)).sending) {
+                                return false;
+                              }
+                              return _ui.replacePending(oldFile, newFile);
+                            },
                           ),
                         );
                       },
+                      onCrop: (file) => unawaited(_cropPending(file)),
                       onAddAttachment: widget.canSend
                           ? widget.onPickFiles
                           : null,

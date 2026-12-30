@@ -1435,6 +1435,12 @@ abstract class AppLocalizations {
   /// **'チャットを全画面で開く'**
   String get chatOpenFullscreen;
 
+  /// 外部リンクを開けなかったときのスナックバー
+  ///
+  /// In ja, this message translates to:
+  /// **'リンクを開けませんでした'**
+  String get chatOpenLinkFailed;
+
   /// No description provided for @chatCloseSidePane.
   ///
   /// In ja, this message translates to:
@@ -1878,6 +1884,102 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'追加'**
   String get chatPendingAttachmentAdd;
+
+  /// No description provided for @chatCropAction.
+  ///
+  /// In ja, this message translates to:
+  /// **'切り抜き'**
+  String get chatCropAction;
+
+  /// No description provided for @chatCropEdit.
+  ///
+  /// In ja, this message translates to:
+  /// **'切り抜きを編集'**
+  String get chatCropEdit;
+
+  /// No description provided for @chatCropTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'画像を切り抜き'**
+  String get chatCropTitle;
+
+  /// No description provided for @chatCropLoading.
+  ///
+  /// In ja, this message translates to:
+  /// **'画像を読み込み中...'**
+  String get chatCropLoading;
+
+  /// 画像切り抜きダイアログのファイル名と元画像サイズ
+  ///
+  /// In ja, this message translates to:
+  /// **'{name} ・ {width} × {height} px'**
+  String chatCropSubtitle(String name, int width, int height);
+
+  /// No description provided for @chatCropFree.
+  ///
+  /// In ja, this message translates to:
+  /// **'自由'**
+  String get chatCropFree;
+
+  /// No description provided for @chatCropRatioSquare.
+  ///
+  /// In ja, this message translates to:
+  /// **'1:1'**
+  String get chatCropRatioSquare;
+
+  /// No description provided for @chatCropRatio43.
+  ///
+  /// In ja, this message translates to:
+  /// **'4:3'**
+  String get chatCropRatio43;
+
+  /// No description provided for @chatCropRatio169.
+  ///
+  /// In ja, this message translates to:
+  /// **'16:9'**
+  String get chatCropRatio169;
+
+  /// No description provided for @chatCropRatio34.
+  ///
+  /// In ja, this message translates to:
+  /// **'3:4'**
+  String get chatCropRatio34;
+
+  /// No description provided for @chatCropRatio916.
+  ///
+  /// In ja, this message translates to:
+  /// **'9:16'**
+  String get chatCropRatio916;
+
+  /// No description provided for @chatCropReset.
+  ///
+  /// In ja, this message translates to:
+  /// **'リセット'**
+  String get chatCropReset;
+
+  /// 画像切り抜きダイアログの出力サイズと形式
+  ///
+  /// In ja, this message translates to:
+  /// **'出力 {width} × {height} px ・ {format}'**
+  String chatCropOutput(int width, int height, String format);
+
+  /// No description provided for @chatCropApply.
+  ///
+  /// In ja, this message translates to:
+  /// **'切り抜きを適用'**
+  String get chatCropApply;
+
+  /// No description provided for @chatCropRevertOriginal.
+  ///
+  /// In ja, this message translates to:
+  /// **'元の画像に戻す'**
+  String get chatCropRevertOriginal;
+
+  /// 画像切り抜きの失敗通知
+  ///
+  /// In ja, this message translates to:
+  /// **'切り抜きに失敗しました: {error}'**
+  String chatCropFailed(String error);
 
   /// No description provided for @chatEditingMessage.
   ///

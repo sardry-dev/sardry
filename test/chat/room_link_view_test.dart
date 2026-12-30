@@ -6,6 +6,7 @@ import 'dart:ui' show SemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart' as lg;
+import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
@@ -332,6 +333,38 @@ void main() {
       expect(html, contains('#tag'));
       expect(html, contains('https://example.com#foo:bar'));
       expect(html, contains(eventUrl));
+    });
+
+    test('ExtensionSet.gitHubFlavored 併用時に非 matrix.to URL が <a> として残る', () {
+      final document = md.Document(
+        inlineSyntaxes: [RoomLinkInlineSyntax(EventRoomLinkSet.empty)],
+        extensionSet: md.ExtensionSet.gitHubFlavored,
+      );
+      final html = md.HtmlRenderer().render(
+        document.parse(
+          'https://example.com https://ja.wikipedia.org/wiki/日本 '
+          'https://example.com#foo:bar',
+        ),
+      );
+      expect(
+        html,
+        contains('<a href="https://example.com">https://example.com</a>'),
+      );
+      expect(
+        html,
+        contains(
+          '<a href="https://ja.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC">'
+          'https://ja.wikipedia.org/wiki/日本</a>',
+        ),
+      );
+      expect(
+        html,
+        contains(
+          '<a href="https://example.com#foo:bar">'
+          'https://example.com#foo:bar</a>',
+        ),
+      );
+      expect(html, isNot(contains('x-room-link')));
     });
 
     test('通常の Markdown リンク [label](matrix.to URL) を壊さない', () {

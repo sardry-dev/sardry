@@ -2,6 +2,8 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:sardry_image_tools/sardry_image_tools.dart'
+    show isCroppableImage;
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
@@ -38,6 +40,7 @@ class PendingAttachmentList extends StatelessWidget {
     required this.onRemove,
     required this.onReorder,
     this.onTapImage,
+    this.onCrop,
     this.onAddAttachment,
     this.enabled = true,
   });
@@ -47,6 +50,9 @@ class PendingAttachmentList extends StatelessWidget {
 
   /// 画像サムネイルがタップされたときに呼ばれる。null ならタップ不可。
   final ValueChanged<PendingFile>? onTapImage;
+
+  /// 切り抜きボタンが押されたときに呼ばれる。null ならボタンを表示しない。
+  final ValueChanged<PendingFile>? onCrop;
 
   /// [ReorderableListView.onReorderItem] と同じ仕様。
   /// [oldIndex] の要素を削除した後の最終挿入インデックスが [newIndex] として渡される。
@@ -139,6 +145,10 @@ class PendingAttachmentList extends StatelessWidget {
   Widget _buildRow(BuildContext context, int index, PendingFile file) {
     final colors = context.appColors;
     final text = context.appText;
+    final l10n = context.l10n;
+    final onCrop = this.onCrop;
+    final showCrop =
+        onCrop != null && isCroppableImage(file.originalBytes ?? file.bytes);
     final extension = pendingFileExtensionLabel(file.name);
     final size = formatPendingFileSize(file.bytes.length);
     final meta = extension.isEmpty ? size : '$extension · $size';
@@ -194,6 +204,22 @@ class PendingAttachmentList extends StatelessWidget {
                   ],
                 ),
               ),
+              if (showCrop)
+                IconButton(
+                  key: Key('detailedComposer.pendingAttachment.crop.$index'),
+                  tooltip: file.isCropped
+                      ? l10n.chatCropEdit
+                      : l10n.chatCropAction,
+                  onPressed: enabled ? () => onCrop(file) : null,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.crop,
+                    size: 18,
+                    color: file.isCropped
+                        ? colors.accentText
+                        : colors.textMuted,
+                  ),
+                ),
               IconButton(
                 key: Key('detailedComposer.pendingAttachment.remove.$index'),
                 tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,

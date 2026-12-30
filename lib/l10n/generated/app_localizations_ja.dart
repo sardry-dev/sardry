@@ -770,6 +770,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatOpenFullscreen => 'チャットを全画面で開く';
 
   @override
+  String get chatOpenLinkFailed => 'リンクを開けませんでした';
+
+  @override
   String get chatCloseSidePane => 'チャットサイドペインを閉じる';
 
   @override
@@ -1033,6 +1036,60 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get chatPendingAttachmentAdd => '追加';
+
+  @override
+  String get chatCropAction => '切り抜き';
+
+  @override
+  String get chatCropEdit => '切り抜きを編集';
+
+  @override
+  String get chatCropTitle => '画像を切り抜き';
+
+  @override
+  String get chatCropLoading => '画像を読み込み中...';
+
+  @override
+  String chatCropSubtitle(String name, int width, int height) {
+    return '$name ・ $width × $height px';
+  }
+
+  @override
+  String get chatCropFree => '自由';
+
+  @override
+  String get chatCropRatioSquare => '1:1';
+
+  @override
+  String get chatCropRatio43 => '4:3';
+
+  @override
+  String get chatCropRatio169 => '16:9';
+
+  @override
+  String get chatCropRatio34 => '3:4';
+
+  @override
+  String get chatCropRatio916 => '9:16';
+
+  @override
+  String get chatCropReset => 'リセット';
+
+  @override
+  String chatCropOutput(int width, int height, String format) {
+    return '出力 $width × $height px ・ $format';
+  }
+
+  @override
+  String get chatCropApply => '切り抜きを適用';
+
+  @override
+  String get chatCropRevertOriginal => '元の画像に戻す';
+
+  @override
+  String chatCropFailed(String error) {
+    return '切り抜きに失敗しました: $error';
+  }
 
   @override
   String get chatEditingMessage => 'メッセージを編集中（Esc でキャンセル）';

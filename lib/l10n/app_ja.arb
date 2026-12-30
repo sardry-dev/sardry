@@ -603,6 +603,10 @@
   "chatRoomNotFound": "ルームが見つかりません",
   "chatCallChat": "通話チャット",
   "chatOpenFullscreen": "チャットを全画面で開く",
+  "chatOpenLinkFailed": "リンクを開けませんでした",
+  "@chatOpenLinkFailed": {
+    "description": "外部リンクを開けなかったときのスナックバー"
+  },
   "chatCloseSidePane": "チャットサイドペインを閉じる",
   "chatCallView": "通話画面",
   "chatThreads": "スレッド",
@@ -869,6 +873,58 @@
     }
   },
   "chatPendingAttachmentAdd": "追加",
+  "chatCropAction": "切り抜き",
+  "chatCropEdit": "切り抜きを編集",
+  "chatCropTitle": "画像を切り抜き",
+  "chatCropLoading": "画像を読み込み中...",
+  "chatCropSubtitle": "{name} ・ {width} × {height} px",
+  "@chatCropSubtitle": {
+    "description": "画像切り抜きダイアログのファイル名と元画像サイズ",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "chatCropFree": "自由",
+  "chatCropRatioSquare": "1:1",
+  "chatCropRatio43": "4:3",
+  "chatCropRatio169": "16:9",
+  "chatCropRatio34": "3:4",
+  "chatCropRatio916": "9:16",
+  "chatCropReset": "リセット",
+  "chatCropOutput": "出力 {width} × {height} px ・ {format}",
+  "@chatCropOutput": {
+    "description": "画像切り抜きダイアログの出力サイズと形式",
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "chatCropApply": "切り抜きを適用",
+  "chatCropRevertOriginal": "元の画像に戻す",
+  "chatCropFailed": "切り抜きに失敗しました: {error}",
+  "@chatCropFailed": {
+    "description": "画像切り抜きの失敗通知",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "chatEditingMessage": "メッセージを編集中（Esc でキャンセル）",
   "chatReplyingTo": "{who} に返信中",
   "@chatReplyingTo": {

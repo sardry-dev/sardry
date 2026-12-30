@@ -1,12 +1,17 @@
 // 送信待ち添付画像のフルスクリーンプレビュー。
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sardry_image_tools/sardry_image_tools.dart'
+    show isCroppableImage;
 
 import '../../app/l10n.dart';
 import '../../app/responsive.dart';
 import '../../app/theme.dart';
 import 'attachments.dart' show formatBytes;
+import 'image_crop_dialog_result.dart';
 import 'image_preview_logic.dart';
 import 'image_preview_scaffold.dart';
 import 'image_preview_top_bar.dart';
@@ -21,6 +26,7 @@ Future<void> showPendingAttachmentPreview(
   required List<PendingFile> files,
   required PendingFile initialFile,
   required ValueChanged<PendingFile> onRemove,
+  bool Function(PendingFile oldFile, PendingFile newFile)? onReplace,
   PreviewThumbnailZoomBehavior thumbnailZoomBehavior =
       kDefaultPreviewThumbnailZoomBehavior,
 }) {
@@ -35,6 +41,7 @@ Future<void> showPendingAttachmentPreview(
       initialFiles: images,
       initialIndex: initialIndex,
       onRemove: onRemove,
+      onReplace: onReplace,
       thumbnailZoomBehavior: thumbnailZoomBehavior,
     ),
   );
@@ -46,12 +53,14 @@ class PendingAttachmentPreview extends StatefulWidget {
     required this.initialFiles,
     required this.initialIndex,
     required this.onRemove,
+    this.onReplace,
     this.thumbnailZoomBehavior = kDefaultPreviewThumbnailZoomBehavior,
   });
 
   final List<PendingFile> initialFiles;
   final int initialIndex;
   final ValueChanged<PendingFile> onRemove;
+  final bool Function(PendingFile oldFile, PendingFile newFile)? onReplace;
   final PreviewThumbnailZoomBehavior thumbnailZoomBehavior;
 
   @override
@@ -67,6 +76,7 @@ class _PendingAttachmentPreviewState extends State<PendingAttachmentPreview> {
   bool _chromeVisible = true;
   bool _thumbnailsVisible = true;
   bool _closing = false;
+  bool _cropping = false;
   double _currentScale = kPreviewMinScale;
   bool _isDoubleTap = false;
   int _pointersCount = 0;
@@ -226,6 +236,47 @@ class _PendingAttachmentPreviewState extends State<PendingAttachmentPreview> {
     });
   }
 
+  Future<void> _cropCurrent() async {
+    if (_cropping || _closing || !mounted || _files.isEmpty) return;
+    final current = _files[_index];
+    _cropping = true;
+    try {
+      final updated = await cropPendingFile(context, current);
+      if (!mounted || _closing || updated == null) return;
+      final idx = _files.indexWhere((file) => identical(file, current));
+      if (idx < 0) return;
+      final onReplace = widget.onReplace;
+      if (onReplace != null && !onReplace(current, updated)) return;
+      _imageKeys.remove(current);
+      setState(() {
+        _files[idx] = updated;
+        _currentScale = kPreviewMinScale;
+        _isDoubleTap = false;
+        _pointersCount = 0;
+        _chromeVisible = true;
+        _thumbnailsVisible = true;
+      });
+    } finally {
+      _cropping = false;
+    }
+  }
+
+  Widget _buildCropButton(BuildContext context, PendingFile current) {
+    final colors = context.appColors;
+    final l10n = context.l10n;
+    return IconButton(
+      key: const Key('pendingAttachmentPreview.crop'),
+      tooltip: current.isCropped ? l10n.chatCropEdit : l10n.chatCropAction,
+      onPressed: () => unawaited(_cropCurrent()),
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        Icons.crop,
+        size: 20,
+        color: current.isCropped ? colors.accentText : colors.textStrong,
+      ),
+    );
+  }
+
   Widget _buildMenuButton(BuildContext context) {
     final colors = context.appColors;
     final l10n = context.l10n;
@@ -293,6 +344,11 @@ class _PendingAttachmentPreviewState extends State<PendingAttachmentPreview> {
             ? '${_index + 1} / ${_files.length}'
             : null,
         onClose: close,
+        actions: [
+          if (widget.onReplace != null &&
+              isCroppableImage(current.originalBytes ?? current.bytes))
+            _buildCropButton(context, current),
+        ],
         menuButton: _buildMenuButton(context),
       ),
       body: PageView.builder(

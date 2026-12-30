@@ -13,6 +13,7 @@ class ImagePreviewTopBar extends StatelessWidget {
     required this.title,
     required this.onClose,
     required this.menuButton,
+    this.actions = const [],
     this.sizeText = '',
     this.pageLabel,
   });
@@ -20,6 +21,9 @@ class ImagePreviewTopBar extends StatelessWidget {
   final String title;
   final VoidCallback onClose;
   final Widget menuButton;
+
+  /// メニューボタンの直前に並べる任意の操作ボタン。
+  final List<Widget> actions;
   final String sizeText;
   final String? pageLabel;
 
@@ -94,6 +98,7 @@ class ImagePreviewTopBar extends StatelessWidget {
           _TopBarPill(text: sizeText),
         ],
       ],
+      ...actions,
       menuButton,
     ];
 

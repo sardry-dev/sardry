@@ -258,7 +258,8 @@ class _ComposerState extends ConsumerState<Composer> {
               onRemove: _ui.removePending,
               onTapImage: (file) {
                 if (!mounted) return;
-                final latest = ref.read(composerUiProvider(_key));
+                final openKey = _key;
+                final latest = ref.read(composerUiProvider(openKey));
                 if (latest.sending) return;
                 unawaited(
                   showPendingAttachmentPreview(
@@ -266,9 +267,18 @@ class _ComposerState extends ConsumerState<Composer> {
                     files: latest.pending,
                     initialFile: file,
                     onRemove: (removed) {
-                      if (!mounted) return;
-                      if (ref.read(composerUiProvider(_key)).sending) return;
+                      if (!mounted || _key != openKey) return;
+                      if (ref.read(composerUiProvider(openKey)).sending) {
+                        return;
+                      }
                       _ui.removePending(removed);
+                    },
+                    onReplace: (oldFile, newFile) {
+                      if (!mounted || _key != openKey) return false;
+                      if (ref.read(composerUiProvider(openKey)).sending) {
+                        return false;
+                      }
+                      return _ui.replacePending(oldFile, newFile);
                     },
                   ),
                 );

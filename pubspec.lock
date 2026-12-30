@@ -1194,8 +1194,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "9f3d25953be24260b90f8c204b61af5bca941085"
-      resolved-ref: "9f3d25953be24260b90f8c204b61af5bca941085"
+      ref: "54cf8927fe1227c70ee1f933a71426eb457b4e9d"
+      resolved-ref: "54cf8927fe1227c70ee1f933a71426eb457b4e9d"
       url: "https://github.com/sardry-dev/sardry_image_tools.git"
     source: git
     version: "0.1.0"

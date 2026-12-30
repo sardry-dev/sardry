@@ -1,6 +1,7 @@
 // Composer 送信時の画像自動リサイズ・WebP 変換（長辺 2048px 超の縮小・設定 ON/OFF）の Widget テスト。
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +19,7 @@ import 'package:sardry/features/settings/general_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'composer_attachment_test_helpers.dart';
+import 'image_preview_test_helpers.dart';
 
 class _ControllableGeneralSettingsNotifier extends GeneralSettingsNotifier {
   _ControllableGeneralSettingsNotifier(this._build);
@@ -60,6 +62,13 @@ void main() {
       return img.encodeJpg(image, quality: 80);
     }();
     return Uint8List.fromList(cached);
+  }
+
+  Uint8List makeExifJpeg(int width, int height) {
+    final exif = img.decodeJpgExif(
+      fixtureBytes('sample_exif_gps_orient6.jpg'),
+    )!;
+    return img.injectJpgExif(makeJpeg(width, height), exif)!;
   }
 
   Uint8List makePng(int width, int height) {
@@ -107,6 +116,19 @@ void main() {
           find.byType(PendingAttachmentTile).evaluate().length == files.length,
       reason: 'PendingAttachmentTile x${files.length}',
     );
+  }
+
+  /// 添付画像のプレビューを開き、正方形に切り抜いてから閉じる。
+  Future<void> cropPendingFromPreview(WidgetTester tester) async {
+    await tester.tap(
+      find.byKey(const Key('composer.pendingAttachment.tile.0')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pendingAttachmentPreview.crop')));
+    await tester.pump();
+    await applyCropRatio(tester, 'square');
+    await tester.tap(find.byKey(const Key('imagePreview.close')));
+    await tester.pumpAndSettle();
   }
 
   Future<Uint8List> attachImage(
@@ -1108,6 +1130,85 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(processorCalls, 1);
     expect(sendCalls, 1);
+  });
+
+  testWidgets('切り抜き後に長辺 2048px 超の EXIF/GPS 付き JPEG は自動リサイズされ元のファイル名で送信される', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1':
+          '{"autoResizeUploadImages":true,"convertUploadImagesToWebp":false}',
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'photo.jpg', bytes: makeExifJpeg(2200, 2100)),
+    ]);
+    await cropPendingFromPreview(tester);
+
+    final cropped = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending
+        .single;
+    expect(cropped.isCropped, isTrue);
+    expect(cropped.name, 'photo.jpg');
+    final croppedDecoded = img.decodeImage(cropped.bytes)!;
+    expect(croppedDecoded.width, 2100);
+    expect(croppedDecoded.height, 2100);
+
+    final sentFiles = mockSendFileEvents();
+    await tapSendAndWait(tester, () => sentFiles.isNotEmpty);
+    expect(sentFiles.single.name, 'photo.jpg');
+    expect(sentFiles.single.mimeType, 'image/jpeg');
+    expect(sentFiles.single.bytes, isNot(equals(cropped.bytes)));
+    final sentDecoded = img.decodeImage(sentFiles.single.bytes)!;
+    expect(sentDecoded.width, 2048);
+    expect(sentDecoded.height, 2048);
+    expect(sentDecoded.exif.hasTag(0x8825), isFalse);
+    expect(sentDecoded.exif.hasTag(0x0112), isFalse);
+    expect(
+      latin1.decode(sentFiles.single.bytes, allowInvalid: true),
+      isNot(contains('Sardry Secret')),
+    );
+  });
+
+  testWidgets('EXIF/GPS 付き JPEG を切り抜き後に WebP 変換すると .webp になりメタデータが残らない', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'general_settings.v1':
+          '{"autoResizeUploadImages":false,"convertUploadImagesToWebp":true}',
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'photo.jpg', bytes: fixtureBytes('sample_exif_gps_orient6.jpg')),
+    ]);
+    await cropPendingFromPreview(tester);
+
+    final cropped = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending
+        .single;
+    expect(cropped.isCropped, isTrue);
+    expect(cropped.name, 'photo.jpg');
+
+    final sentFiles = mockSendFileEvents();
+    await tapSendAndWait(tester, () => sentFiles.length == 1);
+    expect(sentFiles.single.name, 'photo.webp');
+    expect(sentFiles.single.mimeType, 'image/webp');
+    expect(isWebp(sentFiles.single.bytes), isTrue);
+    final sentDecoded = img.decodeImage(sentFiles.single.bytes)!;
+    expect(sentDecoded.width, 24);
+    expect(sentDecoded.exif.hasTag(0x8825), isFalse);
+    expect(sentDecoded.exif.hasTag(0x0112), isFalse);
+    final sentText = latin1.decode(sentFiles.single.bytes, allowInvalid: true);
+    expect(sentText, isNot(contains('SardryCam')));
+    expect(sentText, isNot(contains('Sardry Secret')));
   });
 
   test('既定の uploadImageProcessorProvider は破損・非画像データをそのまま返す', () async {

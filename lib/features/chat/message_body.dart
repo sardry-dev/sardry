@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
+import '../../core/logging.dart';
 import 'attachments.dart';
 import 'custom_emoji_view.dart';
 import 'emoji_only.dart';
@@ -17,6 +18,106 @@ import 'mention_view.dart';
 import 'room_link_view.dart';
 
 const _locale = MatrixDefaultLocalizations();
+
+/// 外部ブラウザ等で URI を開く関数。テストで差し替えられる。
+typedef ExternalUrlLauncher = Future<bool> Function(Uri uri);
+
+Future<bool> _launchExternalApplication(Uri uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+
+final Set<String> _openingExternalUrls = <String>{};
+final _hostWhitespaceOrControl = RegExp(
+  r'[\s\u0000-\u001F\u007F-\u009F]',
+  unicode: true,
+);
+final _hostLetterOrNumber = RegExp(r'[\p{L}\p{N}]', unicode: true);
+final _ipv6HostPattern = RegExp(r'^[0-9A-Fa-f:.]+$');
+
+bool _isValidExternalHost(String rawHost) {
+  final String host;
+  try {
+    host = Uri.decodeComponent(rawHost);
+  } on ArgumentError {
+    return false;
+  }
+  if (host.isEmpty) return false;
+  if (_hostWhitespaceOrControl.hasMatch(host)) return false;
+  if (host.contains(':')) return _ipv6HostPattern.hasMatch(host);
+  final stripped = host.replaceAll('.', '');
+  if (stripped.isEmpty) return false;
+  return _hostLetterOrNumber.hasMatch(stripped);
+}
+
+/// 外部アプリで開いてよい URL / mailto URI だけを返す。
+Uri? parseLaunchableExternalUri(String? href) {
+  if (href == null || href.isEmpty) return null;
+  final uri = Uri.tryParse(href);
+  if (uri == null) return null;
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme == 'http' || scheme == 'https') {
+    if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) return null;
+    if (!_isValidExternalHost(uri.host)) return null;
+    return uri;
+  }
+  if (scheme == 'mailto') {
+    if (uri.path.isEmpty) return null;
+    final String decoded;
+    try {
+      decoded = Uri.decodeComponent(uri.path);
+    } on ArgumentError {
+      return null;
+    }
+    if (decoded.trim().isEmpty) return null;
+    return uri;
+  }
+  return null;
+}
+
+String _describeUriForLog(Uri uri) {
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme == 'http' || scheme == 'https') {
+    return 'scheme=${uri.scheme} host=${uri.host}';
+  }
+  return 'scheme=${uri.scheme}';
+}
+
+/// 検証済みの外部 URL を開き、失敗時はログとスナックバーで通知する。
+Future<void> openExternalUrl(
+  BuildContext context,
+  String? href, {
+  ExternalUrlLauncher? launcher,
+}) async {
+  final uri = parseLaunchableExternalUri(href);
+  if (uri == null) return;
+  final key = uri.toString();
+  if (!_openingExternalUrls.add(key)) return;
+  try {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final message = context.l10n.chatOpenLinkFailed;
+    final launch = launcher ?? _launchExternalApplication;
+    var opened = false;
+    Object? error;
+    StackTrace? stackTrace;
+    try {
+      opened = await launch(uri);
+    } catch (e, s) {
+      error = e;
+      stackTrace = s;
+    }
+    if (opened) return;
+    final description = _describeUriForLog(uri);
+    if (error != null) {
+      log('chat').warning('外部 URL を開けませんでした: $description', error, stackTrace);
+    } else {
+      log('chat').warning('外部 URL を開けませんでした: $description');
+    }
+    if (messenger != null && messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
+  } finally {
+    _openingExternalUrls.remove(key);
+  }
+}
 
 /// 本文（返信のフォールバックと編集の「* 」を取り除いたもの）。
 String messageBodyOf(Event display) =>
@@ -143,6 +244,7 @@ class MarkdownText extends StatelessWidget {
     this.roomLinks,
     this.room,
     this.myUserId,
+    @visibleForTesting this.externalUrlLauncher,
   });
   final String data;
   final EmojiCatalog? catalog;
@@ -151,6 +253,7 @@ class MarkdownText extends StatelessWidget {
   final EventRoomLinkSet? roomLinks;
   final Room? room;
   final String? myUserId;
+  final ExternalUrlLauncher? externalUrlLauncher;
 
   @override
   Widget build(BuildContext context) {
@@ -204,14 +307,17 @@ class MarkdownText extends StatelessWidget {
             );
             return;
           }
-          final uri = href == null ? null : Uri.tryParse(href);
-          if (uri != null) {
-            unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
-          }
+          unawaited(
+            openExternalUrl(context, href, launcher: externalUrlLauncher),
+          );
         },
         styleSheet: MarkdownStyleSheet(
           p: text.message,
-          a: text.message.copyWith(color: colors.info),
+          a: text.message.copyWith(
+            color: colors.info,
+            decoration: TextDecoration.underline,
+            decorationColor: colors.info,
+          ),
           code: mono.copyWith(backgroundColor: colors.input),
           codeblockDecoration: BoxDecoration(
             color: colors.background,

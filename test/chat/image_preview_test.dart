@@ -22,6 +22,7 @@ import 'package:sardry/features/chat/zoomable_image_viewport.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 
 import 'composer_attachment_test_helpers.dart';
+import 'image_crop_test_images.dart';
 import 'image_preview_test_helpers.dart';
 
 void main() {
@@ -906,6 +907,189 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(PendingAttachmentPreview), findsNothing);
+    });
+  });
+
+  group('pending attachment preview crop', () {
+    final l10n = lookupAppLocalizations(const Locale('ja'));
+    final cropButton = find.byKey(const Key('pendingAttachmentPreview.crop'));
+
+    Future<List<(PendingFile, PendingFile)>> openCrop(
+      WidgetTester tester,
+      PendingFile original,
+    ) async {
+      final replaced = <(PendingFile, PendingFile)>[];
+      await pumpDirectPreview(
+        tester,
+        files: [original],
+        onReplace: (o, n) {
+          replaced.add((o, n));
+          return true;
+        },
+      );
+      await tester.tap(cropButton);
+      await tester.pump();
+      return replaced;
+    }
+
+    testWidgets('静止画のみクロップボタンを表示し GIF/BMP/APNG/アニメ WebP は非表示', (tester) async {
+      final image = previewImageFile('photo.png');
+      final unsupported = [
+        PendingFile('anim.gif', makeGif()),
+        PendingFile('bitmap.bmp', makeBmp()),
+        PendingFile('anim.png', makeApng()),
+        PendingFile('anim.webp', makeAnimatedWebp()),
+      ];
+      await pumpDirectPreview(
+        tester,
+        files: [image, ...unsupported],
+        onReplace: (_, _) => true,
+      );
+      expect(cropButton, findsOneWidget);
+      for (var i = 0; i < unsupported.length; i++) {
+        await tester.tap(
+          find.byKey(Key('pendingAttachmentPreview.thumbnail.${i + 1}')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(unsupported[i].name), findsOneWidget);
+        expect(cropButton, findsNothing, reason: unsupported[i].name);
+      }
+    });
+
+    testWidgets('切り抜き即時更新と再編集からの元画像復元', (tester) async {
+      final original = previewImageFile('photo.png');
+      final replaced = await openCrop(tester, original);
+      await applyCropRatio(tester, 'square');
+
+      expect(replaced, hasLength(1));
+      expect(identical(replaced.single.$1, original), isTrue);
+      final cropped = replaced.single.$2;
+      expect(cropped.isCropped, isTrue);
+      expect(cropped.name, 'photo.png');
+      expect(identical(cropped.originalBytes, original.bytes), isTrue);
+      expect(cropped.bytes, isNot(equals(original.bytes)));
+      expect(find.text('photo.png'), findsOneWidget);
+      expect(find.byTooltip(l10n.chatCropEdit), findsOneWidget);
+      expect(zoomableForFile(cropped), findsOneWidget);
+
+      await tester.tap(cropButton);
+      await tester.pump();
+      await waitForCropDialogReady(tester);
+      expect(find.byKey(const Key('imageCrop.revertOriginal')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('imageCrop.revertOriginal')));
+      await tester.pump();
+      await waitForCropDialogClosed(tester);
+      await tester.pumpAndSettle();
+
+      expect(replaced, hasLength(2));
+      expect(identical(replaced.last.$1, cropped), isTrue);
+      final restored = replaced.last.$2;
+      expect(restored.isCropped, isFalse);
+      expect(restored.name, 'photo.png');
+      expect(identical(restored.bytes, original.bytes), isTrue);
+      expect(find.text('photo.png'), findsOneWidget);
+    });
+
+    testWidgets('全範囲適用とキャンセルで未切り抜き状態を維持・復帰する', (tester) async {
+      final original = previewImageFile('photo.png');
+      final replaced = await openCrop(tester, original);
+      await waitForCropDialogReady(tester);
+      await tester.tap(find.byKey(const Key('imageCrop.apply')));
+      await tester.pump();
+      await waitForCropDialogClosed(tester);
+      await tester.pumpAndSettle();
+
+      expect(replaced, hasLength(1));
+      final fullApplied = replaced.single.$2;
+      expect(fullApplied.isCropped, isFalse);
+      expect(fullApplied.name, 'photo.png');
+      expect(identical(fullApplied.bytes, original.bytes), isTrue);
+
+      await tester.tap(cropButton);
+      await tester.pump();
+      await waitForCropDialogReady(tester);
+      await tester.tap(find.byKey(const Key('imageCrop.cancel')));
+      await tester.pump();
+      await waitForCropDialogClosed(tester);
+      await tester.pumpAndSettle();
+      expect(replaced, hasLength(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      final again = await openCrop(tester, original);
+      await applyCropRatio(tester, 'square');
+      await tester.tap(cropButton);
+      await tester.pump();
+      await waitForCropDialogReady(tester);
+      await tester.tap(find.byKey(const Key('imageCrop.reset')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('imageCrop.apply')));
+      await tester.pump();
+      await waitForCropDialogClosed(tester);
+      await tester.pumpAndSettle();
+
+      expect(again, hasLength(2));
+      final restored = again.last.$2;
+      expect(restored.isCropped, isFalse);
+      expect(restored.name, 'photo.png');
+      expect(identical(restored.bytes, original.bytes), isTrue);
+    });
+
+    testWidgets('壊れた JPEG は失敗 SnackBar を表示し pending を置き換えない', (tester) async {
+      const key = '!room:example.org';
+      final harness = ComposerTestHarness();
+      addTearDown(harness.restore);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final original = PendingFile('broken.jpg', makeCorruptJpeg());
+      await pumpComposerWithPendingFiles(tester, container, harness.room, [
+        original,
+      ]);
+      await openPreviewFromTile(tester, 0);
+      await tester.tap(cropButton);
+      await tester.pump();
+      await waitForPump(
+        tester,
+        () => find.byType(SnackBar).evaluate().isNotEmpty,
+        reason: 'crop failed SnackBar',
+      );
+
+      expect(find.textContaining(l10n.chatCropFailed('')), findsWidgets);
+      final pending = container.read(composerUiProvider(key)).pending;
+      expect(pending, hasLength(1));
+      expect(identical(pending.single, original), isTrue);
+      // プレビュー側のローカル表示も切り抜き後に置き換わらず元のまま維持される。
+      expect(zoomableForFile(original), findsOneWidget);
+      expect(find.byTooltip(l10n.chatCropAction), findsOneWidget);
+      expect(find.byTooltip(l10n.chatCropEdit), findsNothing);
+    });
+
+    testWidgets('送信中は切り抜き結果で添付を置き換えない', (tester) async {
+      const key = '!room:example.org';
+      final harness = ComposerTestHarness();
+      addTearDown(harness.restore);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final original = previewImageFile('photo.png');
+      await pumpComposerWithPendingFiles(tester, container, harness.room, [
+        original,
+      ]);
+      await openPreviewFromTile(tester, 0);
+      final notifier = container.read(composerUiProvider(key).notifier);
+      final sending = notifier.beginSend();
+      notifier.prependPending(sending);
+
+      await tester.tap(cropButton);
+      await tester.pump();
+      await applyCropRatio(tester, 'square');
+
+      final pending = container.read(composerUiProvider(key)).pending;
+      expect(pending, hasLength(1));
+      expect(identical(pending.single, original), isTrue);
+      // プレビュー側のローカル表示も切り抜き後に置き換わらず元のまま維持される。
+      expect(zoomableForFile(original), findsOneWidget);
+      expect(find.byTooltip(l10n.chatCropAction), findsOneWidget);
+      expect(find.byTooltip(l10n.chatCropEdit), findsNothing);
     });
   });
 

@@ -183,6 +183,7 @@ class CustomEmoteImage extends StatelessWidget {
         fit: BoxFit.contain,
         thumbnailMethod: ThumbnailMethod.scale,
         animated: animated,
+        useOriginal: true,
         cacheManager: CustomEmojiCache.instance.manager,
         placeholder: fallback,
         // テストで画像リクエストを差し替えるためのフック。
@@ -260,12 +261,18 @@ class JumboEmoteText extends StatelessWidget {
               senderCursor?.take(shortcode) ??
               catalog.resolve(shortcode, pack: pack);
           if (emote != null) {
+            final known = catalog.resolveByMxc(emote.mxc);
             flush();
             spans.add(
               WidgetSpan(
                 alignment: PlaceholderAlignment.middle,
-                child: CustomEmoteImage.of(
-                  emote,
+                child: CustomEmoteImage(
+                  mxc: emote.mxc,
+                  shortcode: emote.shortcode,
+                  body: emote.body ?? known?.body,
+                  width: emote.width ?? known?.width,
+                  height: emote.height ?? known?.height,
+                  animated: emote.animated || (known?.animated ?? false),
                   size: size,
                   imageBuilder: imageBuilder,
                 ),

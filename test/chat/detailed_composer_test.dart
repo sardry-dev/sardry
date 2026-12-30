@@ -23,6 +23,7 @@ import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'composer_attachment_test_helpers.dart';
+import 'image_crop_test_images.dart';
 import 'image_preview_test_helpers.dart';
 
 void main() {
@@ -942,6 +943,128 @@ void main() {
     expect(find.byType(PendingAttachmentPreview), findsNothing);
     expect(find.byType(DetailedComposerView), findsNothing);
     expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('詳細入力の添付一覧は静止画のみクロップボタンを表示し、送信中は無効化される', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final image = previewImageFile('photo.png');
+    final gif = PendingFile('anim.gif', makeGif());
+    final apng = PendingFile('anim.png', makeApng());
+    final animatedWebp = PendingFile('anim.webp', makeAnimatedWebp());
+    final doc = PendingFile('doc.pdf', Uint8List.fromList([1, 2, 3, 4]));
+
+    await tester.pumpWidget(buildApp(container));
+    container.read(composerUiProvider(roomKey).notifier).addPendingFiles([
+      image,
+      gif,
+      apng,
+      animatedWebp,
+      doc,
+    ]);
+    await tester.pump();
+    await openDetailed(tester);
+
+    expect(
+      find.byKey(const Key('detailedComposer.pendingAttachment.crop.0')),
+      findsOneWidget,
+    );
+    for (final index in [1, 2, 3, 4]) {
+      expect(
+        find.byKey(Key('detailedComposer.pendingAttachment.crop.$index')),
+        findsNothing,
+        reason: 'index $index',
+      );
+    }
+
+    final notifier = container.read(composerUiProvider(roomKey).notifier);
+    final sendingFiles = notifier.beginSend();
+    notifier.prependPending(sendingFiles);
+    await tester.pump();
+    final cropButton = tester.widget<IconButton>(
+      find.byKey(const Key('detailedComposer.pendingAttachment.crop.0')),
+    );
+    expect(cropButton.onPressed, isNull);
+  });
+
+  testWidgets('詳細入力の添付一覧から切り抜き・再編集・元画像復元ができる', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final original = previewImageFile('photo.png');
+    await tester.pumpWidget(buildApp(container));
+    container.read(composerUiProvider(roomKey).notifier).addPendingFiles([
+      original,
+    ]);
+    await tester.pump();
+    await openDetailed(tester);
+
+    await tester.tap(
+      find.byKey(const Key('detailedComposer.pendingAttachment.crop.0')),
+    );
+    await tester.pump();
+    await applyCropRatio(tester, 'square');
+
+    final cropped = container.read(composerUiProvider(roomKey)).pending.single;
+    expect(cropped.isCropped, isTrue);
+    expect(cropped.name, 'photo.png');
+    expect(identical(cropped.originalBytes, original.bytes), isTrue);
+    expect(cropped.cropRect, isNotNull);
+    expect(cropped.bytes, isNot(equals(original.bytes)));
+    expect(inDetailed(find.text('photo.png')), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const Key('detailedComposer.pendingAttachment.crop.0')),
+    );
+    await tester.pump();
+    await waitForCropDialogReady(tester);
+    expect(find.byKey(const Key('imageCrop.revertOriginal')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('imageCrop.revertOriginal')));
+    await tester.pump();
+    await waitForCropDialogClosed(tester);
+    await tester.pumpAndSettle();
+
+    final restored = container.read(composerUiProvider(roomKey)).pending.single;
+    expect(restored.isCropped, isFalse);
+    expect(restored.name, 'photo.png');
+    expect(identical(restored.bytes, original.bytes), isTrue);
+    expect(inDetailed(find.text('photo.png')), findsOneWidget);
+  });
+
+  testWidgets('詳細入力でクロップダイアログ表示中に送信状態へ切り替わると pending を置き換えない', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final original = previewImageFile('photo.png');
+    await tester.pumpWidget(buildApp(container));
+    container.read(composerUiProvider(roomKey).notifier).addPendingFiles([
+      original,
+    ]);
+    await tester.pump();
+    await openDetailed(tester);
+
+    await tester.tap(
+      find.byKey(const Key('detailedComposer.pendingAttachment.crop.0')),
+    );
+    await tester.pump();
+    await waitForCropDialogReady(tester);
+
+    // ダイアログ表示中に送信状態へ切り替える。
+    final notifier = container.read(composerUiProvider(roomKey).notifier);
+    final sendingFiles = notifier.beginSend();
+    notifier.prependPending(sendingFiles);
+    expect(container.read(composerUiProvider(roomKey)).sending, isTrue);
+
+    await tester.tap(find.byKey(const Key('imageCrop.ratio.square')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('imageCrop.apply')));
+    await tester.pump();
+    await waitForCropDialogClosed(tester);
+    await tester.pumpAndSettle();
+
+    final pending = container.read(composerUiProvider(roomKey)).pending;
+    expect(pending, hasLength(1));
+    expect(identical(pending.single, original), isTrue);
+    expect(pending.single.isCropped, isFalse);
+    expect(pending.single.name, 'photo.png');
   });
 
   group('背景色', () {

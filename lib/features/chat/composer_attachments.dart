@@ -159,7 +159,7 @@ extension _ComposerAttachments on _ComposerState {
 
   /// 前処理済みファイルを送信待ちへ追加する。
   ///
-  /// 将来 `feat/image-crop` を統合する際はここに切り抜きダイアログを挟む。
+  /// 画像の切り抜きは添付後にプレビューまたは詳細入力画面からオンデマンドで行う。
   Future<void> _attachPreparedFile(
     PreparedAttachment file, {
     required String key,
