@@ -792,9 +792,14 @@ void main() {
     final preview = inDetailed(
       find.byKey(const Key('detailedComposer.preview')),
     );
-    final divider = find.byKey(const Key('detailedComposer.previewDivider'));
+    final box = find.byKey(const Key('detailedComposer.box'));
     expect(preview, findsOneWidget);
-    expect(divider, findsOneWidget);
+    expect(find.descendant(of: box, matching: preview), findsNothing);
+    final onBoxRect = tester.getRect(box);
+    final onPreviewRect = tester.getRect(preview);
+    expect(onPreviewRect.top, greaterThanOrEqualTo(onBoxRect.bottom));
+    // プレビュー表示中は入力枠とプレビューがほぼ 1:1 で分割される。
+    expect(onBoxRect.height, closeTo(onPreviewRect.height, 1));
 
     await tester.tap(moreActions);
     await tester.pumpAndSettle();
@@ -810,12 +815,17 @@ void main() {
     await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
     await tester.pumpAndSettle();
     expect(preview, findsNothing);
-    expect(divider, findsNothing);
     expect(
       (container.read(chatSettingsProvider).value ?? const ChatSettings())
           .showDetailedComposerPreview,
       isFalse,
     );
+
+    // プレビューを隠すと入力枠がプレビューの領域まで広がる。
+    final offBoxRect = tester.getRect(box);
+    expect(offBoxRect.top, closeTo(onBoxRect.top, 1));
+    expect(offBoxRect.bottom, greaterThan(onBoxRect.bottom));
+    expect(offBoxRect.bottom, closeTo(onPreviewRect.bottom, 1));
 
     final input = find.byKey(const Key('detailedComposer.input'));
     await tester.enterText(input, '# プレビューなしでも入力できる');
@@ -838,7 +848,14 @@ void main() {
     await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
     await tester.pumpAndSettle();
     expect(preview, findsOneWidget);
-    expect(divider, findsOneWidget);
+    expect(find.descendant(of: box, matching: preview), findsNothing);
+    final restoredBoxRect = tester.getRect(box);
+    final restoredPreviewRect = tester.getRect(preview);
+    expect(restoredBoxRect.bottom, closeTo(onBoxRect.bottom, 1));
+    expect(
+      restoredPreviewRect.top,
+      greaterThanOrEqualTo(restoredBoxRect.bottom),
+    );
     expect(
       find.descendant(
         of: preview,
@@ -887,10 +904,6 @@ void main() {
 
     await openDetailed(tester);
     expect(preview, findsNothing);
-    expect(
-      find.byKey(const Key('detailedComposer.previewDivider')),
-      findsNothing,
-    );
 
     await tester.tap(moreActions);
     await tester.pumpAndSettle();
@@ -1071,6 +1084,51 @@ void main() {
       inDetailed(find.byKey(const Key('detailedComposer.preview'))),
       findsOneWidget,
     );
+  });
+
+  testWidgets('プレビュー表示中でもメンション候補一覧が潰れずに表示される', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final alice = MockUser();
+    when(() => alice.id).thenReturn(const UserId('@alice:example.org'));
+    when(() => alice.calcDisplayname()).thenReturn('Alice');
+    when(() => alice.avatarUrl).thenReturn(null);
+    final bob = MockUser();
+    when(() => bob.id).thenReturn(const UserId('@bob:example.org'));
+    when(() => bob.calcDisplayname()).thenReturn('Bob');
+    when(() => bob.avatarUrl).thenReturn(null);
+    when(() => room.getParticipants(const [Membership.join]))
+        .thenReturn([alice, bob]);
+
+    final container = createContainer();
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+    expect(preview, findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('detailedComposer.input')),
+      '@',
+    );
+    await tester.pump();
+
+    final mentionList = inDetailed(find.byType(MentionList));
+    expect(mentionList, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(mentionList).height, greaterThan(60));
+
+    // 候補表示中も入力枠とプレビューは 1:1 のまま維持される。
+    final boxRect = tester.getRect(
+      find.byKey(const Key('detailedComposer.box')),
+    );
+    final previewRect = tester.getRect(preview);
+    expect(boxRect.height, closeTo(previewRect.height, 1));
   });
 
   testWidgets('詳細入力でもメンション補完でき、本文がある状態で Esc を押すと破棄確認を表示する', (tester) async {

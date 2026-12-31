@@ -416,22 +416,22 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: Container(
-                          key: const Key('detailedComposer.box'),
-                          decoration: BoxDecoration(
-                            color: colors.card,
-                            borderRadius: MvRadius.brLg,
-                            border: Border.all(
-                              color: ui.dragging
-                                  ? colors.accentBright
-                                  : colors.border,
-                              width: ui.dragging ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: Container(
+                                key: const Key('detailedComposer.box'),
+                                decoration: BoxDecoration(
+                                  color: colors.card,
+                                  borderRadius: MvRadius.brLg,
+                                  border: Border.all(
+                                    color: ui.dragging
+                                        ? colors.accentBright
+                                        : colors.border,
+                                    width: ui.dragging ? 1.5 : 1,
+                                  ),
+                                ),
                                 child: TextField(
                                   key: const Key('detailedComposer.input'),
                                   controller: widget.controller,
@@ -468,23 +468,15 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                                   ),
                                 ),
                               ),
-                              if (chatSettings.showDetailedComposerPreview) ...[
-                                Divider(
-                                  key: const Key(
-                                    'detailedComposer.previewDivider',
-                                  ),
-                                  height: 1,
-                                  color: colors.border,
+                            ),
+                            if (chatSettings.showDetailedComposerPreview)
+                              Expanded(
+                                child: DetailedComposerPreview(
+                                  controller: widget.controller,
+                                  room: widget.room,
                                 ),
-                                Expanded(
-                                  child: DetailedComposerPreview(
-                                    controller: widget.controller,
-                                    room: widget.room,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+                              ),
+                          ],
                         ),
                       ),
                       if (ui.mentionCandidates.isNotEmpty)
