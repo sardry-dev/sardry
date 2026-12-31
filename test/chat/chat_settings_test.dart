@@ -71,6 +71,35 @@ void main() {
       );
     });
 
+    test('showDetailedComposerPreview は既定で true、JSON で往復し、不正値は true に戻る', () {
+      expect(const ChatSettings().showDetailedComposerPreview, isTrue);
+      expect(
+        ChatSettings.fromJson(const {}).showDetailedComposerPreview,
+        isTrue,
+      );
+      expect(
+        ChatSettings.fromJson(const {'showDetailedComposerPreview': 'false'})
+            .showDetailedComposerPreview,
+        isTrue,
+      );
+      expect(
+        ChatSettings.fromJson(const {'showDetailedComposerPreview': 0})
+            .showDetailedComposerPreview,
+        isTrue,
+      );
+
+      final off = const ChatSettings(showDetailedComposerPreview: false);
+      expect(
+        ChatSettings.fromJson(off.toJson()).showDetailedComposerPreview,
+        isFalse,
+      );
+      final on = const ChatSettings(showDetailedComposerPreview: true);
+      expect(
+        ChatSettings.fromJson(on.toJson()).showDetailedComposerPreview,
+        isTrue,
+      );
+    });
+
     test('ChatSettingsNotifier が SharedPreferences へ保存・復元する', () async {
       SharedPreferences.setMockInitialValues({});
 
@@ -123,6 +152,37 @@ void main() {
         expect(
           (await c2.read(chatSettingsProvider.future))
               .showThreadRepliesInTimeline,
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'ChatSettingsNotifier が showDetailedComposerPreview を保存・復元する',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+
+        final c1 = ProviderContainer();
+        addTearDown(c1.dispose);
+        expect(
+          (await c1.read(chatSettingsProvider.future))
+              .showDetailedComposerPreview,
+          isTrue,
+        );
+
+        await c1
+            .read(chatSettingsProvider.notifier)
+            .change((s) => s.copyWith(showDetailedComposerPreview: false));
+        expect(
+          c1.read(chatSettingsProvider).value?.showDetailedComposerPreview,
+          isFalse,
+        );
+
+        final c2 = ProviderContainer();
+        addTearDown(c2.dispose);
+        expect(
+          (await c2.read(chatSettingsProvider.future))
+              .showDetailedComposerPreview,
           isFalse,
         );
       },

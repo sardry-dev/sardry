@@ -1,6 +1,7 @@
 // 詳細入力画面モードの Widget テスト。
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
@@ -657,23 +658,25 @@ void main() {
     final tf = tester.widget<TextField>(input);
     expect(tf.focusNode!.hasFocus, isTrue);
 
-    // ツールバー右側のボタンがない余白をタップする。
+    // 左側のボタンと右端の「…」ボタンの間の余白をタップする。
     final toolbarFinder = inDetailed(find.byType(DetailedComposerToolbar));
     final toolbarRect = tester.getRect(toolbarFinder);
     final buttons = find.descendant(
       of: toolbarFinder,
       matching: find.byType(IconButton),
     );
-    final lastButtonRect = tester.getRect(buttons.last);
-    final paddingPoint = Offset(toolbarRect.right - 12, toolbarRect.center.dy);
-    expect(paddingPoint.dx, greaterThan(lastButtonRect.right));
+    final lastLeftButtonRect = tester.getRect(buttons.at(2));
+    final moreActionsRect = tester.getRect(buttons.last);
+    final paddingPoint = toolbarRect.center;
+    expect(paddingPoint.dx, greaterThan(lastLeftButtonRect.right));
+    expect(paddingPoint.dx, lessThan(moreActionsRect.left));
 
     await tester.tapAt(paddingPoint);
     await tester.pump();
     expect(tf.focusNode!.hasFocus, isTrue);
   });
 
-  testWidgets('詳細入力にのみ Markdown プレビューが常に表示され、通常入力には表示されない', (tester) async {
+  testWidgets('詳細入力にのみ Markdown プレビューが既定で表示され、通常入力には表示されない', (tester) async {
     final container = createContainer();
     await tester.pumpWidget(buildApp(container));
 
@@ -761,6 +764,162 @@ void main() {
       ),
       findsNothing,
     );
+  });
+
+  testWidgets('詳細入力の右下の「…」からプレビューを切り替えられ、入力とプレビューが更新される', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = createContainer();
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final moreActions = find.byKey(const Key('detailedComposer.moreActions'));
+    expect(inDetailed(moreActions), findsOneWidget);
+    final toolbarRect = tester.getRect(
+      inDetailed(find.byType(DetailedComposerToolbar)),
+    );
+    final boxRect = tester.getRect(
+      find.byKey(const Key('detailedComposer.box')),
+    );
+    final moreRect = tester.getRect(moreActions);
+    expect(moreRect.center.dx, greaterThan(toolbarRect.center.dx));
+    expect(moreRect.right, closeTo(toolbarRect.right, 1));
+    expect(moreRect.center.dy, greaterThan(boxRect.bottom));
+
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+    final divider = find.byKey(const Key('detailedComposer.previewDivider'));
+    expect(preview, findsOneWidget);
+    expect(divider, findsOneWidget);
+
+    await tester.tap(moreActions);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckedPopupMenuItem<Object?>>(
+            find.byKey(const Key('detailedComposer.previewToggle')),
+          )
+          .checked,
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(divider, findsNothing);
+    expect(
+      (container.read(chatSettingsProvider).value ?? const ChatSettings())
+          .showDetailedComposerPreview,
+      isFalse,
+    );
+
+    final input = find.byKey(const Key('detailedComposer.input'));
+    await tester.enterText(input, '# プレビューなしでも入力できる');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      '# プレビューなしでも入力できる',
+    );
+
+    await tester.tap(moreActions);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckedPopupMenuItem<Object?>>(
+            find.byKey(const Key('detailedComposer.previewToggle')),
+          )
+          .checked,
+      isFalse,
+    );
+    await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
+    await tester.pumpAndSettle();
+    expect(preview, findsOneWidget);
+    expect(divider, findsOneWidget);
+    expect(
+      find.descendant(
+        of: preview,
+        matching: find.text('プレビューなしでも入力できる', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(input, '**ライブ更新**');
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: preview,
+        matching: find.text('ライブ更新', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('詳細入力のプレビュー設定は閉じて再度開いても保持される', (tester) async {
+    final container = createContainer();
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final moreActions = find.byKey(const Key('detailedComposer.moreActions'));
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+    expect(preview, findsOneWidget);
+
+    await tester.tap(moreActions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+
+    final prefs = await SharedPreferences.getInstance();
+    final stored = jsonDecode(
+      prefs.getString('chat_settings.v1')!,
+    ) as Map<String, Object?>;
+    expect(stored['showDetailedComposerPreview'], isFalse);
+
+    await tester.tap(find.byKey(const Key('detailedComposer.close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('detailedComposer.input')), findsNothing);
+
+    await openDetailed(tester);
+    expect(preview, findsNothing);
+    expect(
+      find.byKey(const Key('detailedComposer.previewDivider')),
+      findsNothing,
+    );
+
+    await tester.tap(moreActions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
+    await tester.pumpAndSettle();
+    expect(preview, findsOneWidget);
+  });
+
+  testWidgets('送信中でも詳細入力の「…」からプレビューを切り替えられる', (tester) async {
+    final container = createContainer();
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    container.read(composerUiProvider(roomKey).notifier).beginSend();
+    await tester.pump();
+
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+    expect(preview, findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('detailedComposer.moreActions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+
+    container.read(composerUiProvider(roomKey).notifier).finishSend();
+    await tester.pump();
   });
 
   testWidgets('詳細入力のプレビューをタップしても入力欄のフォーカスが外れない', (tester) async {

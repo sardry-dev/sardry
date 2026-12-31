@@ -1022,6 +1022,14 @@
   "@chatDetailedComposerPreviewEmpty": {
     "description": "詳細入力画面の Markdown プレビュー領域に表示する空状態の案内"
   },
+  "chatDetailedComposerPreviewToggle": "プレビューを表示",
+  "@chatDetailedComposerPreviewToggle": {
+    "description": "詳細入力画面の「…」メニューで Markdown プレビューの表示を切り替える項目"
+  },
+  "chatDetailedComposerMoreActions": "その他の操作",
+  "@chatDetailedComposerMoreActions": {
+    "description": "詳細入力画面のツールバー右端にあるその他の操作メニューのツールチップ"
+  },
   "chatInsertMention": "メンションを入力",
   "chatPendingAttachmentsCount": "添付ファイル {count} 件",
   "@chatPendingAttachmentsCount": {

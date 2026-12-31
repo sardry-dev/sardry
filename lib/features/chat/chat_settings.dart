@@ -110,12 +110,16 @@ class ChatSettings with _$ChatSettings {
   const ChatSettings({
     this.sendKeyMode = SendKeyMode.enter,
     this.showThreadRepliesInTimeline = true,
+    this.showDetailedComposerPreview = true,
   });
 
   factory ChatSettings.fromJson(Map<String, Object?> j) => ChatSettings(
     sendKeyMode: SendKeyMode.fromName(j['sendKeyMode']),
     showThreadRepliesInTimeline: j['showThreadRepliesInTimeline'] is bool
         ? j['showThreadRepliesInTimeline'] as bool
+        : true,
+    showDetailedComposerPreview: j['showDetailedComposerPreview'] is bool
+        ? j['showDetailedComposerPreview'] as bool
         : true,
   );
 
@@ -124,9 +128,13 @@ class ChatSettings with _$ChatSettings {
   /// スレッド内の返信メッセージ自体をメインタイムラインにインライン表示するか。
   final bool showThreadRepliesInTimeline;
 
+  /// 詳細入力画面に Markdown プレビューを表示するか。
+  final bool showDetailedComposerPreview;
+
   Map<String, Object?> toJson() => {
     'sendKeyMode': sendKeyMode.name,
     'showThreadRepliesInTimeline': showThreadRepliesInTimeline,
+    'showDetailedComposerPreview': showDetailedComposerPreview,
   };
 }
 

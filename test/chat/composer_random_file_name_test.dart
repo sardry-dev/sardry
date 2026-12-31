@@ -10,6 +10,8 @@ import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/features/chat/attachment_preprocessor.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/emoji_packs.dart';
+import 'package:sardry/features/chat/emoji_packs_provider.dart';
 import 'package:sardry/features/chat/pending_attachment_list.dart';
 import 'package:sardry/features/chat/pending_attachment_preview.dart';
 import 'package:sardry/features/chat/pending_attachment_strip.dart';
@@ -82,6 +84,7 @@ void main() {
   }) {
     final container = ProviderContainer(
       overrides: [
+        emojiCatalogProvider(roomKey).overrideWithValue(EmojiCatalog.empty),
         generalSettingsProvider.overrideWith(
           () => _FixedGeneralSettingsNotifier(settings),
         ),

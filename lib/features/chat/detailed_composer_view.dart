@@ -468,13 +468,21 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                                   ),
                                 ),
                               ),
-                              Divider(height: 1, color: colors.border),
-                              Expanded(
-                                child: DetailedComposerPreview(
-                                  controller: widget.controller,
-                                  room: widget.room,
+                              if (chatSettings.showDetailedComposerPreview) ...[
+                                Divider(
+                                  key: const Key(
+                                    'detailedComposer.previewDivider',
+                                  ),
+                                  height: 1,
+                                  color: colors.border,
                                 ),
-                              ),
+                                Expanded(
+                                  child: DetailedComposerPreview(
+                                    controller: widget.controller,
+                                    room: widget.room,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -498,6 +506,20 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                         onPickFiles: () => unawaited(widget.onPickFiles()),
                         onPickEmoji: () => unawaited(_pickEmoji()),
                         onInsertMention: _insertMentionTrigger,
+                        previewVisible:
+                            chatSettings.showDetailedComposerPreview,
+                        onTogglePreview: () {
+                          unawaited(
+                            ref
+                                .read(chatSettingsProvider.notifier)
+                                .change(
+                                  (s) => s.copyWith(
+                                    showDetailedComposerPreview:
+                                        !s.showDetailedComposerPreview,
+                                  ),
+                                ),
+                          );
+                        },
                       ),
                     ],
                   ),
