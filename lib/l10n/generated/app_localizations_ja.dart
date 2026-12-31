@@ -1165,6 +1165,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatDetailedComposerDestinationThread => 'スレッドへ返信';
 
   @override
+  String get chatDetailedComposerPreviewEmpty => 'ここに入力内容のプレビューが表示されます';
+
+  @override
   String get chatInsertMention => 'メンションを入力';
 
   @override

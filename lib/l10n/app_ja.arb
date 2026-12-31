@@ -1018,6 +1018,10 @@
     }
   },
   "chatDetailedComposerDestinationThread": "スレッドへ返信",
+  "chatDetailedComposerPreviewEmpty": "ここに入力内容のプレビューが表示されます",
+  "@chatDetailedComposerPreviewEmpty": {
+    "description": "詳細入力画面の Markdown プレビュー領域に表示する空状態の案内"
+  },
   "chatInsertMention": "メンションを入力",
   "chatPendingAttachmentsCount": "添付ファイル {count} 件",
   "@chatPendingAttachmentsCount": {

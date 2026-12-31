@@ -244,6 +244,7 @@ class MarkdownText extends StatelessWidget {
     this.roomLinks,
     this.room,
     this.myUserId,
+    this.selectionFocusNode,
     @visibleForTesting this.externalUrlLauncher,
   });
   final String data;
@@ -253,6 +254,12 @@ class MarkdownText extends StatelessWidget {
   final EventRoomLinkSet? roomLinks;
   final Room? room;
   final String? myUserId;
+
+  /// 選択領域が使うフォーカスノード。省略時は [SelectionArea] が内部で作る。
+  ///
+  /// `canRequestFocus: false` のノードを渡すと、テキスト選択で周囲の入力欄から
+  /// フォーカスを奪わないようにできる。
+  final FocusNode? selectionFocusNode;
   final ExternalUrlLauncher? externalUrlLauncher;
 
   @override
@@ -271,6 +278,7 @@ class MarkdownText extends StatelessWidget {
     final hasMentions = resolvedMentions.isNotEmpty;
     final resolvedRoomLinks = roomLinks ?? EventRoomLinkSet.empty;
     return SelectionArea(
+      focusNode: selectionFocusNode,
       child: MarkdownBody(
         key: ValueKey((
           resolvedCatalog,
