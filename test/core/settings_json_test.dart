@@ -99,6 +99,37 @@ void main() {
       expect(d.copyWith(soundEffectVolume: -1.0).soundEffectVolume, 0.0);
     });
 
+    test('echoCancellationMode は JSON 往復でき、未知値・欠落は auto にフォールバックする', () async {
+      for (final mode in EchoCancellationMode.values) {
+        final s = const AudioSettings().copyWith(echoCancellationMode: mode);
+        expect(AudioSettings.fromJson(s.toJson()).echoCancellationMode, mode);
+      }
+      expect(
+        AudioSettings.fromJson(const {}).echoCancellationMode,
+        EchoCancellationMode.auto,
+      );
+      expect(
+        AudioSettings.fromJson(const {'echoCancellationMode': 'unknown_mode'})
+            .echoCancellationMode,
+        EchoCancellationMode.auto,
+      );
+      expect(
+        AudioSettings.fromJson(const {'echoCancellationMode': 1})
+            .echoCancellationMode,
+        EchoCancellationMode.auto,
+      );
+      expect(
+        (await loadWith('{"echoCancellationMode": "platform"}'))
+            .echoCancellationMode,
+        EchoCancellationMode.platform,
+      );
+      expect(
+        (await loadWith('{"echoCancellationMode": "software"}'))
+            .echoCancellationMode,
+        EchoCancellationMode.software,
+      );
+    });
+
     test('旧キー noiseSuppression の型も不正なら既定のノイズ抑制モードになる', () async {
       final s = await loadWith('{"noiseSuppression": "off"}');
       expect(

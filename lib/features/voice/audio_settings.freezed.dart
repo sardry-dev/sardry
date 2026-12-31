@@ -24,7 +24,7 @@ mixin _$AudioSettings {
 @override
 String toString() {
   final _this = this as AudioSettings;
-  return 'AudioSettings(inputDeviceId: ${_this.inputDeviceId}, outputDeviceId: ${_this.outputDeviceId}, inputMode: ${_this.inputMode}, vadThresholdDb: ${_this.vadThresholdDb}, pttKey: ${_this.pttKey}, noiseSuppressionMode: ${_this.noiseSuppressionMode}, defaultRemoteNoiseSuppression: ${_this.defaultRemoteNoiseSuppression}, inputGainDb: ${_this.inputGainDb}, echoCancellation: ${_this.echoCancellation}, autoGainControl: ${_this.autoGainControl}, joinMuteMode: ${_this.joinMuteMode}, soundEffectVolume: ${_this.soundEffectVolume})';
+  return 'AudioSettings(inputDeviceId: ${_this.inputDeviceId}, outputDeviceId: ${_this.outputDeviceId}, inputMode: ${_this.inputMode}, vadThresholdDb: ${_this.vadThresholdDb}, pttKey: ${_this.pttKey}, noiseSuppressionMode: ${_this.noiseSuppressionMode}, defaultRemoteNoiseSuppression: ${_this.defaultRemoteNoiseSuppression}, inputGainDb: ${_this.inputGainDb}, echoCancellation: ${_this.echoCancellation}, autoGainControl: ${_this.autoGainControl}, echoCancellationMode: ${_this.echoCancellationMode}, joinMuteMode: ${_this.joinMuteMode}, soundEffectVolume: ${_this.soundEffectVolume})';
 }
 
 

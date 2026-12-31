@@ -45,6 +45,7 @@ class AudioSettings with _$AudioSettings {
     this.inputGainDb = kDefaultMicInputGainDb,
     this.echoCancellation = true,
     this.autoGainControl = true,
+    this.echoCancellationMode = EchoCancellationMode.auto,
     this.joinMuteMode = VoiceJoinMuteMode.speakerMuted,
     this.soundEffectVolume = kDefaultSoundEffectVolume,
   });
@@ -71,6 +72,9 @@ class AudioSettings with _$AudioSettings {
 
   final bool echoCancellation;
   final bool autoGainControl;
+
+  /// エコー除去（AEC）の方式。既定はプラットフォームの自動選択。
+  final EchoCancellationMode echoCancellationMode;
 
   /// 部屋に入るときの初期ミュート状態。
   final VoiceJoinMuteMode joinMuteMode;
@@ -102,6 +106,7 @@ class AudioSettings with _$AudioSettings {
     double? inputGainDb,
     bool? echoCancellation,
     bool? autoGainControl,
+    EchoCancellationMode? echoCancellationMode,
     VoiceJoinMuteMode? joinMuteMode,
     double? soundEffectVolume,
   }) => AudioSettings(
@@ -122,6 +127,7 @@ class AudioSettings with _$AudioSettings {
         : this.inputGainDb,
     echoCancellation: echoCancellation ?? this.echoCancellation,
     autoGainControl: autoGainControl ?? this.autoGainControl,
+    echoCancellationMode: echoCancellationMode ?? this.echoCancellationMode,
     joinMuteMode: joinMuteMode ?? this.joinMuteMode,
     soundEffectVolume: soundEffectVolume != null
         ? clampSoundEffectVolume(soundEffectVolume)
@@ -140,6 +146,7 @@ class AudioSettings with _$AudioSettings {
     'inputGainDb': inputGainDb,
     'echoCancellation': echoCancellation,
     'autoGainControl': autoGainControl,
+    'echoCancellationMode': echoCancellationMode.name,
     'joinMuteMode': joinMuteMode.name,
     'soundEffectVolume': soundEffectVolume,
   };
@@ -186,6 +193,10 @@ class AudioSettings with _$AudioSettings {
       ),
       echoCancellation: field<bool>('echoCancellation') ?? d.echoCancellation,
       autoGainControl: field<bool>('autoGainControl') ?? d.autoGainControl,
+      echoCancellationMode: EchoCancellationMode.values.firstWhere(
+        (m) => m.name == field<String>('echoCancellationMode'),
+        orElse: () => d.echoCancellationMode,
+      ),
       joinMuteMode: VoiceJoinMuteMode.values.firstWhere(
         (m) => m.name == json['joinMuteMode'],
         orElse: () => d.joinMuteMode,

@@ -55,7 +55,10 @@
 //   間は録音の継続を要求する（buildMeterCaptureOptions、android_recording.dart）。
 //   それでもレベルが途絶えたら「常に開」に切り替える。
 
+// ignore_for_file: experimental_member_use
+
 import 'dart:async';
+import 'dart:io';
 
 // flutter_webrtc は livekit_client 経由の推移的依存（Helper.setVolume に使う）。
 import 'package:flutter/widgets.dart' show Locale;
@@ -71,6 +74,7 @@ import '../../platform/android_bluetooth_permission.dart';
 import 'audio_backend.dart';
 import 'audio_settings.dart';
 import 'broadcast_settings.dart';
+import 'controller/voice_aec_diagnostics.dart';
 import 'controller/voice_audio_control_controller.dart';
 import 'controller/voice_audio_input_controller.dart';
 import 'controller/voice_audio_output_controller.dart';
@@ -312,6 +316,7 @@ class VoiceController {
       syncTrackSubscriptions: _syncTrackSubscriptions,
       rebuildParticipants: _rebuildParticipants,
       onVoiceFlagsChanged: _syncMembershipVoiceFlags,
+      onRemoteMicAudioProcessingApplied: () => _logAecSnapshot('remoteNs'),
       applyRemoteVolume: _applyRemoteVolume,
       applyRemoteNoiseSuppression: _applyRemoteNoiseSuppression,
     );
@@ -347,6 +352,7 @@ class VoiceController {
       audioOutput: _audioOutput,
       audioInput: _audioInput,
       isAudioBackendAvailable: _isAudioBackendAvailable,
+      logAecSnapshot: (reason) => _logAecSnapshot(reason),
     );
     _participants = VoiceParticipantSyncController(
       builder: _participantBuilder,
@@ -535,6 +541,41 @@ class VoiceController {
 
   // ---- 入力レベル・VAD ----
   late final VoiceMicMeterController _micMeter;
+
+  // ---- エコー除去（AEC）診断 ----
+  final VoiceAecDiagnostics _aecDiagnostics = VoiceAecDiagnostics();
+  Timer? _publishAecTimer;
+  Timer? _periodicAecTimer;
+
+  int _countRemoteRnnoiseTracks() {
+    var count = 0;
+    for (final room in _allLkRooms) {
+      for (final participant in room.remoteParticipants.values) {
+        final participantKey = _keyForIdentity(participant.identity);
+        final userId = voice_identity.userIdFromParticipantKey(participantKey);
+        if (!_audioControl.effectiveParticipantNoiseSuppression(userId)) {
+          continue;
+        }
+        for (final pub in participant.audioTrackPublications) {
+          if (pub.source == lk.TrackSource.screenShareAudio) continue;
+          if (pub.track != null) count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  Future<void> _logAecSnapshot(String reason, {AudioSettings? settings}) {
+    final s = settings ?? _settings;
+    return _aecDiagnostics.logSnapshot(
+      reason,
+      remoteNsTracks: _countRemoteRnnoiseTracks(),
+      aecMode: s.echoCancellationMode,
+      aecEnabled: s.echoCancellation,
+      agcEnabled: s.autoGainControl,
+      outputDevice: s.outputDeviceId,
+    );
+  }
 
   // ---- 設定・参加者同期 ----
   late final VoiceSettingsController _settingsController;
@@ -773,6 +814,25 @@ class VoiceController {
       publishOptions: const lk.AudioPublishOptions(red: false),
     );
     _checkGen(gen);
+    if (Platform.isAndroid &&
+        captureOpts.echoCancellationMode != lk.AudioProcessingMode.automatic) {
+      try {
+        await track.setAudioProcessingOptions(captureOpts.processing);
+        log('voice.aec').info(
+          '[publish] setAudioProcessingOptions ok: '
+          'echoCancellationMode=${captureOpts.echoCancellationMode.name}',
+        );
+      } on Object catch (e, s) {
+        log('voice.aec')
+            .warning('[publish] setAudioProcessingOptions に失敗しました', e, s);
+      }
+    }
+    unawaited(_logAecSnapshot('publish'));
+    _publishAecTimer?.cancel();
+    _publishAecTimer = Timer(const Duration(seconds: 3), () {
+      if (gen != _generation) return;
+      unawaited(_logAecSnapshot('publish'));
+    });
     if (e2ee) await _applyOwnKeyIndex();
     await _audioControl.applyTransmit();
     await _micMeter.update();
@@ -821,6 +881,11 @@ class VoiceController {
     _emit(
       _state.copyWith(status: VoiceConnectionStatus.connected, error: null),
     );
+    _periodicAecTimer?.cancel();
+    _periodicAecTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (gen != _generation) return;
+      unawaited(_logAecSnapshot('periodic'));
+    });
     _rebuildParticipants();
     _subscriptions.seedStreamBaseline(
       _state.videoStreams.map((s) => s.streamId),
@@ -998,6 +1063,10 @@ class VoiceController {
   }
 
   Future<void> _teardown({required bool sendLeave}) async {
+    _publishAecTimer?.cancel();
+    _publishAecTimer = null;
+    _periodicAecTimer?.cancel();
+    _periodicAecTimer = null;
     _soundEffects.reset();
     // 最初の await より前にカメラの進行中操作を中断し、新しい配信を防ぐ。
     final cameraTrack = _camera.beginTeardown();
@@ -1413,6 +1482,12 @@ class VoiceController {
   /// 並行競合を防ぐため、実行中は最新の設定を保留して直列に適用する。
   Future<void> updateSettings(AudioSettings next) =>
       _settingsController.updateSettings(next);
+
+  /// 現在の音声処理状態（AEC / NS / AGC）を診断用に取得する。
+  ///
+  /// Android 以外や取得失敗時は null。
+  Future<String?> fetchAecDiagnosticsSummary() =>
+      _aecDiagnostics.captureFormattedState();
 
   /// 配信設定を反映する（保存は呼び出し側で BroadcastSettingsStore を使う）。
   ///

@@ -1,8 +1,11 @@
 // 音声キャプチャオプション・ノイズ抑制モード・発話判定の単体テスト。
 
+// ignore_for_file: experimental_member_use
+
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/controller/voice_mic_meter_controller.dart';
 import 'package:sardry/features/voice/rtc/call_membership.dart';
@@ -330,6 +333,83 @@ void main() {
       expect(unsupported.inputGainDb, 0.0);
       expect(unsupported.usesCustomCapturer, isFalse);
       expect(unsupported.echoCancellation, isTrue);
+    });
+  });
+
+  group('MvAudioCaptureOptions.copyWith', () {
+    test('processing を渡しても型と rnnoise / inputGainDb を保持する', () {
+      const opts = MvAudioCaptureOptions(
+        rnnoise: true,
+        inputGainDb: 6.0,
+        echoCancellationMode: lk.AudioProcessingMode.software,
+      );
+      final updated = opts.copyWith(
+        processing: const lk.AudioProcessingOptions(
+          echoCancellation: false,
+          noiseSuppression: true,
+          autoGainControl: false,
+          highPassFilter: true,
+          echoCancellationMode: lk.AudioProcessingMode.platform,
+        ),
+      );
+      expect(updated, isA<MvAudioCaptureOptions>());
+      expect(updated.rnnoise, isTrue);
+      expect(updated.inputGainDb, 6.0);
+      expect(updated.echoCancellation, isFalse);
+      expect(updated.noiseSuppression, isTrue);
+      expect(updated.autoGainControl, isFalse);
+      expect(updated.highPassFilter, isTrue);
+      expect(updated.echoCancellationMode, lk.AudioProcessingMode.platform);
+    });
+
+    test('rnnoise / inputGainDb の個別更新も保持する', () {
+      const opts = MvAudioCaptureOptions(
+        rnnoise: true,
+        inputGainDb: 3.0,
+        echoCancellationMode: lk.AudioProcessingMode.platform,
+      );
+      final updated = opts.copyWith(rnnoise: false, inputGainDb: -2.0);
+      expect(updated, isA<MvAudioCaptureOptions>());
+      expect(updated.rnnoise, isFalse);
+      expect(updated.inputGainDb, -2.0);
+      expect(updated.echoCancellationMode, lk.AudioProcessingMode.platform);
+    });
+  });
+
+  group('buildAudioCaptureOptions echoCancellationMode', () {
+    test('EchoCancellationMode を LiveKit の AudioProcessingMode へ変換する', () {
+      expect(
+        toLiveKitAudioProcessingMode(EchoCancellationMode.auto),
+        lk.AudioProcessingMode.automatic,
+      );
+      expect(
+        toLiveKitAudioProcessingMode(EchoCancellationMode.platform),
+        lk.AudioProcessingMode.platform,
+      );
+      expect(
+        toLiveKitAudioProcessingMode(EchoCancellationMode.software),
+        lk.AudioProcessingMode.software,
+      );
+    });
+
+    test('設定の echoCancellationMode がキャプチャオプションへ反映される', () {
+      for (final mode in EchoCancellationMode.values) {
+        final opts = buildAudioCaptureOptions(
+          AudioSettings(echoCancellationMode: mode),
+          rnnoiseAvailable: true,
+          disablesAec: false,
+        );
+        expect(opts.echoCancellationMode, toLiveKitAudioProcessingMode(mode));
+      }
+      const settings = AudioSettings(
+        echoCancellationMode: EchoCancellationMode.software,
+      );
+      final meter = buildMeterCaptureOptions(
+        settings,
+        rnnoiseAvailable: true,
+        disablesAec: true,
+      );
+      expect(meter.echoCancellationMode, lk.AudioProcessingMode.software);
     });
   });
 

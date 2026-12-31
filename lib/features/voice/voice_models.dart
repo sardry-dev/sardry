@@ -84,6 +84,18 @@ enum NoiseSuppressionMode {
   rnnoise,
 }
 
+/// エコー除去（AEC）の方式。
+enum EchoCancellationMode {
+  /// プラットフォームの既定（自動選択）に任せる。
+  auto,
+
+  /// 端末内蔵のハードウェア／OS のエコー除去を使う。
+  platform,
+
+  /// WebRTC のソフトウェアエコー除去（AEC3）を使う。
+  software,
+}
+
 /// マイク入力ゲインの最小値（-24.0 dB）。
 const double kMinMicInputGainDb = -24.0;
 

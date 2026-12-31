@@ -1,5 +1,7 @@
 // 音声キャプチャのオプション組み立てと、入出力デバイスのモデル。
 
+// ignore_for_file: experimental_member_use
+
 import 'dart:io';
 
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -18,6 +20,15 @@ bool get rnnoiseSupported =>
 /// 上で動作するため WebRTC AEC と併用できる。
 bool get rnnoiseDisablesAec => Platform.isLinux || Platform.isWindows;
 
+/// アプリのエコー除去方式を LiveKit の音声処理モードへ変換する。
+lk.AudioProcessingMode toLiveKitAudioProcessingMode(
+  EchoCancellationMode mode,
+) => switch (mode) {
+  EchoCancellationMode.auto => lk.AudioProcessingMode.automatic,
+  EchoCancellationMode.platform => lk.AudioProcessingMode.platform,
+  EchoCancellationMode.software => lk.AudioProcessingMode.software,
+};
+
 /// RNNoise カスタムキャプチャ制約（`rnnoise: true`）を運ぶ [lk.AudioCaptureOptions]。
 ///
 /// 全モードで同一の `runtimeType` に揃えることで、`LocalAudioTrack.restartTrack`
@@ -28,8 +39,15 @@ class MvAudioCaptureOptions extends lk.AudioCaptureOptions {
     super.noiseSuppression = true,
     super.echoCancellation = true,
     super.autoGainControl = true,
+    super.highPassFilter = false,
+    super.echoCancellationMode = lk.AudioProcessingMode.automatic,
+    super.noiseSuppressionMode = lk.AudioProcessingMode.automatic,
+    super.autoGainControlMode = lk.AudioProcessingMode.automatic,
+    super.highPassFilterMode = lk.AudioProcessingMode.automatic,
     super.voiceIsolation = true,
     super.typingNoiseDetection = true,
+    super.stopAudioCaptureOnMute = true,
+    super.processor,
     this.rnnoise = false,
     this.inputGainDb = kDefaultMicInputGainDb,
   });
@@ -39,6 +57,69 @@ class MvAudioCaptureOptions extends lk.AudioCaptureOptions {
 
   /// カスタムキャプチャ（RNNoise または入力ゲイン適用）を使うかどうか。
   bool get usesCustomCapturer => rnnoise || inputGainDb.abs() > 0.05;
+
+  /// 基底 [lk.AudioCaptureOptions.copyWith] と同じ引数に加えて
+  /// [rnnoise] / [inputGainDb] を保持し、常に [MvAudioCaptureOptions] を返す。
+  ///
+  /// `LocalAudioTrack.setAudioProcessingOptions` は
+  /// `currentOptions.copyWith(processing: options)` を呼ぶため、
+  /// ここで型を維持しないと実行時の音声処理更新でトラックの型が崩れる。
+  @override
+  MvAudioCaptureOptions copyWith({
+    String? deviceId,
+    bool? noiseSuppression,
+    bool? echoCancellation,
+    bool? autoGainControl,
+    bool? highPassFilter,
+    lk.AudioProcessingMode? echoCancellationMode,
+    lk.AudioProcessingMode? noiseSuppressionMode,
+    lk.AudioProcessingMode? autoGainControlMode,
+    lk.AudioProcessingMode? highPassFilterMode,
+    lk.AudioProcessingOptions? processing,
+    bool? voiceIsolation,
+    bool? typingNoiseDetection,
+    bool? stopAudioCaptureOnMute,
+    lk.TrackProcessor<lk.AudioProcessorOptions>? processor,
+    bool? rnnoise,
+    double? inputGainDb,
+  }) => MvAudioCaptureOptions(
+    deviceId: deviceId ?? this.deviceId,
+    noiseSuppression:
+        processing?.noiseSuppression ??
+        noiseSuppression ??
+        this.noiseSuppression,
+    echoCancellation:
+        processing?.echoCancellation ??
+        echoCancellation ??
+        this.echoCancellation,
+    autoGainControl:
+        processing?.autoGainControl ?? autoGainControl ?? this.autoGainControl,
+    highPassFilter:
+        processing?.highPassFilter ?? highPassFilter ?? this.highPassFilter,
+    echoCancellationMode:
+        processing?.echoCancellationMode ??
+        echoCancellationMode ??
+        this.echoCancellationMode,
+    noiseSuppressionMode:
+        processing?.noiseSuppressionMode ??
+        noiseSuppressionMode ??
+        this.noiseSuppressionMode,
+    autoGainControlMode:
+        processing?.autoGainControlMode ??
+        autoGainControlMode ??
+        this.autoGainControlMode,
+    highPassFilterMode:
+        processing?.highPassFilterMode ??
+        highPassFilterMode ??
+        this.highPassFilterMode,
+    voiceIsolation: voiceIsolation ?? this.voiceIsolation,
+    typingNoiseDetection: typingNoiseDetection ?? this.typingNoiseDetection,
+    stopAudioCaptureOnMute:
+        stopAudioCaptureOnMute ?? this.stopAudioCaptureOnMute,
+    processor: processor ?? this.processor,
+    rnnoise: rnnoise ?? this.rnnoise,
+    inputGainDb: inputGainDb ?? this.inputGainDb,
+  );
 
   @override
   Map<String, dynamic> toMediaConstraintsMap() {
@@ -76,6 +157,9 @@ MvAudioCaptureOptions buildAudioCaptureOptions(
     deviceId: settings.inputDeviceId,
     noiseSuppression: useWebRtcNs,
     echoCancellation: aecDisabled ? false : settings.echoCancellation,
+    echoCancellationMode: toLiveKitAudioProcessingMode(
+      settings.echoCancellationMode,
+    ),
     autoGainControl: settings.autoGainControl,
     voiceIsolation: useWebRtcNs,
     typingNoiseDetection: useWebRtcNs,
@@ -115,6 +199,7 @@ MvAudioCaptureOptions buildMeterCaptureOptions(
     deviceId: opts.deviceId,
     noiseSuppression: false,
     echoCancellation: false,
+    echoCancellationMode: opts.echoCancellationMode,
     autoGainControl: opts.autoGainControl,
     voiceIsolation: false,
     typingNoiseDetection: false,

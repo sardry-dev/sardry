@@ -41,6 +41,10 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
   /// バッテリー最適化の除外状態（Android のみ。読み込み中は null）。
   bool? _ignoringBatteryOptimizations;
 
+  /// 現在の実効音声処理状態（Android の診断用）。
+  String? _aecSummary;
+  bool _aecSummaryLoading = false;
+
   @override
   void initState() {
     super.initState();
@@ -51,8 +55,30 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
     );
     if (ref.read(voiceSettingsAndroidProvider)) {
       unawaited(_loadBatteryOptimizations());
+      unawaited(_loadAecSummary());
     }
     unawaited(_startInitialLoad());
+  }
+
+  Future<void> _loadAecSummary() async {
+    if (mounted) setState(() => _aecSummaryLoading = true);
+    String? summary;
+    try {
+      summary = await _controller.fetchAecDiagnosticsSummary();
+    } on Object {
+      summary = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _aecSummary = summary;
+      _aecSummaryLoading = false;
+    });
+  }
+
+  Future<void> _changeAecMode(EchoCancellationMode mode) async {
+    await _update((s) => s.copyWith(echoCancellationMode: mode));
+    if (!mounted) return;
+    await _loadAecSummary();
   }
 
   /// 初回の権限要求・デバイス読み込み・マイクテスト開始を直列化する。
@@ -117,6 +143,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
 
     final settings =
         ref.watch(audioSettingsProvider).value ?? const AudioSettings();
+    final isAndroid = ref.watch(voiceSettingsAndroidProvider);
     final inputs = _devices.where((d) => d.isInput).toList();
     final outputs = _devices.where((d) => !d.isInput).toList();
     final wide = MediaQuery.sizeOf(context).width >= 700;
@@ -309,6 +336,60 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
             );
           },
         ),
+        if (isAndroid) ...[
+          const SizedBox(height: 16),
+          MvCard(
+            shadow: false,
+            color: colors.cardRaised,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'エコー除去方式（診断用）',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                VoiceChoiceChips<EchoCancellationMode>(
+                  keyPrefix: 'voiceSettings.echoCancellationMode',
+                  values: const [
+                    EchoCancellationMode.auto,
+                    EchoCancellationMode.platform,
+                    EchoCancellationMode.software,
+                  ],
+                  value: settings.echoCancellationMode,
+                  labelOf: (m) => switch (m) {
+                    EchoCancellationMode.auto => '自動',
+                    EchoCancellationMode.platform => '端末内蔵 (HW)',
+                    EchoCancellationMode.software => 'ソフトウェア (AEC3)',
+                  },
+                  keyOf: (m) => m.name,
+                  onChanged: (m) => unawaited(_changeAecMode(m)),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        _aecSummary ??
+                            (_aecSummaryLoading ? '取得中...' : '取得できません'),
+                        maxLines: 1,
+                        style: text.code.copyWith(fontSize: 11),
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('voiceSettings.aecDiagnostics.refresh'),
+                      tooltip: '更新',
+                      icon: const Icon(Icons.refresh, size: 16),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_loadAecSummary()),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         KeyedSubtree(
           key: const Key('voiceSettings.defaultRemoteNoiseSuppression'),
@@ -361,7 +442,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
             },
           ),
         ),
-        if (ref.watch(voiceSettingsAndroidProvider)) ...[
+        if (isAndroid) ...[
           const SizedBox(height: 24),
           Text(context.l10n.voiceSettingsBackgroundCallTitle, style: text.dim),
           const SizedBox(height: 6),

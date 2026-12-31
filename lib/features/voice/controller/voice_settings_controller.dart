@@ -1,6 +1,7 @@
 // 音声設定・配信設定の適用とデバイス・マイクテストの制御。
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -18,6 +19,7 @@ import 'voice_mic_meter_controller.dart';
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
 // 代入には initializing formal を使わない。
 // ignore_for_file: prefer_initializing_formals
+// ignore_for_file: experimental_member_use
 
 /// 音声設定・配信設定の適用（直列化を含む）とデバイス・マイクテストを管理する。
 ///
@@ -54,6 +56,8 @@ class VoiceSettingsController {
     Future<List<lk.MediaDevice>> Function()? audioOutputs,
     Future<List<lk.MediaDevice>> Function()? enumerateAudioDevices,
     bool Function()? isAudioBackendAvailable,
+    Future<void> Function(String reason)? logAecSnapshot,
+    bool? isAndroid,
   }) : _settings = settings,
        _setSettings = setSettings,
        _broadcastSettings = broadcastSettings,
@@ -81,6 +85,8 @@ class VoiceSettingsController {
        _audioInputs = audioInputs,
        _audioOutputs = audioOutputs,
        _enumerateAudioDevices = enumerateAudioDevices,
+       _logAecSnapshot = logAecSnapshot,
+       _isAndroidOverride = isAndroid,
        _isAudioBackendAvailable =
            isAudioBackendAvailable ?? (() => audioBackendAvailable) {
     _audioInput =
@@ -119,7 +125,39 @@ class VoiceSettingsController {
   final Future<List<lk.MediaDevice>> Function()? _audioInputs;
   final Future<List<lk.MediaDevice>> Function()? _audioOutputs;
   final Future<List<lk.MediaDevice>> Function()? _enumerateAudioDevices;
+  final Future<void> Function(String reason)? _logAecSnapshot;
+  final bool? _isAndroidOverride;
   final bool Function() _isAudioBackendAvailable;
+
+  bool get _isAndroid => _isAndroidOverride ?? Platform.isAndroid;
+
+  Future<void> _emitAecSnapshot(String reason) async {
+    final logSnapshot = _logAecSnapshot;
+    if (logSnapshot == null) return;
+    try {
+      await logSnapshot(reason);
+    } on Object catch (e) {
+      log('voice.aec').fine('[$reason] 診断スナップショットの出力に失敗しました: $e');
+    }
+  }
+
+  Future<void> _applyRuntimeAudioProcessing(
+    lk.LocalAudioTrack track,
+    MvAudioCaptureOptions opts,
+    String reason,
+  ) async {
+    try {
+      await track.setAudioProcessingOptions(opts.processing);
+      log('voice.aec').info(
+        '[$reason] setAudioProcessingOptions ok: '
+        'echoCancellationMode=${opts.echoCancellationMode.name}',
+      );
+    } on Object catch (e, s) {
+      log('voice.aec')
+          .warning('[$reason] setAudioProcessingOptions に失敗しました', e, s);
+    }
+    await _emitAecSnapshot(reason);
+  }
 
   MvAudioCaptureOptions captureOptions() =>
       buildAudioCaptureOptions(_settings());
@@ -165,6 +203,12 @@ class VoiceSettingsController {
         capturerModeSwitched;
     final firstApply = !_hasAppliedSettings;
     _hasAppliedSettings = true;
+    if (prev.echoCancellationMode != next.echoCancellationMode && _isAndroid) {
+      final track = _micTrack();
+      if (track != null) {
+        await _applyRuntimeAudioProcessing(track, nextOpts, 'aecMode');
+      }
+    }
     if (captureChanged) {
       await _audioInput.apply(
         inputDeviceId: next.inputDeviceId,
@@ -172,8 +216,10 @@ class VoiceSettingsController {
       );
       final track = _micTrack();
       if (track != null && !track.muted) {
+        var restarted = false;
         try {
           await track.restartTrack(nextOpts);
+          restarted = true;
           if (identical(_micTrack(), track)) {
             // 新トラックは enabled=true で開始されるため、ゲート状態を即時反映して音漏れを防ぐ。
             track.mediaStreamTrack.enabled =
@@ -183,6 +229,11 @@ class VoiceSettingsController {
         } on Object catch (e) {
           // 失敗したら次のミュート解除で新しい設定が使われる。
           log('voice').warning('マイクトラックの再起動に失敗しました', e);
+        }
+        if (restarted &&
+            _isAndroid &&
+            nextOpts.echoCancellationMode != lk.AudioProcessingMode.automatic) {
+          await _applyRuntimeAudioProcessing(track, nextOpts, 'restartTrack');
         }
       } else if (track != null) {
         track.currentOptions = nextOpts;
@@ -212,6 +263,7 @@ class VoiceSettingsController {
         outputDeviceId: next.outputDeviceId,
         rooms: _allLkRooms(),
       );
+      await _emitAecSnapshot('output');
     }
     if (prev.inputMode != next.inputMode) {
       _micMeter.resetGate();

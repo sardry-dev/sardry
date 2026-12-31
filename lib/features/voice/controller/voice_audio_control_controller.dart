@@ -40,6 +40,7 @@ class VoiceAudioControlController {
     required void Function() syncTrackSubscriptions,
     required void Function() rebuildParticipants,
     void Function()? onVoiceFlagsChanged,
+    Future<void> Function()? onRemoteMicAudioProcessingApplied,
     required Future<void> Function(double volume, rtc.MediaStreamTrack track)
     applyRemoteVolume,
     required Future<bool> Function(
@@ -64,6 +65,7 @@ class VoiceAudioControlController {
        _syncTrackSubscriptions = syncTrackSubscriptions,
        _rebuildParticipants = rebuildParticipants,
        _onVoiceFlagsChanged = onVoiceFlagsChanged,
+       _onRemoteMicAudioProcessingApplied = onRemoteMicAudioProcessingApplied,
        _applyRemoteVolume = applyRemoteVolume,
        _applyRemoteNoiseSuppression = applyRemoteNoiseSuppression;
 
@@ -83,6 +85,7 @@ class VoiceAudioControlController {
   final void Function() _syncTrackSubscriptions;
   final void Function() _rebuildParticipants;
   final void Function()? _onVoiceFlagsChanged;
+  final Future<void> Function()? _onRemoteMicAudioProcessingApplied;
 
   /// ネイティブへ変換済みのリニア振幅倍率（0.0〜2.0）を適用するコールバック。
   final Future<void> Function(double volume, rtc.MediaStreamTrack track)
@@ -373,6 +376,14 @@ class VoiceAudioControlController {
         await _applyRemoteVolume(gain, mediaTrack);
       } on Object {
         // 非対応または破棄済み。
+      }
+    }
+    final onApplied = _onRemoteMicAudioProcessingApplied;
+    if (onApplied != null) {
+      try {
+        await onApplied();
+      } on Object catch (e) {
+        log('voice.aec').fine('リモート音声処理の診断ログに失敗しました: $e');
       }
     }
   }
