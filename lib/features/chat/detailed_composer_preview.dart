@@ -11,8 +11,11 @@ import 'package:matrix/matrix.dart';
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
+import 'composer_markdown.dart';
 import 'emoji_packs_provider.dart';
+import 'mention_view.dart';
 import 'message_body.dart';
+import 'room_link_view.dart';
 
 class DetailedComposerPreview extends ConsumerStatefulWidget {
   const DetailedComposerPreview({
@@ -31,8 +34,17 @@ class DetailedComposerPreview extends ConsumerStatefulWidget {
 
 class _DetailedComposerPreviewState
     extends ConsumerState<DetailedComposerPreview> {
+  static final _emptyParsed = (
+    mentions: EventMentionSet.empty,
+    roomLinks: EventRoomLinkSet.empty,
+  );
+
   late final ValueNotifier<String> _body;
   late final FocusNode _selectionFocusNode;
+  String? _parsedText;
+  Room? _parsedRoom;
+  ({EventMentionSet mentions, EventRoomLinkSet roomLinks}) _parsed =
+      _emptyParsed;
 
   @override
   void initState() {
@@ -53,6 +65,21 @@ class _DetailedComposerPreviewState
       widget.controller.addListener(_onControllerChanged);
       _onControllerChanged();
     }
+    if (oldWidget.room != widget.room) {
+      _parsedText = null;
+      _parsedRoom = null;
+    }
+  }
+
+  ({EventMentionSet mentions, EventRoomLinkSet roomLinks}) _parse(
+    String trimmed,
+  ) {
+    if (_parsedText == trimmed && _parsedRoom == widget.room) return _parsed;
+    final parsed = parseComposerMarkdown(trimmed, widget.room);
+    _parsedText = trimmed;
+    _parsedRoom = widget.room;
+    _parsed = parsed;
+    return parsed;
   }
 
   @override
@@ -77,10 +104,13 @@ class _DetailedComposerPreviewState
     return ValueListenableBuilder<String>(
       valueListenable: _body,
       builder: (context, body, _) {
+        // 送信時（composer_send.dart）と同じく前後の空白を除いた本文を描画する。
+        final trimmed = body.trim();
+        final parsed = trimmed.isEmpty ? _emptyParsed : _parse(trimmed);
         return SingleChildScrollView(
           key: const Key('detailedComposer.preview'),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-          child: body.trim().isEmpty
+          child: trimmed.isEmpty
               ? Text(
                   l10n.chatDetailedComposerPreviewEmpty,
                   style: TextStyle(
@@ -91,8 +121,10 @@ class _DetailedComposerPreviewState
                   ),
                 )
               : MarkdownText(
-                  body,
+                  trimmed,
                   catalog: catalog,
+                  mentions: parsed.mentions,
+                  roomLinks: parsed.roomLinks,
                   room: widget.room,
                   myUserId: widget.room.client.userID,
                   selectionFocusNode: _selectionFocusNode,

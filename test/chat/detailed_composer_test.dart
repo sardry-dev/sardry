@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,9 +23,11 @@ import 'package:sardry/features/chat/detailed_composer_view.dart';
 import 'package:sardry/features/chat/emoji_packs.dart';
 import 'package:sardry/features/chat/emoji_packs_provider.dart';
 import 'package:sardry/features/chat/mention_list.dart';
+import 'package:sardry/features/chat/mention_view.dart';
 import 'package:sardry/features/chat/pending_attachment_list.dart';
 import 'package:sardry/features/chat/pending_attachment_preview.dart';
 import 'package:sardry/features/chat/pending_attachment_strip.dart';
+import 'package:sardry/features/chat/room_link_view.dart';
 import 'package:sardry/features/chat/target_bar.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -766,6 +769,168 @@ void main() {
     );
   });
 
+  testWidgets('詳細入力のプレビューは前後の空白を除いた本文を描画する', (tester) async {
+    final container = createContainer();
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+    final input = find.byKey(const Key('detailedComposer.input'));
+
+    // 先頭 4 スペースは Markdown のコードブロックになるが、送信時と同じく
+    // trim してから描画するためコードブロックにならない。
+    await tester.enterText(input, '    indented\n\n');
+    await tester.pump();
+
+    final body = tester.widget<MarkdownBody>(
+      find.descendant(of: preview, matching: find.byType(MarkdownBody)),
+    );
+    expect(body.data, 'indented');
+    expect(
+      find.descendant(
+        of: preview,
+        matching: find.text('indented', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(input, '  trailing  \n');
+    await tester.pump();
+    final bodyAfter = tester.widget<MarkdownBody>(
+      find.descendant(of: preview, matching: find.byType(MarkdownBody)),
+    );
+    expect(bodyAfter.data, 'trailing');
+  });
+
+  testWidgets('詳細入力のプレビューはメンションとラベル付きルームリンクをピルで描画する', (tester) async {
+    final alice = MockUser();
+    when(() => alice.id).thenReturn(const UserId('@alice:example.org'));
+    when(() => alice.displayName).thenReturn('Alice');
+    when(() => alice.calcDisplayname()).thenReturn('Alice');
+    when(() => alice.avatarUrl).thenReturn(null);
+    when(
+      () => room.unsafeGetUserFromMemoryOrFallback(
+        const UserId('@alice:example.org'),
+      ),
+    ).thenReturn(alice);
+
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(harness.client),
+        syncTickProvider.overrideWithValue(const AsyncData(0)),
+        emojiCatalogProvider(roomKey).overrideWithValue(EmojiCatalog.empty),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    await tester.enterText(
+      find.byKey(const Key('detailedComposer.input')),
+      '@alice:example.org @room [開発](https://matrix.to/#/!other:example.org)',
+    );
+    await tester.pump();
+
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+    final mentionPills = tester
+        .widgetList<MentionPill>(
+          find.descendant(of: preview, matching: find.byType(MentionPill)),
+        )
+        .toList();
+    expect(mentionPills, hasLength(2));
+    expect(mentionPills[0].label, '@Alice');
+    expect(mentionPills[0].highlight, isFalse);
+    expect(mentionPills[1].label, '@room');
+    expect(mentionPills[1].highlight, isTrue);
+    expect(
+      find.descendant(
+        of: preview,
+        matching: find.textContaining('@alice:example.org', findRichText: true),
+      ),
+      findsNothing,
+    );
+
+    final roomPills = tester
+        .widgetList<RoomLinkPill>(
+          find.descendant(of: preview, matching: find.byType(RoomLinkPill)),
+        )
+        .toList();
+    expect(roomPills, hasLength(1));
+    expect(roomPills.single.target, '!other:example.org');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('詳細入力のプレビューは句読点付きメンションとパーセントエンコードリンクもピルで描画する', (tester) async {
+    final alice = MockUser();
+    when(() => alice.id).thenReturn(const UserId('@alice:example.org'));
+    when(() => alice.displayName).thenReturn('Alice');
+    when(() => alice.calcDisplayname()).thenReturn('Alice');
+    when(() => alice.avatarUrl).thenReturn(null);
+    when(
+      () => room.unsafeGetUserFromMemoryOrFallback(
+        const UserId('@alice:example.org'),
+      ),
+    ).thenReturn(alice);
+
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(harness.client),
+        syncTickProvider.overrideWithValue(const AsyncData(0)),
+        emojiCatalogProvider(roomKey).overrideWithValue(EmojiCatalog.empty),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final input = find.byKey(const Key('detailedComposer.input'));
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+
+    await tester.enterText(input, '@alice:example.org, 確認');
+    await tester.pump();
+    var mentionPills = tester
+        .widgetList<MentionPill>(
+          find.descendant(of: preview, matching: find.byType(MentionPill)),
+        )
+        .toList();
+    expect(mentionPills, hasLength(1));
+    expect(mentionPills.single.label, '@Alice');
+
+    await tester.enterText(input, '@alice:example.orgさん、確認');
+    await tester.pump();
+    mentionPills = tester
+        .widgetList<MentionPill>(
+          find.descendant(of: preview, matching: find.byType(MentionPill)),
+        )
+        .toList();
+    expect(mentionPills, hasLength(1));
+    expect(mentionPills.single.label, '@Alice');
+
+    await tester.enterText(
+      input,
+      '[Alice](https://matrix.to/#/%40alice%3Aexample.org)',
+    );
+    await tester.pump();
+    mentionPills = tester
+        .widgetList<MentionPill>(
+          find.descendant(of: preview, matching: find.byType(MentionPill)),
+        )
+        .toList();
+    expect(mentionPills, hasLength(1));
+    expect(mentionPills.single.label, '@Alice');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('詳細入力の右下の「…」からプレビューを切り替えられ、入力とプレビューが更新される', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -875,6 +1040,40 @@ void main() {
     );
   });
 
+  testWidgets('「…」からプレビューを切り替えても入力欄のフォーカスが外れない', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = createContainer();
+    await tester.pumpWidget(buildApp(container));
+    await openDetailed(tester);
+
+    final input = find.byKey(const Key('detailedComposer.input'));
+    final preview = inDetailed(
+      find.byKey(const Key('detailedComposer.preview')),
+    );
+    final moreActions = find.byKey(const Key('detailedComposer.moreActions'));
+    final toggle = find.byKey(const Key('detailedComposer.previewToggle'));
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+    expect(preview, findsOneWidget);
+
+    await tester.tap(moreActions);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+
+    await tester.tap(moreActions);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(preview, findsOneWidget);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+  });
+
   testWidgets('詳細入力のプレビュー設定は閉じて再度開いても保持される', (tester) async {
     final container = createContainer();
     await tester.pumpWidget(buildApp(container));
@@ -917,6 +1116,9 @@ void main() {
     await tester.pumpWidget(buildApp(container));
     await openDetailed(tester);
 
+    final input = find.byKey(const Key('detailedComposer.input'));
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+
     container.read(composerUiProvider(roomKey).notifier).beginSend();
     await tester.pump();
 
@@ -930,6 +1132,7 @@ void main() {
     await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
     await tester.pumpAndSettle();
     expect(preview, findsNothing);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
     container.read(composerUiProvider(roomKey).notifier).finishSend();
     await tester.pump();
@@ -1138,6 +1341,11 @@ void main() {
     when(() => alice.avatarUrl).thenReturn(null);
     when(() => room.getParticipants(const [Membership.join]))
         .thenReturn([alice]);
+    when(
+      () => room.unsafeGetUserFromMemoryOrFallback(
+        const UserId('@alice:example.org'),
+      ),
+    ).thenReturn(alice);
 
     final container = createContainer();
     await tester.pumpWidget(buildApp(container));

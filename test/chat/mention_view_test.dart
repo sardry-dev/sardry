@@ -100,6 +100,142 @@ void main() {
     });
   });
 
+  group('parseComposerMentions', () {
+    late _MockRoom room;
+    late _MockClient client;
+
+    _MockUser participant(String id, {Set<String>? fragments}) {
+      final user = _MockUser();
+      when(() => user.id).thenReturn(UserId(id));
+      when(() => user.mentionFragments).thenReturn(fragments ?? <String>{});
+      return user;
+    }
+
+    setUp(() {
+      client = _MockClient();
+      when(() => client.userID).thenReturn(const UserId('@me:example.org'));
+      room = _MockRoom();
+      when(() => room.client).thenReturn(client);
+      when(() => room.getParticipants()).thenReturn(const <User>[]);
+    });
+
+    test('MXID と @room を抽出する', () {
+      final mentions = parseComposerMentions(
+        '@alice:example.org と @room に確認',
+        room,
+      );
+      expect(mentions.userIds, {'@alice:example.org'});
+      expect(mentions.roomMention, isTrue);
+      expect(mentions.formattedLabels, {
+        '@alice:example.org': '@alice:example.org',
+      });
+    });
+
+    test('表示名トークンを参加者の mentionFragments で解決し formattedLabels に記録する', () {
+      final alice = participant('@alice:example.org', fragments: {'@Alice'});
+      when(() => room.getParticipants()).thenReturn([alice]);
+      final mentions = parseComposerMentions('@Alice こんにちは', room);
+      expect(mentions.userIds, {'@alice:example.org'});
+      expect(mentions.formattedLabels, {'@Alice': '@alice:example.org'});
+    });
+
+    test('自分自身の MXID も formatted_body のアンカーとしてプレビューに含まれる', () {
+      final selfMxid = parseComposerMentions(
+        '@me:example.org @bob:example.org',
+        room,
+      );
+      expect(selfMxid.userIds, {'@me:example.org', '@bob:example.org'});
+      expect(selfMxid.formattedLabels['@me:example.org'], '@me:example.org');
+
+      final me = participant('@me:example.org', fragments: {'@Me'});
+      when(() => room.getParticipants()).thenReturn([me]);
+      final selfLabel = parseComposerMentions('@Me と @bob:example.org', room);
+      expect(selfLabel.userIds, {'@me:example.org', '@bob:example.org'});
+      expect(selfLabel.formattedLabels['@Me'], '@me:example.org');
+    });
+
+    test('末尾の句読点・日本語の助詞・表示名の後続文字でも検出する', () {
+      final alice = participant('@alice:example.org', fragments: {'@Alice'});
+      when(() => room.getParticipants()).thenReturn([alice]);
+      for (final text in [
+        '@alice:example.org, 確認',
+        '@alice:example.org.',
+        '@alice:example.orgさん、確認',
+      ]) {
+        final mentions = parseComposerMentions(text, room);
+        expect(mentions.userIds, contains('@alice:example.org'), reason: text);
+      }
+      final displayName = parseComposerMentions('@Alice, こんにちは', room);
+      expect(displayName.userIds, {'@alice:example.org'});
+      expect(displayName.formattedLabels, {'@Alice': '@alice:example.org'});
+    });
+
+    test('非 ASCII 句読点の直後の表示名は MentionSyntax の境界規則で検出しない', () {
+      final alice = participant('@alice:example.org', fragments: {'@Alice'});
+      when(() => room.getParticipants()).thenReturn([alice]);
+      final mentions = parseComposerMentions('。@Alice こんにちは', room);
+      expect(mentions.isEmpty, isTrue);
+    });
+
+    test('インラインコード・コードブロック内の @ は検出しない', () {
+      expect(
+        parseComposerMentions('`@bob:example.org` と `@room`', room).isEmpty,
+        isTrue,
+      );
+      expect(
+        parseComposerMentions('```\n@bob:example.org @room\n```', room).isEmpty,
+        isTrue,
+      );
+    });
+
+    test('角括弧形式の表示名メンションを解決する', () {
+      final alice = participant(
+        '@alice:example.org',
+        fragments: {'@[Alice Smith]'},
+      );
+      when(() => room.getParticipants()).thenReturn([alice]);
+      final mentions = parseComposerMentions('@[Alice Smith] こんにちは', room);
+      expect(mentions.userIds, {'@alice:example.org'});
+      expect(mentions.formattedLabels, {
+        '@[Alice Smith]': '@alice:example.org',
+      });
+    });
+
+    test('メンションがなければ empty を返す', () {
+      expect(
+        parseComposerMentions('ただのテキスト', room),
+        same(EventMentionSet.empty),
+      );
+      expect(parseComposerMentions('foo@example.com', room).isEmpty, isTrue);
+    });
+
+    test('Markdown の matrix.to ユーザーリンクも抽出する', () {
+      final mentions = parseComposerMentions(
+        '[Alice](https://matrix.to/#/@alice:example.org) へ',
+        room,
+      );
+      expect(mentions.userIds, {'@alice:example.org'});
+      expect(mentions.formattedLabels['Alice'], '@alice:example.org');
+    });
+
+    test('パーセントエンコードされた matrix.to ユーザーリンクも抽出する', () {
+      final mentions = parseComposerMentions(
+        '[Alice](https://matrix.to/#/%40alice%3Aexample.org) へ',
+        room,
+      );
+      expect(mentions.userIds, {'@alice:example.org'});
+      expect(mentions.formattedLabels['Alice'], '@alice:example.org');
+    });
+
+    test('生の HTML アンカーはメンションとして解析しない', () {
+      final mentions = parseComposerMentions(
+        '<a href="https://matrix.to/#/@alice:example.org">Alice</a>',
+        room,
+      );
+      expect(mentions.isEmpty, isTrue);
+    });
+  });
+
   group('isHighlightedForUser', () {
     _MockEvent makeEvent({
       required String senderId,

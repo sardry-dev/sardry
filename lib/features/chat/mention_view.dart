@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../app/theme.dart';
+import 'composer_formatted_body.dart';
 
 /// メンションの Markdown 要素タグ。
 const kMentionTag = 'x-mention';
@@ -175,6 +176,43 @@ EventMentionSet parseEventMentions({
     userIds: Set.unmodifiable(userIds),
     roomMention: roomMention,
     formattedLabels: Map.unmodifiable(formattedLabels),
+  );
+}
+
+/// 詳細入力のプレビュー用に、入力中テキストからメンション情報を抽出する。
+///
+/// 送信時の `formatted_body`（SDK `markdown()` の `PillSyntax` /
+/// `MentionSyntax` と同等）と `m.mentions` を再現し、タイムラインの
+/// `parseEventMentions` と同じ規則でメンションを抽出する。
+EventMentionSet parseComposerMentions(String text, Room room) {
+  if (!text.contains('@') && !text.toLowerCase().contains('matrix.to')) {
+    return EventMentionSet.empty;
+  }
+  final resolver = ComposerMentionResolver(room);
+  final formattedBody = buildComposerFormattedBody(
+    text,
+    getMention: resolver.resolve,
+  );
+  return parseComposerMentionsFromFormattedBody(
+    text: text,
+    formattedBody: formattedBody,
+    room: room,
+  );
+}
+
+/// 組み立て済みの `formatted_body` からメンション情報を抽出する。
+///
+/// プレビューでルームリンク解析と HTML を共有するために使う。
+EventMentionSet parseComposerMentionsFromFormattedBody({
+  required String text,
+  required String formattedBody,
+  required Room room,
+}) {
+  final extracted = extractComposerMentions(text, room);
+  return parseEventMentions(
+    formattedBody: formattedBody,
+    mentionedUserIds: extracted.userIds,
+    roomMention: extracted.roomMention,
   );
 }
 

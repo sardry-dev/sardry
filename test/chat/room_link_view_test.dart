@@ -169,6 +169,41 @@ void main() {
     });
   });
 
+  group('parseComposerRoomLinks', () {
+    test('Markdown のラベル付き matrix.to ルームリンクを抽出する', () {
+      final links = parseComposerRoomLinks(
+        '[開発](https://matrix.to/#/!room:example.org?via=example.org) を見て',
+      );
+      expect(links.linksByTarget.keys, contains('!room:example.org'));
+      expect(links.linksByTarget['!room:example.org']?.via, ['example.org']);
+      expect(links.formattedLabels['開発'], '!room:example.org');
+      expect(links.signature, isNotEmpty);
+    });
+
+    test('プレーンテキストの URL・エイリアスも抽出する', () {
+      final links = parseComposerRoomLinks(
+        'https://matrix.to/#/!room:example.org と #general:example.org',
+      );
+      expect(links.linksByTarget.keys, contains('!room:example.org'));
+      expect(links.linksByTarget.keys, contains('#general:example.org'));
+      expect(
+        links.formattedLabels['#general:example.org'],
+        '#general:example.org',
+      );
+    });
+
+    test('生の HTML アンカーはルームリンクとして解析しない', () {
+      final links = parseComposerRoomLinks(
+        '<a href="https://matrix.to/#/!room:example.org">room</a>',
+      );
+      expect(links.isEmpty, isTrue);
+    });
+
+    test('ルームリンクがなければ empty を返す', () {
+      expect(parseComposerRoomLinks('ただのテキスト'), same(EventRoomLinkSet.empty));
+    });
+  });
+
   group('resolveRoomLinkDisplay', () {
     test('ローカル Room を ID / エイリアスから優先して解決する', () {
       final textRoom = mockRoom(

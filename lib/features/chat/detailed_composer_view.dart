@@ -511,6 +511,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                                   ),
                                 ),
                           );
+                          _focus.requestFocus();
                         },
                       ),
                     ],

@@ -20,6 +20,7 @@ import '../../app/theme.dart';
 import '../../core/client_manager.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_tree.dart';
+import 'composer_formatted_body.dart';
 import 'mention_view.dart' show codePointAt, codePointBefore;
 import 'room_link_actions.dart' show openRoomLink;
 
@@ -195,6 +196,20 @@ EventRoomLinkSet parseEventRoomLinks({String? formattedBody}) {
     linksByTarget: Map.unmodifiable(linksByTarget),
     formattedLabels: Map.unmodifiable(formattedLabels),
   );
+}
+
+/// 詳細入力のプレビュー用に、入力中 Markdown テキストからルームリンク情報を
+/// 抽出する。送信時の `formatted_body` と同じくラベル付きの `matrix.to`
+/// リンクや `PillSyntax` のアンカーも扱う。
+EventRoomLinkSet parseComposerRoomLinks(String text) {
+  final lower = text.toLowerCase();
+  if (!lower.contains('matrix.to') &&
+      !text.contains('#') &&
+      !text.contains('!')) {
+    return EventRoomLinkSet.empty;
+  }
+  final html = buildComposerFormattedBody(text);
+  return parseEventRoomLinks(formattedBody: html);
 }
 
 bool _matchesBoundary(
