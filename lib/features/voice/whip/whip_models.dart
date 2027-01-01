@@ -4,7 +4,9 @@
 // flutter-webrtc にそれぞれ実装されているため、これらのモデルが
 // リレーの型に依存することはない。
 
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+part 'whip_models.freezed.dart';
 
 /// デフォルトの WHIP ポート。1024 未満の特権ポートは避ける。
 const int kDefaultWhipPort = 15944;
@@ -65,8 +67,8 @@ enum WhipEndReason {
 }
 
 /// WHIP の接続設定。有効化フラグは持たず、対応環境では常に使える。
-@immutable
-class WhipConfig {
+@freezed
+class WhipConfig with _$WhipConfig {
   const WhipConfig({required this.port, required this.token});
 
   /// サーバーが待ち受けるポート。
@@ -75,107 +77,49 @@ class WhipConfig {
   /// OBS が Authorization ヘッダーに載せるベアラートークン。
   final String token;
 
-  WhipConfig copyWith({int? port, String? token}) =>
-      WhipConfig(port: port ?? this.port, token: token ?? this.token);
-
-  @override
-  bool operator ==(Object other) =>
-      other is WhipConfig && other.port == port && other.token == token;
-
-  @override
-  int get hashCode => Object.hash(port, token);
-
   /// トークンはログへ出さないため、表示には載せない。
   @override
   String toString() => 'WhipConfig(port: $port)';
 }
 
 /// WHIP セッションの進行状態。
-sealed class WhipState {
-  const WhipState();
-}
+@freezed
+sealed class WhipState with _$WhipState {
+  /// アイドル状態。OBS の配信を待機中。
+  const factory WhipState.idle() = WhipStateIdle;
 
-/// アイドル状態。OBS の配信を待機中。
-final class WhipStateIdle extends WhipState {
-  const WhipStateIdle();
-}
+  /// オファーが受理され、接続が確立されるのを待機中。
+  const factory WhipState.connecting() = WhipStateConnecting;
 
-/// オファーが受理され、接続が確立されるのを待機中。
-final class WhipStateConnecting extends WhipState {
-  const WhipStateConnecting();
-}
+  /// 接続済み。最初のキーフレームがまだ届いていないため開始できない。
+  const factory WhipState.connected() = WhipStateConnected;
 
-/// 接続済み。最初のキーフレームがまだ届いていないため開始できない。
-final class WhipStateConnected extends WhipState {
-  const WhipStateConnected();
-}
+  /// 配信中。画面共有を開始できる。
+  const factory WhipState.streaming({
+    required int width,
+    required int height,
+    required WhipVideoCodec codec,
+    required bool hasAudio,
+    @Default(true) bool audioRelayEnabled,
+  }) = WhipStateStreaming;
 
-/// 配信中。画面共有を開始できる。
-final class WhipStateStreaming extends WhipState {
-  const WhipStateStreaming({
-    required this.width,
-    required this.height,
-    required this.codec,
-    required this.hasAudio,
-    this.audioRelayEnabled = true,
-  });
-
-  /// リレーが転送した最新フレームについて報告する幅。
-  final int width;
-
-  /// リレーが転送した最新フレームについて報告する高さ。
-  final int height;
-
-  /// パススルーしているビデオコーデック。
-  final WhipVideoCodec codec;
-
-  /// 音声が届いているか。届いていない場合は音声なしで共有する。
-  final bool hasAudio;
-
-  /// 音声リレーが動いているか。作れなかった場合は false で映像だけ転送する。
-  final bool audioRelayEnabled;
-
-  WhipStateStreaming copyWith({int? width, int? height}) => WhipStateStreaming(
-    width: width ?? this.width,
-    height: height ?? this.height,
-    codec: codec,
-    hasAudio: hasAudio,
-    audioRelayEnabled: audioRelayEnabled,
-  );
-}
-
-/// セッションの終了。理由と原因を添える。
-final class WhipStateEnded extends WhipState {
-  const WhipStateEnded(this.reason, {this.error});
-
-  final WhipEndReason reason;
-
-  /// 終了に至ったエラー (対応外コーデックやリレー作成失敗など)。
-  final Object? error;
+  /// セッションの終了。理由と原因を添える。
+  const factory WhipState.ended(WhipEndReason reason, {Object? error}) =
+      WhipStateEnded;
 }
 
 /// WHIP サーバーの実行状態。
-sealed class WhipServerState {
-  const WhipServerState();
-}
+@freezed
+sealed class WhipServerState with _$WhipServerState {
+  /// 待受けしていない。
+  const factory WhipServerState.stopped() = WhipServerStopped;
 
-/// 待受けしていない。
-final class WhipServerStopped extends WhipServerState {
-  const WhipServerStopped();
-}
+  /// 待ち受けている。[port] は実際にバインドしたポート。
+  const factory WhipServerState.listening(int port) = WhipServerListening;
 
-/// 待ち受けている。[port] は実際にバインドしたポート。
-final class WhipServerListening extends WhipServerState {
-  const WhipServerListening(this.port);
-
-  final int port;
-}
-
-/// 待受けに失敗した。原因はエラーメッセージとして出す。
-final class WhipServerStartFailed extends WhipServerState {
-  const WhipServerStartFailed(this.error);
-
-  final Object error;
+  /// 待受けに失敗した。原因はエラーメッセージとして出す。
+  const factory WhipServerState.startFailed(Object error) =
+      WhipServerStartFailed;
 }
 
 /// ピア接続の接続状態 (WHIP 層で使う形に丸める)。
@@ -191,36 +135,28 @@ enum WhipConnectionState {
 /// リレーのライフサイクルイベント。
 ///
 /// flutter-webrtc のイベント型を UI に漏らさないため、WHIP 側で変換する。
-sealed class WhipRelayEvent {
-  const WhipRelayEvent();
-}
+@freezed
+sealed class WhipRelayEvent with _$WhipRelayEvent {
+  /// 最初のキーフレームが届いた。このフレームから転送が始まる。
+  const factory WhipRelayEvent.firstKeyFrame({
+    /// リレーが転送している映像コーデック (まだ不明なら null)。
+    WhipVideoCodec? codec,
 
-/// 最初のキーフレームが届いた。このフレームから転送が始まる。
-final class WhipRelayFirstKeyFrame extends WhipRelayEvent {
-  const WhipRelayFirstKeyFrame({this.codec, this.reportedCodec});
+    /// リレーが報告した生のコーデック名。対応外コーデックの検出に使う。
+    String? reportedCodec,
+  }) = WhipRelayFirstKeyFrame;
 
-  /// リレーが転送している映像コーデック (まだ不明なら null)。
-  final WhipVideoCodec? codec;
+  /// 転送している映像の解像度が変化した。
+  const factory WhipRelayEvent.resolutionChanged(int width, int height) =
+      WhipRelayResolutionChanged;
 
-  /// リレーが報告した生のコーデック名。対応外コーデックの検出に使う。
-  final String? reportedCodec;
-}
-
-/// 転送している映像の解像度が変化した。
-final class WhipRelayResolutionChanged extends WhipRelayEvent {
-  const WhipRelayResolutionChanged(this.width, this.height);
-
-  final int width;
-  final int height;
-}
-
-/// リレーが終わった (dispose かピア接続のクローズ)。
-final class WhipRelayEnded extends WhipRelayEvent {
-  const WhipRelayEnded();
+  /// リレーが終わった (dispose かピア接続のクローズ)。
+  const factory WhipRelayEvent.ended() = WhipRelayEnded;
 }
 
 /// エンコード済みリレーの統計。
-final class WhipRelayStats {
+@freezed
+class WhipRelayStats with _$WhipRelayStats {
   const WhipRelayStats({
     this.frames = 0,
     this.keyFrames = 0,
@@ -258,6 +194,9 @@ final class WhipRelayStats {
 }
 
 /// SDP のメディア記述 (m= とそれに続く a=)。
+///
+/// パーサーが `direction` とコレクションを構築中に書き換える中間表現のため、
+/// 不変スナップショットを前提とする freezed の対象から外している。
 final class WhipSdpMedia {
   WhipSdpMedia({
     required this.kind,

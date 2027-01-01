@@ -326,6 +326,9 @@ typedef WhipRelayFactory = Future<WhipRelayHandle> Function(
 /// OBS のオファーは `msid` を省略することがあり、その場合は `onTrack` に
 /// ストリームが付かない。ネイティブの `RTCVideoRenderer` は trackId だけで
 /// トラックを引けるため、[stream] は null のままでも描画できる。
+///
+/// [stream] は MediaStream の同一性で比較する独自等価性を持つため、
+/// 値等価を生成する freezed の対象から外している。
 class WhipPreviewSource {
   const WhipPreviewSource({required this.trackId, this.stream});
 

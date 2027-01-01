@@ -12,7 +12,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../core/logging.dart';
 import '../voice_controller.dart' show VoiceController, WhipScreenShareSource;
@@ -23,6 +23,8 @@ import 'whip_server.dart';
 import 'whip_session.dart';
 import 'whip_settings.dart';
 import 'whip_webrtc_init.dart' show enableWhipNativeLogs;
+
+part 'whip_providers.freezed.dart';
 
 /// WHIP 入力が使えるか (Linux x64 かつエンコード済みリレー対応のビルド)。
 ///
@@ -95,8 +97,8 @@ final whipSessionFactoryProvider = Provider<WhipSessionFactory>(
 String whipUrl(int port) => 'http://127.0.0.1:$port/whip';
 
 /// WHIP サーバーとセッションの実行状態。
-@immutable
-class WhipRuntimeState {
+@freezed
+class WhipRuntimeState with _$WhipRuntimeState {
   const WhipRuntimeState({
     this.server = const WhipServerStopped(),
     this.session,
@@ -126,26 +128,6 @@ class WhipRuntimeState {
 
   /// セッションがあり、最初のキーフレームまで届いていて共有を開始できるか。
   bool get canStartShare => session is WhipStateStreaming;
-
-  WhipRuntimeState copyWith({
-    WhipServerState? server,
-    WhipState? session,
-    bool clearSession = false,
-    WhipPreviewSource? previewSource,
-    bool clearPreviewSource = false,
-    bool? shareActive,
-    int? endedSeq,
-    WhipEndReason? endedReason,
-  }) => WhipRuntimeState(
-    server: server ?? this.server,
-    session: clearSession ? null : (session ?? this.session),
-    previewSource: clearPreviewSource
-        ? null
-        : (previewSource ?? this.previewSource),
-    shareActive: shareActive ?? this.shareActive,
-    endedSeq: endedSeq ?? this.endedSeq,
-    endedReason: endedReason ?? this.endedReason,
-  );
 }
 
 /// WHIP サーバーとセッションのライフサイクルを管理する。
@@ -544,10 +526,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     _previewSourceSub = session.previewSourceChanges.listen(
       (source) {
         if (!_alive || !identical(_session, session)) return;
-        state = state.copyWith(
-          previewSource: source,
-          clearPreviewSource: source == null,
-        );
+        state = state.copyWith(previewSource: source);
       },
       onError: (Object e) {
         log('voice').fine('WHIP プレビュートラックの変化の受信でエラー', e);
@@ -557,7 +536,6 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     state = state.copyWith(
       session: session.currentState,
       previewSource: session.previewSource,
-      clearPreviewSource: session.previewSource == null,
     );
     _applyPreview();
     unawaited(_sync());
@@ -615,8 +593,8 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     if (_session != null && !identical(_session, session)) return false;
     _endedSeq++;
     state = state.copyWith(
-      clearSession: true,
-      clearPreviewSource: true,
+      session: null,
+      previewSource: null,
       endedSeq: _endedSeq,
       endedReason: reason,
     );

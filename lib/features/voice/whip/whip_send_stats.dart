@@ -1,16 +1,18 @@
 // WHIP パススルー配信の配信側 (LiveKit への送信) 統計の解析。
 
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'whip_models.dart';
+
+part 'whip_send_stats.freezed.dart';
 
 /// WHIP パススルー配信の、配信側 (LiveKit への送信) で実際に起きていること。
 ///
 /// 配信コーデックとエンコーダー実装はサーバーが書き換えた結果を、
 /// フレーム数はパススルーが実際に流せているかを表す。
-@immutable
-class WhipSendStats {
+@freezed
+class WhipSendStats with _$WhipSendStats {
   const WhipSendStats({
     required this.codecMime,
     required this.encoderImplementation,
