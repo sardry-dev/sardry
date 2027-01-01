@@ -1216,6 +1216,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatDetailedComposerDestinationThread => 'Reply in thread';
 
   @override
+  String get chatDetailedComposerPreviewEmpty =>
+      'Your message preview will appear here';
+
+  @override
+  String get chatDetailedComposerPreviewToggle => 'Show preview';
+
+  @override
+  String get chatDetailedComposerMoreActions => 'More actions';
+
+  @override
   String get chatInsertMention => 'Insert mention';
 
   @override

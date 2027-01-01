@@ -1787,8 +1787,7 @@ void main() {
   });
 
   testWidgets('詳細入力の添付一覧のメニューから削除できる', (tester) async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+    final container = createContainer();
     final image = previewImageFile('photo.png');
     final doc = PendingFile('doc.pdf', Uint8List.fromList([1, 2, 3, 4]));
     await tester.pumpWidget(buildApp(container));
