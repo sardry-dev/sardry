@@ -18,6 +18,7 @@ import 'package:pasteboard/pasteboard.dart';
 
 import '../../app/app.dart';
 import '../../app/l10n.dart';
+import '../../app/navigation.dart';
 import '../../app/responsive.dart';
 import '../../app/theme.dart';
 import '../../core/logging.dart';
@@ -26,6 +27,7 @@ import '../settings/general_settings.dart';
 import 'attachment_preprocessor.dart';
 import 'attachment_source_sheet.dart';
 import 'chat_settings.dart';
+import 'composer_draft.dart';
 import 'composer_keyboard.dart';
 import 'composer_state.dart';
 import 'composer_ui_state.dart';
@@ -69,7 +71,8 @@ class Composer extends ConsumerStatefulWidget {
 }
 
 class _ComposerState extends ConsumerState<Composer> {
-  final _controller = TextEditingController();
+  late final VoidCallback _controllerListener;
+  TextEditingController? _listeningController;
   final _focus = FocusNode();
   bool _requestedParticipants = false;
   bool _pickingAttachment = false;
@@ -78,17 +81,57 @@ class _ComposerState extends ConsumerState<Composer> {
   List<User>? _fetchedParticipants;
   bool _detailedOpen = false;
   DetailedComposerSession? _detailedSession;
+  ComposerDraftNotifier? _detailedDraftNotifier;
 
   String get _key => composerKey(widget.room.id, widget.threadRootId);
 
+  /// 下書き本文は `composerDraftProvider` が所有する controller を借りる。
+  TextEditingController get _controller =>
+      ref.read(composerDraftProvider(_key));
+
   ComposerUiController get _ui => ref.read(composerUiProvider(_key).notifier);
+
+  void _syncControllerListener(TextEditingController controller) {
+    if (identical(_listeningController, controller)) return;
+    _listeningController?.removeListener(_controllerListener);
+    controller.addListener(_controllerListener);
+    _listeningController = controller;
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_updateMentions);
+    _controllerListener = _updateMentions;
+    final controller = _controller;
+    _syncControllerListener(controller);
     _focus.onKeyEvent = _onKey;
     _syncInitialTarget();
+    if (controller.text.isNotEmpty) {
+      // 詳細入力画面を開いたままシェル差し替えで Composer が作り直された
+      // 直後だけ、残っている下書きへフォーカスを戻す。別画面やダイアログの
+      // 入力欄からは奪わない。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _detailedOpen) return;
+        final draftNotifier = ref.read(composerDraftProvider(_key).notifier);
+        if (!draftNotifier.consumeFocusRestorePending()) return;
+        if (_controller.text.isEmpty) return;
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) return;
+        final primary = FocusManager.instance.primaryFocus;
+        if (primary != null &&
+            primary != _focus &&
+            primary.hasFocus &&
+            primary is! FocusScopeNode) {
+          final primaryContext = primary.context;
+          if (primaryContext == null) return;
+          final primaryRoute = ModalRoute.of(primaryContext);
+          // 別画面・ダイアログの入力欄なら奪わない。閉じられた詳細画面など
+          // 現在のルートに属さないフォーカスは無視して下書きへ戻す。
+          if (primaryRoute == null || primaryRoute.isCurrent) return;
+        }
+        _focus.requestFocus();
+      });
+    }
   }
 
   @override
@@ -99,6 +142,7 @@ class _ComposerState extends ConsumerState<Composer> {
       _dismissAttachmentSheet();
       _attachmentGeneration++;
       _pickingAttachment = false;
+      _syncControllerListener(_controller);
     }
     if (oldWidget.room.id != widget.room.id) {
       _requestedParticipants = false;
@@ -133,10 +177,16 @@ class _ComposerState extends ConsumerState<Composer> {
     _attachmentGeneration++;
     _pickingAttachment = false;
     // 背面の Composer が消えても詳細入力画面が破棄済みの controller を
-    // 参照しないよう、controller を破棄する前に詳細ルートを閉じる。
+    // 参照しないよう、詳細ルートを閉じる。controller は下書き Provider が
+    // 所有するため、ここでは破棄せずリスナーだけを外す。
+    if (_detailedOpen) {
+      _detailedDraftNotifier?.markFocusRestorePending();
+    }
     _detailedSession?.close();
     _detailedSession = null;
-    _controller.dispose();
+    _detailedDraftNotifier = null;
+    _listeningController?.removeListener(_controllerListener);
+    _listeningController = null;
     _focus.dispose();
     super.dispose();
   }
@@ -184,13 +234,13 @@ class _ComposerState extends ConsumerState<Composer> {
   Future<void> _openDetailedComposer() async {
     if (_detailedOpen || !widget.room.canSendDefaultMessages) return;
     _detailedOpen = true;
+    _detailedDraftNotifier = ref.read(composerDraftProvider(_key).notifier);
     _focus.unfocus();
     try {
       final session = showDetailedComposer(
         context,
         room: widget.room,
         composerKey: _key,
-        controller: _controller,
         canSend: widget.room.canSendDefaultMessages,
         onSend: _send,
         onPickFiles: _onAttachPressed,
@@ -204,6 +254,7 @@ class _ComposerState extends ConsumerState<Composer> {
       await session.closed;
     } finally {
       _detailedSession = null;
+      _detailedDraftNotifier = null;
       _detailedOpen = false;
       if (mounted) _focus.requestFocus();
     }
@@ -213,6 +264,8 @@ class _ComposerState extends ConsumerState<Composer> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
 
+    final controller = ref.watch(composerDraftProvider(_key));
+    _syncControllerListener(controller);
     final target = ref.watch(composerTargetProvider(_key));
     final ui = ref.watch(composerUiProvider(_key));
     final isMobile = ref.watch(isMobilePlatformProvider);
@@ -287,7 +340,7 @@ class _ComposerState extends ConsumerState<Composer> {
             ),
           TextField(
             key: const Key('composer.input'),
-            controller: _controller,
+            controller: controller,
             focusNode: _focus,
             enabled: canSend,
             minLines: 1,

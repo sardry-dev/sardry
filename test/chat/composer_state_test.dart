@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/app/navigation.dart';
 import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/chat/composer_draft.dart';
 import 'package:sardry/features/chat/composer_state.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
 import 'package:sardry/features/chat/pending_attachment_list.dart';
@@ -27,6 +29,7 @@ Future<void> _pump() => Future<void>.delayed(Duration.zero);
 
 void main() {
   const key = '!room:example.org';
+  const threadKey = '!room:example.org|\$root';
 
   group('composerTargetProvider', () {
     test('誰も見ておらず空なら破棄される', () async {
@@ -267,6 +270,185 @@ void main() {
 
       expect(container.read(composerUiProvider(key)).pending, isEmpty);
       expect(container.read(composerUiProvider(key)).dragging, isTrue);
+    });
+  });
+
+  group('composerDraftProvider', () {
+    test('本文が空なら誰も見ていなければ破棄される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(composerDraftProvider(key), (_, _) {});
+      expect(container.read(composerDraftProvider(key).exists), isTrue);
+      sub.close();
+      await _pump();
+      expect(container.read(composerDraftProvider(key).exists), isFalse);
+    });
+
+    test('現在のルームで本文がある間は保持され、ルームを離れるとクリアされて破棄される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerDraftProvider(key), (_, _) {});
+      final controller = container.read(composerDraftProvider(key));
+      controller.text = '下書き';
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerDraftProvider(key).exists), isTrue);
+      expect(container.read(composerDraftProvider(key)).text, '下書き');
+
+      container.read(navProvider.notifier).openRoom('!other:example.org');
+      expect(controller.text, isEmpty);
+      await _pump();
+
+      expect(container.read(composerDraftProvider(key).exists), isFalse);
+      container.read(navProvider.notifier).openRoom(key);
+      expect(container.read(composerDraftProvider(key)).text, isEmpty);
+    });
+
+    test('別ルームを開いている間は本文があっても保持されない', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom('!other:example.org');
+      final sub = container.listen(composerDraftProvider(key), (_, _) {});
+      container.read(composerDraftProvider(key)).text = '下書き';
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerDraftProvider(key).exists), isFalse);
+    });
+
+    test('スレッドキーでも現在のルームで本文がある間は保持され、ルームを離れると破棄される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerDraftProvider(threadKey), (_, _) {});
+      final controller = container.read(composerDraftProvider(threadKey));
+      controller.text = 'スレッドの下書き';
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerDraftProvider(threadKey).exists), isTrue);
+      expect(container.read(composerDraftProvider(threadKey)).text, 'スレッドの下書き');
+
+      container.read(navProvider.notifier).openRoom('!other:example.org');
+      expect(controller.text, isEmpty);
+      await _pump();
+
+      expect(container.read(composerDraftProvider(threadKey).exists), isFalse);
+      container.read(navProvider.notifier).openRoom(key);
+      expect(container.read(composerDraftProvider(threadKey)).text, isEmpty);
+    });
+
+    test('送信中は本文が空でも下書き controller が保持される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerDraftProvider(key), (_, _) {});
+      final controller = container.read(composerDraftProvider(key));
+      controller.text = '送信する本文';
+      final uiNotifier = container.read(composerUiProvider(key).notifier);
+      uiNotifier.addPending(PendingFile('a.txt', Uint8List.fromList([1])));
+      uiNotifier.beginSend();
+      controller.clear();
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerDraftProvider(key).exists), isTrue);
+      // 失敗時に新しい Composer から同じ controller へ復元できる。
+      controller.text = '復元する本文';
+      expect(container.read(composerDraftProvider(key)).text, '復元する本文');
+    });
+  });
+
+  group('composerUiProvider の添付保持', () {
+    test('現在のルームで添付がある間は保持され、ルームを離れると破棄される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerUiProvider(key), (_, _) {});
+      container
+          .read(composerUiProvider(key).notifier)
+          .addPending(PendingFile('a.txt', Uint8List.fromList([1])));
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerUiProvider(key).exists), isTrue);
+      expect(
+        container.read(composerUiProvider(key)).pending.single.name,
+        'a.txt',
+      );
+
+      container.read(navProvider.notifier).openRoom('!other:example.org');
+      await _pump();
+
+      expect(container.read(composerUiProvider(key).exists), isFalse);
+      container.read(navProvider.notifier).openRoom(key);
+      expect(container.read(composerUiProvider(key)).pending, isEmpty);
+    });
+
+    test('添付が空になれば現在のルームでも誰も見ていなければ破棄される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerUiProvider(key), (_, _) {});
+      final file = PendingFile('a.txt', Uint8List.fromList([1]));
+      final notifier = container.read(composerUiProvider(key).notifier);
+      notifier.addPending(file);
+      notifier.removePending(file);
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerUiProvider(key).exists), isFalse);
+    });
+
+    test('スレッドキーでも現在のルームで添付がある間は保持され、ルームを離れると破棄される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerUiProvider(threadKey), (_, _) {});
+      container
+          .read(composerUiProvider(threadKey).notifier)
+          .addPending(PendingFile('thread.txt', Uint8List.fromList([1])));
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerUiProvider(threadKey).exists), isTrue);
+      expect(
+        container.read(composerUiProvider(threadKey)).pending.single.name,
+        'thread.txt',
+      );
+
+      container.read(navProvider.notifier).openRoom('!other:example.org');
+      await _pump();
+
+      expect(container.read(composerUiProvider(threadKey).exists), isFalse);
+      container.read(navProvider.notifier).openRoom(key);
+      expect(container.read(composerUiProvider(threadKey)).pending, isEmpty);
+    });
+
+    test('送信中は添付が空でも保持され、ルームを離れると送信状態もクリアされる', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerUiProvider(key), (_, _) {});
+      final notifier = container.read(composerUiProvider(key).notifier);
+      notifier.addPending(PendingFile('a.txt', Uint8List.fromList([1])));
+      notifier.beginSend();
+      sub.close();
+      await _pump();
+
+      expect(container.read(composerUiProvider(key).exists), isTrue);
+      expect(container.read(composerUiProvider(key)).sending, isTrue);
+
+      container.read(navProvider.notifier).openRoom('!other:example.org');
+      await _pump();
+
+      expect(container.read(composerUiProvider(key).exists), isFalse);
+      container.read(navProvider.notifier).openRoom(key);
+      final fresh = container.read(composerUiProvider(key));
+      expect(fresh.sending, isFalse);
+      expect(fresh.pending, isEmpty);
     });
   });
 

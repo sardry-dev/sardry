@@ -4,6 +4,7 @@
 // モバイルではスレッドを右ドロワー（endDrawer）に表示し、デスクトップでは
 // 従来どおり右カラムにインライン表示する（Issue #15）。
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,11 @@ import 'package:sardry/app/responsive.dart';
 import 'package:sardry/app/responsive_shell.dart';
 import 'package:sardry/app/theme.dart';
 import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/chat/composer_state.dart';
+import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/detailed_composer_view.dart';
+import 'package:sardry/features/chat/emoji_packs.dart';
+import 'package:sardry/features/chat/emoji_packs_provider.dart';
 import 'package:sardry/features/chat/members_toggle.dart';
 import 'package:sardry/features/chat/pending_attachment_strip.dart';
 import 'package:sardry/features/chat/pending_file.dart';
@@ -35,6 +41,8 @@ import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../chat/composer_attachment_test_helpers.dart';
 
 class _MockClient extends Mock implements Client {}
 
@@ -203,6 +211,8 @@ Future<ProviderContainer> _pumpShell(
       roomMembersProvider(_roomId).overrideWith((ref) async => const <User>[]),
       roomMembersProvider(_otherRoomId)
           .overrideWith((ref) async => const <User>[]),
+      emojiCatalogProvider(_roomId).overrideWithValue(EmojiCatalog.empty),
+      emojiCatalogProvider(_otherRoomId).overrideWithValue(EmojiCatalog.empty),
     ],
   );
   addTearDown(container.dispose);
@@ -324,6 +334,7 @@ ScrollPosition _horizontalScrollPosition(WidgetTester tester, Finder list) {
 
 void main() {
   setUpAll(() {
+    registerComposerTestFallbacks();
     registerFallbackValue(Direction.b);
     registerFallbackValue(Include.all);
     registerFallbackValue(const RoomId(_roomId));
@@ -934,6 +945,385 @@ void main() {
       await tester.dragFrom(rect.center, const Offset(220, 0));
       await tester.pumpAndSettle();
       expect(_drawerShellState(tester).isDrawerOpen, isTrue);
+    });
+  });
+
+  group('コンポーザの下書きと添付の保持', () {
+    testWidgets('詳細入力画面を開いたまま幅 1000px を跨いでリサイズしても下書きと添付が簡易入力に残る', (
+      tester,
+    ) async {
+      final fixture = _Fixture();
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1200, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        'リサイズ前の下書き',
+      );
+      await tester.pump();
+      container.read(composerUiProvider(_roomId).notifier).addPendingFiles([
+        PendingFile('note.txt', Uint8List.fromList([1, 2])),
+      ]);
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('composer.expand')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DetailedComposerView), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('detailedComposer.input')),
+        '詳細入力で編集した下書き',
+      );
+      await tester.pump();
+
+      // 1000px 未満へリサイズするとシェルが差し替わり詳細画面は閉じるが、
+      // 下書きと添付は簡易入力側に残る。
+      tester.view.physicalSize = const Size(800, 800);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DetailedComposerView), findsNothing);
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, '詳細入力で編集した下書き');
+      expect(tf.focusNode!.hasFocus, isTrue);
+      expect(find.byType(PendingAttachmentStrip), findsOneWidget);
+      expect(
+        container.read(composerUiProvider(_roomId)).pending.single.name,
+        'note.txt',
+      );
+
+      // 1000px 以上へ戻す方向でも同様に、詳細画面だけ閉じて下書きと添付が残る。
+      await tester.tap(find.byKey(const Key('composer.expand')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DetailedComposerView), findsOneWidget);
+      tester.view.physicalSize = const Size(1200, 800);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DetailedComposerView), findsNothing);
+      final restoredTf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(restoredTf.controller!.text, '詳細入力で編集した下書き');
+      expect(find.byType(PendingAttachmentStrip), findsOneWidget);
+    });
+
+    testWidgets('スレッドを開いたまま幅 1000px を跨いでリサイズしても下書きと添付が残る', (tester) async {
+      final fixture = _Fixture();
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1400, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+      final threadKey = composerKey(_roomId, _rootId);
+      container.read(navProvider.notifier).openThread(_rootId);
+      await tester.pumpAndSettle();
+      expect(find.byType(ThreadPanel), findsOneWidget);
+
+      Finder threadFinder(Finder matching) =>
+          find.descendant(of: find.byType(ThreadPanel), matching: matching);
+      final threadInput = threadFinder(find.byKey(const Key('composer.input')));
+      await tester.enterText(threadInput, 'スレッドの下書き');
+      await tester.pump();
+      container.read(composerUiProvider(threadKey).notifier).addPendingFiles([
+        PendingFile('thread.txt', Uint8List.fromList([1, 2])),
+      ]);
+      await tester.pump();
+      expect(threadFinder(find.byType(PendingAttachmentStrip)), findsOneWidget);
+
+      // モバイル化するとスレッドは閉じるが、下書きと添付はスレッドキーで保持される。
+      tester.view.physicalSize = const Size(800, 800);
+      await tester.pumpAndSettle();
+      expect(container.read(navProvider).threadRootId, isNull);
+
+      container.read(navProvider.notifier).openThread(_rootId);
+      await tester.pumpAndSettle();
+      expect(find.byType(ThreadPanel), findsOneWidget);
+      final reopenedInput = threadFinder(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(
+        tester.widget<TextField>(reopenedInput).controller!.text,
+        'スレッドの下書き',
+      );
+      expect(threadFinder(find.byType(PendingAttachmentStrip)), findsOneWidget);
+      expect(
+        container.read(composerUiProvider(threadKey)).pending.single.name,
+        'thread.txt',
+      );
+    });
+
+    testWidgets('スレッドを開いた状態で別ルームへ切り替えて戻るとスレッドの下書きと添付は残らない', (tester) async {
+      final fixture = _Fixture();
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1400, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+      final threadKey = composerKey(_roomId, _rootId);
+      container.read(navProvider.notifier).openThread(_rootId);
+      await tester.pumpAndSettle();
+      expect(find.byType(ThreadPanel), findsOneWidget);
+
+      Finder threadFinder(Finder matching) =>
+          find.descendant(of: find.byType(ThreadPanel), matching: matching);
+      await tester.enterText(
+        threadFinder(find.byKey(const Key('composer.input'))),
+        '破棄するスレッドの下書き',
+      );
+      await tester.pump();
+      container.read(composerUiProvider(threadKey).notifier).addPendingFiles([
+        PendingFile('discard-thread.txt', Uint8List.fromList([1])),
+      ]);
+      await tester.pump();
+
+      container.read(navProvider.notifier).openRoom(_otherRoomId);
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).openRoom(_roomId);
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).openThread(_rootId);
+      await tester.pumpAndSettle();
+      expect(find.byType(ThreadPanel), findsOneWidget);
+
+      final reopenedInput = threadFinder(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tester.widget<TextField>(reopenedInput).controller!.text, isEmpty);
+      expect(threadFinder(find.byType(PendingAttachmentStrip)), findsNothing);
+      expect(container.read(composerUiProvider(threadKey)).pending, isEmpty);
+    });
+
+    testWidgets('下書きがあってもダイアログ表示中のリサイズでダイアログ側のフォーカスを奪わない', (tester) async {
+      final fixture = _Fixture();
+      await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1200, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        'ダイアログを開く前の下書き',
+      );
+      await tester.pump();
+
+      final dialogFocus = FocusNode();
+      addTearDown(dialogFocus.dispose);
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.byType(ResponsiveShell)),
+          builder: (_) => AlertDialog(
+            content: TextField(
+              key: const Key('dialog.input'),
+              focusNode: dialogFocus,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('dialog.input')));
+      await tester.pump();
+      expect(dialogFocus.hasFocus, isTrue);
+
+      tester.view.physicalSize = const Size(800, 800);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(dialogFocus.hasFocus, isTrue);
+      final composerTf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(composerTf.focusNode!.hasFocus, isFalse);
+    });
+
+    testWidgets('送信中に幅 1000px を跨いでリサイズしても送信が継続し、完了後に送信ボタンが再度有効になる', (
+      tester,
+    ) async {
+      final fixture = _Fixture();
+      final completer = Completer<EventId?>();
+      when(
+        () => fixture.room.sendTextEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) => completer.future);
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1200, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        '送信中に残す本文',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await tester.pump();
+      expect(container.read(composerUiProvider(_roomId)).sending, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('composer.send')))
+            .onPressed,
+        isNull,
+      );
+
+      tester.view.physicalSize = const Size(800, 800);
+      await tester.pumpAndSettle();
+
+      expect(container.read(composerUiProvider(_roomId)).sending, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('composer.send')))
+            .onPressed,
+        isNull,
+      );
+
+      completer.complete(const EventId(r'$sent'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(composerUiProvider(_roomId)).sending, isFalse);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('composer.send')))
+            .onPressed,
+        isNotNull,
+      );
+      verify(
+        () => fixture.room.sendTextEvent(
+          '送信中に残す本文',
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).called(1);
+    });
+
+    testWidgets('送信中にリサイズして失敗すると新しい Composer に本文と添付が復元される', (tester) async {
+      final fixture = _Fixture();
+      final completer = Completer<EventId?>();
+      var fileSendCalls = 0;
+      when(
+        () => fixture.room.sendFileEvent(
+          any(),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) {
+        fileSendCalls++;
+        return completer.future;
+      });
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1200, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        '失敗で復元する本文',
+      );
+      await tester.pump();
+      container.read(composerUiProvider(_roomId).notifier).addPendingFiles([
+        PendingFile('restore.txt', Uint8List.fromList([1, 2])),
+      ]);
+      await tester.pump();
+      expect(find.byType(PendingAttachmentStrip), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await waitForPump(
+        tester,
+        () => fileSendCalls > 0,
+        reason: 'sendFileEvent call',
+      );
+      expect(container.read(composerUiProvider(_roomId)).sending, isTrue);
+      expect(container.read(composerUiProvider(_roomId)).pending, isEmpty);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('composer.input')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+
+      tester.view.physicalSize = const Size(800, 800);
+      await tester.pumpAndSettle();
+      expect(container.read(composerUiProvider(_roomId)).sending, isTrue);
+
+      completer.completeError(Exception('upload failed'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(composerUiProvider(_roomId)).sending, isFalse);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('composer.input')))
+            .controller!
+            .text,
+        '失敗で復元する本文',
+      );
+      expect(find.byType(PendingAttachmentStrip), findsOneWidget);
+      expect(
+        container.read(composerUiProvider(_roomId)).pending.single.name,
+        'restore.txt',
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('composer.send')))
+            .onPressed,
+        isNotNull,
+      );
+    });
+
+    testWidgets('別ルームへ切り替えて戻ると下書きと添付は残らない', (tester) async {
+      final fixture = _Fixture();
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1200, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        'ルーム切替で破棄する下書き',
+      );
+      await tester.pump();
+      container.read(composerUiProvider(_roomId).notifier).addPendingFiles([
+        PendingFile('discard.txt', Uint8List.fromList([1])),
+      ]);
+      await tester.pump();
+      expect(find.byType(PendingAttachmentStrip), findsOneWidget);
+
+      container.read(navProvider.notifier).openRoom(_otherRoomId);
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).openRoom(_roomId);
+      await tester.pumpAndSettle();
+
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, isEmpty);
+      expect(find.byType(PendingAttachmentStrip), findsNothing);
+      expect(container.read(composerUiProvider(_roomId)).pending, isEmpty);
     });
   });
 

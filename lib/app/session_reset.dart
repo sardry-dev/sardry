@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import '../core/logging.dart';
 import '../features/chat/attachment_cache.dart';
+import '../features/chat/composer_draft.dart';
 import '../features/chat/composer_state.dart';
 import '../features/chat/composer_ui_state.dart';
 import '../features/chat/custom_emoji_cache.dart';
@@ -80,6 +81,7 @@ Future<void> _resetSessionProviders(ProviderContainer container) async {
     ..invalidate(cryptoSetupStatusProvider)
     ..invalidate(composerTargetProvider)
     ..invalidate(composerUiProvider)
+    ..invalidate(composerDraftProvider)
     ..invalidate(userAvatarFallbackProvider)
     ..invalidate(voiceControllerProvider);
   await Future.wait([clearAttachmentCache(), clearCustomEmojiCache()]);

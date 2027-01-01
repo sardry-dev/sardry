@@ -17,6 +17,7 @@ import '../../app/theme.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../settings/general_settings.dart';
 import 'chat_settings.dart';
+import 'composer_draft.dart';
 import 'composer_keyboard.dart';
 import 'composer_state.dart';
 import 'composer_ui_state.dart';
@@ -85,7 +86,6 @@ DetailedComposerSession showDetailedComposer(
   BuildContext context, {
   required Room room,
   required String composerKey,
-  required TextEditingController controller,
   required bool canSend,
   required Future<bool> Function() onSend,
   required Future<void> Function() onPickFiles,
@@ -106,7 +106,6 @@ DetailedComposerSession showDetailedComposer(
         DetailedComposerView(
           room: room,
           composerKey: composerKey,
-          controller: controller,
           canSend: canSend,
           onSend: onSend,
           onPickFiles: onPickFiles,
@@ -129,7 +128,6 @@ class DetailedComposerView extends ConsumerStatefulWidget {
     super.key,
     required this.room,
     required this.composerKey,
-    required this.controller,
     required this.canSend,
     required this.onSend,
     required this.onPickFiles,
@@ -143,7 +141,6 @@ class DetailedComposerView extends ConsumerStatefulWidget {
 
   final Room room;
   final String composerKey;
-  final TextEditingController controller;
   final bool canSend;
   final Future<bool> Function() onSend;
   final Future<void> Function() onPickFiles;
@@ -165,6 +162,10 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
   bool _cropping = false;
 
   String get _key => widget.composerKey;
+
+  /// 下書き本文は `composerDraftProvider` が所有する controller を借りる。
+  TextEditingController get _controller =>
+      ref.read(composerDraftProvider(_key));
 
   ComposerUiController get _ui => ref.read(composerUiProvider(_key).notifier);
 
@@ -190,7 +191,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
             .sendKeyMode;
     return handleComposerKeyEvent(
       event: e,
-      controller: widget.controller,
+      controller: _controller,
       sendKeyMode: sendKeyMode,
       mentionCandidates: ui.mentionCandidates,
       mentionIndex: ui.mentionIndex,
@@ -233,9 +234,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
     final target = ref.read(composerTargetProvider(_key));
     final ui = ref.read(composerUiProvider(_key));
     final hasDraft =
-        widget.controller.text.isNotEmpty ||
-        ui.pending.isNotEmpty ||
-        !target.isEmpty;
+        _controller.text.isNotEmpty || ui.pending.isNotEmpty || !target.isEmpty;
     if (!hasDraft) {
       _close();
       return;
@@ -250,7 +249,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
     }
     if (!mounted) return;
     if (discard == true) {
-      widget.controller.clear();
+      _controller.clear();
       _ui.clearPending();
       ref.read(composerTargetProvider(_key).notifier).clear();
       _ui.clearMentionCandidates();
@@ -289,18 +288,18 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
   Future<void> _pickEmoji() async {
     final emoji = await pickEmoji(context);
     if (!mounted || emoji == null) return;
-    insertTextAtSelection(widget.controller, emoji);
+    insertTextAtSelection(_controller, emoji);
     _focus.requestFocus();
   }
 
   void _insertMention(MentionCandidate candidate) {
-    final inserted = insertMentionIntoController(widget.controller, candidate);
+    final inserted = insertMentionIntoController(_controller, candidate);
     _ui.clearMentionCandidates();
     if (inserted) _focus.requestFocus();
   }
 
   void _insertMentionTrigger() {
-    final controller = widget.controller;
+    final controller = _controller;
     final sel = controller.selection;
     final text = controller.text;
     final start = sel.isValid && sel.start >= 0 && sel.end <= text.length
@@ -325,6 +324,8 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
 
   @override
   Widget build(BuildContext context) {
+    // 詳細画面が開いている間は下書き controller が破棄されないよう購読する。
+    final controller = ref.watch(composerDraftProvider(_key));
     final target = ref.watch(composerTargetProvider(_key));
     final ui = ref.watch(composerUiProvider(_key));
     final isMobile = ref.watch(isMobilePlatformProvider);
@@ -356,6 +357,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
         },
         child: _buildPanel(
           context,
+          controller: controller,
           target: target,
           ui: ui,
           chatSettings: chatSettings,
@@ -373,6 +375,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
 
   Widget _buildPanel(
     BuildContext context, {
+    required TextEditingController controller,
     required ComposerTarget target,
     required ComposerUiState ui,
     required ChatSettings chatSettings,
@@ -434,7 +437,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                                 ),
                                 child: TextField(
                                   key: const Key('detailedComposer.input'),
-                                  controller: widget.controller,
+                                  controller: controller,
                                   focusNode: _focus,
                                   enabled: widget.canSend,
                                   readOnly: ui.sending,
@@ -472,7 +475,7 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                             if (chatSettings.showDetailedComposerPreview)
                               Expanded(
                                 child: DetailedComposerPreview(
-                                  controller: widget.controller,
+                                  controller: controller,
                                   room: widget.room,
                                 ),
                               ),

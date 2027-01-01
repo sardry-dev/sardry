@@ -1,8 +1,10 @@
 // メッセージコンポーザのローカル UI 状態（ルーム × スレッドごと）。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../app/navigation.dart';
 import 'mention_list.dart';
 import 'pending_file.dart';
 
@@ -37,8 +39,61 @@ class ComposerUiState with _$ComposerUiState {
 
 /// キーは `composerKey`（`roomId` または `roomId|threadRootId`）。
 class ComposerUiController extends Notifier<ComposerUiState> {
+  ComposerUiController(this.key);
+
+  final String key;
+  KeepAliveLink? _keepAlive;
+
+  String get _roomId => key.split('|').first;
+
   @override
-  ComposerUiState build() => const ComposerUiState();
+  ComposerUiState build() {
+    _keepAlive = null;
+    ref.listen<String?>(navProvider.select((state) => state.roomId), (
+      previous,
+      next,
+    ) {
+      if (next != _roomId) {
+        _clearOnRoomLeft();
+      }
+      _syncKeepAlive();
+    });
+    return const ComposerUiState();
+  }
+
+  /// 添付が残っているか送信中で、そのルームを現在開いている間だけ保持する。
+  void _syncKeepAlive() {
+    final keep =
+        (state.pending.isNotEmpty || state.sending) &&
+        ref.read(navProvider).roomId == _roomId;
+    if (keep) {
+      _keepAlive ??= ref.keepAlive();
+    } else {
+      _keepAlive?.close();
+      _keepAlive = null;
+    }
+  }
+
+  /// ルームを離れたら添付・送信状態・一時状態を破棄する（再訪時に復活させない）。
+  void _clearOnRoomLeft() {
+    if (state.pending.isEmpty &&
+        !state.sending &&
+        !state.dragging &&
+        state.mentionCandidates.isEmpty) {
+      return;
+    }
+    state = state.copyWith(
+      pending: const [],
+      dragging: false,
+      sending: false,
+      mentionCandidates: const [],
+    );
+  }
+
+  void _update(ComposerUiState next) {
+    state = next;
+    _syncKeepAlive();
+  }
 
   @override
   bool updateShouldNotify(ComposerUiState previous, ComposerUiState next) =>
@@ -47,29 +102,28 @@ class ComposerUiController extends Notifier<ComposerUiState> {
       !identical(previous, next);
 
   void addPending(PendingFile file) {
-    state = state.copyWith(pending: [...state.pending, file]);
+    _update(state.copyWith(pending: [...state.pending, file]));
   }
 
   void addPendingFiles(List<PendingFile> files) {
     if (files.isEmpty) return;
-    state = state.copyWith(pending: [...state.pending, ...files]);
+    _update(state.copyWith(pending: [...state.pending, ...files]));
   }
 
   void prependPending(List<PendingFile> files) {
     if (files.isEmpty) return;
-    state = state.copyWith(pending: [...files, ...state.pending]);
+    _update(state.copyWith(pending: [...files, ...state.pending]));
   }
 
   void finishDrop(List<PendingFile> files) {
-    state = state.copyWith(
-      pending: [...state.pending, ...files],
-      dragging: false,
+    _update(
+      state.copyWith(pending: [...state.pending, ...files], dragging: false),
     );
   }
 
   void removePending(PendingFile file) {
     final next = List<PendingFile>.of(state.pending)..remove(file);
-    state = state.copyWith(pending: next);
+    _update(state.copyWith(pending: next));
   }
 
   /// [target] と同じインスタンスの添付を [replacement] に置き換える。
@@ -80,7 +134,7 @@ class ComposerUiController extends Notifier<ComposerUiState> {
     if (index < 0) return false;
     final next = List<PendingFile>.of(state.pending);
     next[index] = replacement;
-    state = state.copyWith(pending: next);
+    _update(state.copyWith(pending: next));
     return true;
   }
 
@@ -101,13 +155,13 @@ class ComposerUiController extends Notifier<ComposerUiState> {
       cropRect: file.cropRect,
       randomizeFileNameOverride: override,
     );
-    state = state.copyWith(pending: next);
+    _update(state.copyWith(pending: next));
     return true;
   }
 
   void clearPending() {
     if (state.pending.isEmpty) return;
-    state = state.copyWith(pending: const []);
+    _update(state.copyWith(pending: const []));
   }
 
   /// [ReorderableListView.onReorderItem] と同じ仕様で添付ファイルを並び替える。
@@ -122,22 +176,22 @@ class ComposerUiController extends Notifier<ComposerUiState> {
     final next = List<PendingFile>.of(state.pending);
     final file = next.removeAt(oldIndex);
     next.insert(newIndex, file);
-    state = state.copyWith(pending: next);
+    _update(state.copyWith(pending: next));
   }
 
   void setDragging(bool dragging) {
-    state = state.copyWith(dragging: dragging);
+    _update(state.copyWith(dragging: dragging));
   }
 
   /// 添付ファイルを送信対象として取り出し、送信中にする。
   List<PendingFile> beginSend() {
     final files = List<PendingFile>.of(state.pending);
-    state = state.copyWith(sending: true, pending: const []);
+    _update(state.copyWith(sending: true, pending: const []));
     return files;
   }
 
   void finishSend() {
-    state = state.copyWith(sending: false);
+    _update(state.copyWith(sending: false));
   }
 
   void setMentionCandidates(List<MentionCandidate> candidates) {
@@ -152,33 +206,32 @@ class ComposerUiController extends Notifier<ComposerUiState> {
       );
       if (preserved >= 0) nextIndex = preserved;
     }
-    state = state.copyWith(
-      mentionCandidates: candidates,
-      mentionIndex: nextIndex,
+    _update(
+      state.copyWith(mentionCandidates: candidates, mentionIndex: nextIndex),
     );
   }
 
   void clearMentionCandidates() {
     if (state.mentionCandidates.isEmpty) return;
-    state = state.copyWith(mentionCandidates: const []);
+    _update(state.copyWith(mentionCandidates: const []));
   }
 
   void nextMention() {
     final length = state.mentionCandidates.length;
     if (length == 0) return;
-    state = state.copyWith(mentionIndex: (state.mentionIndex + 1) % length);
+    _update(state.copyWith(mentionIndex: (state.mentionIndex + 1) % length));
   }
 
   void previousMention() {
     final length = state.mentionCandidates.length;
     if (length == 0) return;
-    state = state.copyWith(
-      mentionIndex: (state.mentionIndex - 1 + length) % length,
+    _update(
+      state.copyWith(mentionIndex: (state.mentionIndex - 1 + length) % length),
     );
   }
 }
 
 final composerUiProvider = NotifierProvider.autoDispose
     .family<ComposerUiController, ComposerUiState, String>(
-      (_) => ComposerUiController(),
+      ComposerUiController.new,
     );

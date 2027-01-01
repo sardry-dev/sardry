@@ -1,6 +1,7 @@
 // ログアウト / アカウント切り替え時のセッション状態リセット（Issue #4）のテスト。
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +14,10 @@ import 'package:sardry/app/app.dart';
 import 'package:sardry/app/navigation.dart';
 import 'package:sardry/app/session_reset.dart';
 import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/chat/composer_draft.dart';
 import 'package:sardry/features/chat/composer_state.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/pending_file.dart';
 import 'package:sardry/features/e2ee/bootstrap_wizard.dart';
 import 'package:sardry/features/e2ee/key_backup.dart';
 import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
@@ -86,6 +89,15 @@ void main() {
     container
         .read(composerUiProvider('!room:example.org').notifier)
         .setDragging(true);
+    container
+        .read(composerUiProvider('!room:example.org').notifier)
+        .addPendingFiles([
+          PendingFile('draft.txt', Uint8List.fromList([1])),
+        ]);
+    final draftBefore = container.read(
+      composerDraftProvider('!room:example.org'),
+    );
+    draftBefore.text = 'ログアウトで消える下書き';
     await container.read(cryptoSetupInfoProvider.future);
     final firstVoice = container.read(voiceControllerProvider);
 
@@ -94,6 +106,10 @@ void main() {
     expect(
       container.read(composerTargetProvider('!room:example.org')).replyTo,
       ev,
+    );
+    expect(
+      container.read(composerDraftProvider('!room:example.org')).text,
+      'ログアウトで消える下書き',
     );
     expect(cryptoLoads, 1);
     expect(voiceCreated, 1);
@@ -115,6 +131,15 @@ void main() {
       container.read(composerUiProvider('!room:example.org')).dragging,
       isFalse,
     );
+    expect(
+      container.read(composerUiProvider('!room:example.org')).pending,
+      isEmpty,
+    );
+    final draftAfter = container.read(
+      composerDraftProvider('!room:example.org'),
+    );
+    expect(identical(draftBefore, draftAfter), isFalse);
+    expect(draftAfter.text, isEmpty);
 
     await container.read(cryptoSetupInfoProvider.future);
     expect(cryptoLoads, 2);

@@ -27,14 +27,29 @@ extension _ComposerSend on _ComposerState {
 
   /// メッセージを送信する。送信成功時は `true`、失敗・送信対象なしは `false`。
   Future<bool> _send() async {
-    if (ref.read(composerUiProvider(_key)).sending) return false;
-    final l10n = context.l10n;
+    // 送信中にシェル差し替えで Composer が破棄されても送信・復元を続けられるよう、
+    // await をまたいで widget / ref / context を使わず、事前に取得した参照だけを使う。
+    final container = ProviderScope.containerOf(context, listen: false);
     final sendKey = _key;
+    if (container.read(composerUiProvider(sendKey)).sending) return false;
+    final roomId = widget.room.id;
+    final initialNavRoomId = container.read(navProvider).roomId;
+    bool isSendContextActive() {
+      final currentNavRoomId = container.read(navProvider).roomId;
+      if (initialNavRoomId != null) return currentNavRoomId == roomId;
+      // navProvider にルームが設定されていないテストなどでは、同じ Composer が
+      // 生きている場合だけ復元する。
+      return currentNavRoomId == null && mounted && _key == sendKey;
+    }
+
+    final l10n = context.l10n;
     final room = widget.room;
-    final rawText = _controller.text;
+    final controller = _controller;
+    final rawText = controller.text;
     final text = rawText.trim();
-    final target = ref.read(composerTargetProvider(sendKey));
-    if (text.isEmpty && ref.read(composerUiProvider(sendKey)).pending.isEmpty) {
+    final target = container.read(composerTargetProvider(sendKey));
+    if (text.isEmpty &&
+        container.read(composerUiProvider(sendKey)).pending.isEmpty) {
       return false;
     }
 
@@ -46,12 +61,11 @@ extension _ComposerSend on _ComposerState {
       threadLast = EventId(widget.threadLastEventId?.call() ?? threadRoot);
     }
 
-    final files = ref.read(composerUiProvider(sendKey).notifier).beginSend();
-    _controller.clear();
-    final targetNotifier = ref.read(composerTargetProvider(sendKey).notifier);
-    targetNotifier.clear();
-    // await をまたいで widget / ref を触らないよう、使用する参照は先に取得する。
-    final uiNotifier = ref.read(composerUiProvider(sendKey).notifier);
+    final files = container
+        .read(composerUiProvider(sendKey).notifier)
+        .beginSend();
+    controller.clear();
+    container.read(composerTargetProvider(sendKey).notifier).clear();
 
     var sentFiles = 0;
     var textSent = false;
@@ -63,24 +77,24 @@ extension _ComposerSend on _ComposerState {
       if (files.isNotEmpty) {
         // 添付がある場合のみ設定と画像プロセッサーを解決する。テキストのみの
         // 送信は設定の読み込み完了を待たない。
-        final generalSettingsState = ref.read(generalSettingsProvider);
+        final generalSettingsState = container.read(generalSettingsProvider);
         final generalSettingsFuture = generalSettingsState.hasValue
             ? null
-            : ref.read(generalSettingsProvider.future);
-        processImage = ref.read(uploadImageProcessorProvider);
+            : container.read(generalSettingsProvider.future);
+        processImage = container.read(uploadImageProcessorProvider);
         final generalSettings = generalSettingsState.hasValue
             ? generalSettingsState.requireValue
             : await generalSettingsFuture!.catchError(
                 (Object _) => const GeneralSettings(),
               );
-        if (!mounted) return false;
+        if (!isSendContextActive()) return false;
         autoResizeUploadImages = generalSettings.autoResizeUploadImages;
         convertUploadImagesToWebp = generalSettings.convertUploadImagesToWebp;
         randomFileNameMode = generalSettings.randomFileNameMode;
       }
       final usedRandomNames = <String>{};
       for (final f in files) {
-        if (!mounted) return false;
+        if (!isSendContextActive()) return false;
         var uploadBytes = f.bytes;
         var uploadName = f.name;
         if (autoResizeUploadImages || convertUploadImagesToWebp) {
@@ -101,7 +115,7 @@ extension _ComposerSend on _ComposerState {
             log('chat').warning('画像の前処理に失敗したため元の画像を送信します (${f.name})', e, s);
           }
         }
-        if (!mounted) return false;
+        if (!isSendContextActive()) return false;
         // 画像前処理（WebP 変換など）の後、実際にアップロードする名前だけを
         // ランダム化する。表示用の PendingFile.name は変更しない。
         if (shouldRandomizeFileName(
@@ -123,7 +137,7 @@ extension _ComposerSend on _ComposerState {
         sentFiles++;
       }
       if (text.isNotEmpty) {
-        if (!mounted) return false;
+        if (!isSendContextActive()) return false;
         await room.sendTextEvent(
           text,
           inReplyTo: target.replyTo,
@@ -135,16 +149,19 @@ extension _ComposerSend on _ComposerState {
       }
     } catch (e, s) {
       log('chat').warning('送信に失敗しました', e, s);
-      if (mounted && _key == sendKey) {
+      if (isSendContextActive()) {
         final remainingFiles = files.sublist(sentFiles);
-        final hasNewInput = _controller.text.isNotEmpty;
-        final currentTarget = ref.read(composerTargetProvider(sendKey));
+        final hasNewInput = controller.text.isNotEmpty;
+        final currentTarget = container.read(composerTargetProvider(sendKey));
         final shouldRestoreText =
             !textSent &&
             text.isNotEmpty &&
             !hasNewInput &&
             currentTarget.isEmpty;
         if (shouldRestoreText && !target.isEmpty) {
+          final targetNotifier = container.read(
+            composerTargetProvider(sendKey).notifier,
+          );
           if (target.editing != null) {
             targetNotifier.edit(target.editing!);
           } else if (target.replyTo != null) {
@@ -152,10 +169,12 @@ extension _ComposerSend on _ComposerState {
           }
         }
         if (remainingFiles.isNotEmpty) {
-          uiNotifier.prependPending(remainingFiles);
+          container
+              .read(composerUiProvider(sendKey).notifier)
+              .prependPending(remainingFiles);
         }
         if (shouldRestoreText) {
-          _controller.value = TextEditingValue(
+          controller.value = TextEditingValue(
             text: rawText,
             selection: TextSelection.collapsed(offset: rawText.length),
           );
@@ -166,11 +185,11 @@ extension _ComposerSend on _ComposerState {
       );
       return false;
     } finally {
-      if (mounted) {
-        // 送信中に別ルームへ切り替わると旧 sendKey の autoDispose プロバイダーが
-        // 破棄されている可能性があるため、ref.read で安全に取得し直す。
-        ref.read(composerUiProvider(sendKey).notifier).finishSend();
-        if (!_detailedOpen) _focus.requestFocus();
+      if (isSendContextActive()) {
+        // 送信中にシェルが差し替わって Composer が破棄されても、Provider 経由で
+        // 送信状態を確実に終了させる。
+        container.read(composerUiProvider(sendKey).notifier).finishSend();
+        if (mounted && !_detailedOpen) _focus.requestFocus();
       }
     }
     return true;
