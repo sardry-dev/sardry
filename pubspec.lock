@@ -622,9 +622,9 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: deba8e06f8805c1009b0d852d81a822256fcc35f
-      resolved-ref: deba8e06f8805c1009b0d852d81a822256fcc35f
-      url: "https://github.com/kozakura913/flutter-webrtc.git"
+      ref: "feat/obs-whip-input"
+      resolved-ref: 9591ef5ea22d849eeee0cf4606bf6953b8dfabab
+      url: "https://github.com/4ster1sk/flutter-webrtc.git"
     source: git
     version: "1.7.0"
   freezed:
