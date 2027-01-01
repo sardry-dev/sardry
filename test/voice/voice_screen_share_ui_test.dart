@@ -2556,7 +2556,9 @@ void main() {
       );
     });
 
-    testWidgets('設定画面の統計は画面外 (TickerMode 無効) でポーリングを止め、再開する', (tester) async {
+    testWidgets('設定画面の統計は画面外 (TickerMode 無効) とバックグラウンド中にポーリングを止め、再開する', (
+      tester,
+    ) async {
       final runtime = _FakeWhipRuntime(
         initial: const WhipRuntimeState(
           server: WhipServerListening(kDefaultWhipPort),
@@ -2597,70 +2599,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(calls, greaterThan(0));
 
+      // 画面外 (TickerMode 無効) で止め、再開する。
       ticker.value = false;
       await tester.pump();
-      final pausedCalls = calls;
+      final tickerPausedCalls = calls;
       await tester.pump(const Duration(seconds: 5));
-      expect(calls, pausedCalls);
+      expect(calls, tickerPausedCalls);
 
       ticker.value = true;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(calls, greaterThan(pausedCalls));
-    });
+      expect(calls, greaterThan(tickerPausedCalls));
 
-    testWidgets('設定画面の統計はバックグラウンド中にポーリングを止め、復帰で再開する', (tester) async {
-      final runtime = _FakeWhipRuntime(
-        initial: const WhipRuntimeState(
-          server: WhipServerListening(kDefaultWhipPort),
-          session: WhipStateStreaming(
-            width: 1920,
-            height: 1080,
-            codec: WhipVideoCodec.h264,
-            hasAudio: true,
-          ),
-        ),
-      );
-      runtime.stats = const WhipRelayStats(frames: 120, keyFrames: 4);
-      var calls = 0;
-      when(() => controller.refreshWhipSendStats()).thenAnswer((_) async {
-        calls++;
-        return null;
-      });
-      await pumpSettingsPage(
-        tester,
-        screenShareUiSupported: true,
-        whipSupported: true,
-        whipRuntime: runtime,
-        directScreenSharePage: true,
-      );
-      await tester.pumpAndSettle();
-      final statsSection = find.byKey(
-        const Key('screenShareSettings.whipStatsSection'),
-      );
-      await tester.scrollUntilVisible(
-        statsSection,
-        200,
-        scrollable: screenShareSettingsScrollable(),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(calls, greaterThan(0));
-
+      // バックグラウンド中に止め、復帰で再開する。
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
-      final pausedCalls = calls;
+      final backgroundPausedCalls = calls;
       await tester.pump(const Duration(seconds: 5));
-      expect(calls, pausedCalls);
+      expect(calls, backgroundPausedCalls);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(calls, greaterThan(pausedCalls));
+      expect(calls, greaterThan(backgroundPausedCalls));
     });
 
     testWidgets('WHIP 非対応環境では設定節を隠す', (tester) async {

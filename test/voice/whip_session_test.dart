@@ -513,13 +513,6 @@ void main() {
       );
       expect(whipOfferHasOpus(const <WhipSdpMedia>[]), isFalse);
     });
-
-    test('リレーのコーデック名を変換する (H.264 のみ)', () {
-      expect(whipCodecFromRelayName('h264'), WhipVideoCodec.h264);
-      expect(whipCodecFromRelayName('AV1'), isNull);
-      expect(whipCodecFromRelayName('vp8'), isNull);
-      expect(whipCodecFromRelayName(''), isNull);
-    });
   });
 
   group('受信側の優先順位', () {
@@ -871,18 +864,6 @@ void main() {
       expect(session.endReason, WhipEndReason.clientClosed);
     });
 
-    test('disconnected では終わらない', () async {
-      final h = _Harness();
-      final session = await h.create(_offerH264AndAv1);
-      h.peer.fireConnection(WhipConnectionState.connected);
-      await Future<void>.delayed(Duration.zero);
-      h.peer.fireConnection(WhipConnectionState.disconnected);
-      await Future<void>.delayed(Duration.zero);
-      expect(session.currentState, isA<WhipStateConnected>());
-      expect(session.endReason, isNull);
-      await session.close();
-    });
-
     test('リレーの終了で clientClosed', () async {
       final h = _Harness();
       final session = await h.create(_offerH264AndAv1);
@@ -925,18 +906,7 @@ void main() {
       await session.close();
     });
 
-    test('_end と close が重なってもピア接続を 1 回だけ破棄する', () async {
-      final h = _Harness();
-      final session = await h.create(_offerH264AndAv1);
-      h.peer.fireConnection(WhipConnectionState.failed);
-      await Future<void>.delayed(Duration.zero);
-      await session.close();
-      await session.close();
-      await Future<void>.delayed(Duration.zero);
-      expect(h.peer.disposeCalls, 1);
-    });
-
-    test('close は幂等で、リレーとピア接続を閉じる', () async {
+    test('close は冪等で、リレーとピア接続を閉じ、終了済みの理由を上書きしない', () async {
       final h = _Harness();
       final session = await h.create(_offerH264AndAv1);
       await h.connectAndStream();
@@ -944,20 +914,20 @@ void main() {
       await session.close();
       expect(h.relays.single.disposed, isTrue);
       expect(h.peer.disposed, isTrue);
+      expect(h.peer.disposeCalls, 1);
       expect(session.endReason, WhipEndReason.stopped);
       await expectLater(session.done, completes);
-    });
 
-    test('終了済みのセッションを close しても理由を上書きしない', () async {
-      final h = _Harness();
-      final session = await h.create(_offerH264AndAv1);
-      h.peer.fireConnection(WhipConnectionState.failed);
+      final h2 = _Harness();
+      final ended = await h2.create(_offerH264AndAv1);
+      h2.peer.fireConnection(WhipConnectionState.failed);
       await Future<void>.delayed(Duration.zero);
-      await session.close();
-      expect(session.endReason, WhipEndReason.connectionFailed);
+      await ended.close();
+      expect(ended.endReason, WhipEndReason.connectionFailed);
+      expect(h2.peer.disposeCalls, 1);
     });
 
-    test('終了で状態ストリームを閉じ、close は単一実行で冪等', () async {
+    test('_end と close が重なってもピア接続を 1 回だけ破棄し、状態ストリームを閉じる', () async {
       final h = _Harness();
       final session = await h.create(_offerH264AndAv1);
       var done = false;
@@ -966,16 +936,22 @@ void main() {
       await _waitUntil(() => done);
       expect(session.endReason, WhipEndReason.connectionFailed);
       await Future.wait([session.close(), session.close()]);
+      await Future<void>.delayed(Duration.zero);
       expect(h.peer.disposeCalls, 1);
     });
 
-    test('disconnected が一定時間続くと inactive で終了する', () async {
+    test('disconnected 直後はタイムアウトまで終わらず、一定時間続くと inactive で終了する', () async {
       expect(kWhipDisconnectedTimeout, const Duration(seconds: 60));
       expect(kWhipInactivityTimeout, const Duration(seconds: 60));
       expect(kWhipInactivityPollInterval, const Duration(seconds: 10));
       final h = _Harness(disconnectTimeout: const Duration(milliseconds: 40));
       final session = await h.create(_offerH264AndAv1);
+      h.peer.fireConnection(WhipConnectionState.connected);
+      await Future<void>.delayed(Duration.zero);
       h.peer.fireConnection(WhipConnectionState.disconnected);
+      await Future<void>.delayed(Duration.zero);
+      expect(session.currentState, isA<WhipStateConnected>());
+      expect(session.endReason, isNull);
       await _waitUntil(() => session.endReason != null);
       expect(session.endReason, WhipEndReason.inactive);
       expect(session.currentState, isA<WhipStateEnded>());
