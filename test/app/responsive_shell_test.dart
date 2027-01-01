@@ -1325,6 +1325,205 @@ void main() {
       expect(find.byType(PendingAttachmentStrip), findsNothing);
       expect(container.read(composerUiProvider(_roomId)).pending, isEmpty);
     });
+
+    testWidgets('ルーム離脱して戻った後の旧送信は追加送信されず、再訪後の新しい送信状態も壊さない', (tester) async {
+      final fixture = _Fixture();
+      final oldFileCompleter = Completer<EventId?>();
+      final newTextCompleter = Completer<EventId?>();
+      var fileSendCalls = 0;
+      final sentTexts = <String>[];
+      when(
+        () => fixture.room.sendFileEvent(
+          any(),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) {
+        fileSendCalls++;
+        if (fileSendCalls == 1) return oldFileCompleter.future;
+        return Future.value(const EventId(r'$unexpectedFile'));
+      });
+      when(
+        () => fixture.room.sendTextEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((invocation) {
+        sentTexts.add(invocation.positionalArguments.first as String);
+        return newTextCompleter.future;
+      });
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1200, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+
+      await tester.enterText(find.byKey(const Key('composer.input')), '旧本文');
+      await tester.pump();
+      container.read(composerUiProvider(_roomId).notifier).addPendingFiles([
+        PendingFile('old1.txt', Uint8List.fromList([1])),
+        PendingFile('old2.txt', Uint8List.fromList([2])),
+      ]);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await waitForPump(
+        tester,
+        () => fileSendCalls > 0,
+        reason: 'old sendFileEvent',
+      );
+      expect(container.read(composerUiProvider(_roomId)).sending, isTrue);
+
+      // ルーム B へ移動して A へ戻る。
+      container.read(navProvider.notifier).openRoom(_otherRoomId);
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).openRoom(_roomId);
+      await tester.pumpAndSettle();
+      expect(container.read(composerUiProvider(_roomId)).sending, isFalse);
+
+      // 再訪後のルーム A で新しい送信を開始して保留する。
+      await tester.enterText(find.byKey(const Key('composer.input')), '新しい送信');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await tester.pump();
+      expect(sentTexts, ['新しい送信']);
+      expect(container.read(composerUiProvider(_roomId)).sending, isTrue);
+
+      // 旧送信を完了させても、残りファイル・本文は送信されず、新しい送信の
+      // sending も false に戻されない。
+      oldFileCompleter.complete(const EventId(r'$old'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(fileSendCalls, 1);
+      expect(sentTexts, ['新しい送信']);
+      expect(container.read(composerUiProvider(_roomId)).sending, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('composer.send')))
+            .onPressed,
+        isNull,
+      );
+
+      newTextCompleter.complete(const EventId(r'$new'));
+      await tester.pumpAndSettle();
+      expect(container.read(composerUiProvider(_roomId)).sending, isFalse);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('composer.send')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(sentTexts, ['新しい送信']);
+    });
+
+    testWidgets('ルーム離脱して戻った後の旧送信失敗は再訪後のルーム A の状態を壊さず例外も出ない', (tester) async {
+      final fixture = _Fixture();
+      final oldFileCompleter = Completer<EventId?>();
+      var fileSendCalls = 0;
+      when(
+        () => fixture.room.sendFileEvent(
+          any(),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) {
+        fileSendCalls++;
+        return oldFileCompleter.future;
+      });
+      when(
+        () => fixture.room.sendTextEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) async => const EventId(r'$unexpectedText'));
+      final container = await _pumpShell(
+        tester,
+        fixture: fixture,
+        size: const Size(1200, 800),
+        isDesktopPlatform: true,
+        platform: TargetPlatform.linux,
+      );
+
+      await tester.enterText(find.byKey(const Key('composer.input')), '旧失敗本文');
+      await tester.pump();
+      container.read(composerUiProvider(_roomId).notifier).addPendingFiles([
+        PendingFile('old-fail.txt', Uint8List.fromList([1])),
+      ]);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await waitForPump(
+        tester,
+        () => fileSendCalls > 0,
+        reason: 'old sendFileEvent',
+      );
+
+      container.read(navProvider.notifier).openRoom(_otherRoomId);
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).openRoom(_roomId);
+      await tester.pumpAndSettle();
+
+      final replyUser = MockUser();
+      when(() => replyUser.calcDisplayname()).thenReturn('Alice');
+      final replyEvent = MockEvent();
+      when(() => replyEvent.senderFromMemoryOrFallback).thenReturn(replyUser);
+
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        '再訪後の下書き',
+      );
+      await tester.pump();
+      container.read(composerUiProvider(_roomId).notifier).addPendingFiles([
+        PendingFile('new.txt', Uint8List.fromList([2])),
+      ]);
+      container
+          .read(composerTargetProvider(_roomId).notifier)
+          .reply(replyEvent);
+      await tester.pump();
+
+      oldFileCompleter.completeError(Exception('old send failed'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(container.read(composerUiProvider(_roomId)).sending, isFalse);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('composer.input')))
+            .controller!
+            .text,
+        '再訪後の下書き',
+      );
+      expect(find.byType(PendingAttachmentStrip), findsOneWidget);
+      expect(
+        container.read(composerUiProvider(_roomId)).pending.map((f) => f.name),
+        ['new.txt'],
+      );
+      final target = container.read(composerTargetProvider(_roomId));
+      expect(target.replyTo, replyEvent);
+      expect(target.editing, isNull);
+      expect(fileSendCalls, 1);
+      verifyNever(
+        () => fixture.room.sendTextEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('composer.send')))
+            .onPressed,
+        isNotNull,
+      );
+    });
   });
 
   group('ボイス画面のメンバー一覧トグル', () {

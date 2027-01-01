@@ -452,6 +452,123 @@ void main() {
     });
   });
 
+  group('composerKey とルーム ID のエスケープ', () {
+    test('| と % を含むルーム ID・スレッド ID を往復でき、通常の ID は従来と同じキーになる', () {
+      const roomId = '!a|b:example.org';
+      const threadRootId = r'$root|part%1';
+
+      final mainKey = composerKey(roomId);
+      expect(mainKey, '!a%7Cb:example.org');
+      expect(roomIdOfComposerKey(mainKey), roomId);
+      expect(threadRootIdOfComposerKey(mainKey), isNull);
+
+      final threadKey = composerKey(roomId, threadRootId);
+      expect(threadKey, r'!a%7Cb:example.org|$root%7Cpart%251');
+      expect(roomIdOfComposerKey(threadKey), roomId);
+      expect(threadRootIdOfComposerKey(threadKey), threadRootId);
+
+      // 通常の Matrix ID は従来と完全に同じキー文字列になる。
+      expect(composerKey('!room:example.org'), '!room:example.org');
+      expect(
+        composerKey('!room:example.org', r'$root'),
+        r'!room:example.org|$root',
+      );
+      expect(
+        roomIdOfComposerKey(r'!room:example.org|$root'),
+        '!room:example.org',
+      );
+      expect(threadRootIdOfComposerKey(r'!room:example.org|$root'), r'$root');
+    });
+
+    test('| を含むルーム ID でも下書きと添付が保持され、ルーム離脱で破棄される', () async {
+      const pipeRoomId = '!a|b:example.org';
+      final keys = [composerKey(pipeRoomId), composerKey(pipeRoomId, r'$root')];
+      for (final key in keys) {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        container.read(navProvider.notifier).openRoom(pipeRoomId);
+
+        final draftSub = container.listen(
+          composerDraftProvider(key),
+          (_, _) {},
+        );
+        final uiSub = container.listen(composerUiProvider(key), (_, _) {});
+        final controller = container.read(composerDraftProvider(key));
+        controller.text = '下書き';
+        container
+            .read(composerUiProvider(key).notifier)
+            .addPending(PendingFile('a.txt', Uint8List.fromList([1])));
+        draftSub.close();
+        uiSub.close();
+        await _pump();
+
+        expect(
+          container.read(composerDraftProvider(key).exists),
+          isTrue,
+          reason: key,
+        );
+        expect(
+          container.read(composerDraftProvider(key)).text,
+          '下書き',
+          reason: key,
+        );
+        expect(
+          container.read(composerUiProvider(key).exists),
+          isTrue,
+          reason: key,
+        );
+        expect(
+          container.read(composerUiProvider(key)).pending.single.name,
+          'a.txt',
+          reason: key,
+        );
+
+        container.read(navProvider.notifier).openRoom('!other:example.org');
+        expect(controller.text, isEmpty, reason: key);
+        await _pump();
+
+        expect(
+          container.read(composerDraftProvider(key).exists),
+          isFalse,
+          reason: key,
+        );
+        expect(
+          container.read(composerUiProvider(key).exists),
+          isFalse,
+          reason: key,
+        );
+        container.read(navProvider.notifier).openRoom(pipeRoomId);
+        expect(
+          container.read(composerDraftProvider(key)).text,
+          isEmpty,
+          reason: key,
+        );
+        expect(
+          container.read(composerUiProvider(key)).pending,
+          isEmpty,
+          reason: key,
+        );
+      }
+    });
+
+    test('generation は状態が空でもルーム離脱で進み、破棄で isDisposed が立つ', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(navProvider.notifier).openRoom(key);
+      final sub = container.listen(composerUiProvider(key), (_, _) {});
+      final notifier = container.read(composerUiProvider(key).notifier);
+      final initialGeneration = notifier.generation;
+      expect(notifier.isDisposed, isFalse);
+
+      container.read(navProvider.notifier).openRoom('!other:example.org');
+      expect(notifier.generation, greaterThan(initialGeneration));
+
+      sub.close();
+      await _pump();
+      expect(notifier.isDisposed, isTrue);
+    });
+  });
+
   group('添付ファイル表示用の整形', () {
     test('formatPendingFileSize は単位付きで整形する', () {
       expect(formatPendingFileSize(0), '0 B');

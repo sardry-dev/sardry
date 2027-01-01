@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/navigation.dart';
+import 'composer_state.dart';
 import 'composer_ui_state.dart';
 
 /// キーは `composerKey`（`roomId` または `roomId|threadRootId`）。
@@ -18,7 +19,7 @@ class ComposerDraftNotifier extends Notifier<TextEditingController> {
   KeepAliveLink? _keepAlive;
   bool _focusRestorePending = false;
 
-  String get _roomId => key.split('|').first;
+  String get _roomId => roomIdOfComposerKey(key);
 
   @override
   TextEditingController build() {

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../app/navigation.dart';
+import 'composer_state.dart';
 import 'mention_list.dart';
 import 'pending_file.dart';
 
@@ -43,12 +44,27 @@ class ComposerUiController extends Notifier<ComposerUiState> {
 
   final String key;
   KeepAliveLink? _keepAlive;
+  int _generation = 0;
+  bool _disposed = false;
 
-  String get _roomId => key.split('|').first;
+  /// 送信開始時のコンテキスト同一性を判定するための世代番号。
+  ///
+  /// ルームを離れたり provider が作り直されたりすると変わる。
+  int get generation => _generation;
+
+  /// この controller が破棄済みか。
+  bool get isDisposed => _disposed;
+
+  String get _roomId => roomIdOfComposerKey(key);
 
   @override
   ComposerUiState build() {
     _keepAlive = null;
+    _disposed = false;
+    _generation++;
+    ref.onDispose(() {
+      _disposed = true;
+    });
     ref.listen<String?>(navProvider.select((state) => state.roomId), (
       previous,
       next,
@@ -76,6 +92,8 @@ class ComposerUiController extends Notifier<ComposerUiState> {
 
   /// ルームを離れたら添付・送信状態・一時状態を破棄する（再訪時に復活させない）。
   void _clearOnRoomLeft() {
+    // 状態が空でも世代を進め、離脱前の送信コンテキストを無効化する。
+    _generation++;
     if (state.pending.isEmpty &&
         !state.sending &&
         !state.dragging &&

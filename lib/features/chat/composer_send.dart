@@ -32,9 +32,14 @@ extension _ComposerSend on _ComposerState {
     final container = ProviderScope.containerOf(context, listen: false);
     final sendKey = _key;
     if (container.read(composerUiProvider(sendKey)).sending) return false;
+    final uiNotifier = container.read(composerUiProvider(sendKey).notifier);
+    final sendGeneration = uiNotifier.generation;
     final roomId = widget.room.id;
     final initialNavRoomId = container.read(navProvider).roomId;
     bool isSendContextActive() {
+      if (uiNotifier.isDisposed || uiNotifier.generation != sendGeneration) {
+        return false;
+      }
       final currentNavRoomId = container.read(navProvider).roomId;
       if (initialNavRoomId != null) return currentNavRoomId == roomId;
       // navProvider にルームが設定されていないテストなどでは、同じ Composer が
@@ -61,9 +66,7 @@ extension _ComposerSend on _ComposerState {
       threadLast = EventId(widget.threadLastEventId?.call() ?? threadRoot);
     }
 
-    final files = container
-        .read(composerUiProvider(sendKey).notifier)
-        .beginSend();
+    final files = uiNotifier.beginSend();
     controller.clear();
     container.read(composerTargetProvider(sendKey).notifier).clear();
 
@@ -169,9 +172,7 @@ extension _ComposerSend on _ComposerState {
           }
         }
         if (remainingFiles.isNotEmpty) {
-          container
-              .read(composerUiProvider(sendKey).notifier)
-              .prependPending(remainingFiles);
+          uiNotifier.prependPending(remainingFiles);
         }
         if (shouldRestoreText) {
           controller.value = TextEditingValue(
@@ -188,7 +189,7 @@ extension _ComposerSend on _ComposerState {
       if (isSendContextActive()) {
         // 送信中にシェルが差し替わって Composer が破棄されても、Provider 経由で
         // 送信状態を確実に終了させる。
-        container.read(composerUiProvider(sendKey).notifier).finishSend();
+        uiNotifier.finishSend();
         if (mounted && !_detailedOpen) _focus.requestFocus();
       }
     }

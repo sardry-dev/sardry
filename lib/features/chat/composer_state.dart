@@ -57,5 +57,36 @@ final composerTargetProvider = NotifierProvider.autoDispose
       ComposerTargetNotifier.new,
     );
 
-String composerKey(String roomId, [String? threadRootId]) =>
-    threadRootId == null ? roomId : '$roomId|$threadRootId';
+/// コンポーザのキーを構成するパートを可逆にエスケープする。
+///
+/// 通常のルーム ID・イベント ID はそのまま使い、`%` と `|` だけを最小限
+/// エスケープする（`:` や `$` は変更しない）。
+String _encodeComposerKeyPart(String value) =>
+    value.replaceAll('%', '%25').replaceAll('|', '%7C');
+
+String _decodeComposerKeyPart(String value) => value.replaceAllMapped(
+  RegExp('%25|%7C'),
+  (match) => match.group(0) == '%25' ? '%' : '|',
+);
+
+String composerKey(String roomId, [String? threadRootId]) {
+  final encodedRoomId = _encodeComposerKeyPart(roomId);
+  if (threadRootId == null) return encodedRoomId;
+  return '$encodedRoomId|${_encodeComposerKeyPart(threadRootId)}';
+}
+
+/// [composerKey] で作ったキーからルーム ID を取り出す。
+String roomIdOfComposerKey(String key) {
+  final separator = key.indexOf('|');
+  final encodedRoomId = separator < 0 ? key : key.substring(0, separator);
+  return _decodeComposerKeyPart(encodedRoomId);
+}
+
+/// [composerKey] で作ったキーからスレッドのルートイベント ID を取り出す。
+///
+/// スレッドでないキーの場合は null を返す。
+String? threadRootIdOfComposerKey(String key) {
+  final separator = key.indexOf('|');
+  if (separator < 0) return null;
+  return _decodeComposerKeyPart(key.substring(separator + 1));
+}
