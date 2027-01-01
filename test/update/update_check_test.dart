@@ -13,7 +13,7 @@ import 'package:sardry/features/update/update_providers.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _repo = 'shiroha-a/niboshi';
+const _repo = 'sardry-dev/sardry';
 const _current = BuildInfo(
   channel: BuildChannel.nightly,
   versionName: '2026.12.13+100',
@@ -148,7 +148,7 @@ void main() {
       expect(b.title, '新機能 (#80)');
       expect(
         b.pageUrl.toString(),
-        'https://github.com/shiroha-a/niboshi/releases/tag/nightly',
+        'https://github.com/sardry-dev/sardry/releases/tag/nightly',
       );
       expect(b.createdAt, DateTime.utc(2026, 12, 13, 8));
     });
@@ -246,7 +246,7 @@ void main() {
       expect(b?.buildNumber, 120);
       expect(
         asked.toString(),
-        'https://github.com/shiroha-a/niboshi/releases/download/nightly/nightly.json',
+        'https://github.com/sardry-dev/sardry/releases/download/nightly/nightly.json',
       );
     });
 

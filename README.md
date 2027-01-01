@@ -48,7 +48,7 @@
 
 ## Nightly ビルドと更新の通知
 
-main の最新のコミットからビルドしたテスト版を、GitHub Releases の [`nightly`](https://github.com/shiroha-a/niboshi/releases/tag/nightly)（プレリリース）で配布しています。ダウンロードに GitHub のログインは要りません。Nightly は表示名 `Sardry Nightly`、アプリ ID `com.tomadoi.app.sardry.nightly` で、バージョンは `YYYY.MM.DD+<コミット数>` です。
+main の最新のコミットからビルドしたテスト版を、GitHub Releases の [`nightly`](https://github.com/sardry-dev/sardry/releases/tag/nightly)（プレリリース）で配布しています。ダウンロードに GitHub のログインは要りません。Nightly は表示名 `Sardry Nightly`、アプリ ID `com.tomadoi.app.sardry.nightly` で、バージョンは `YYYY.MM.DD+<コミット数>` です。
 
 Android の arm64-v8a 向けリリース版と Nightly は、自前の F-Droid リポジトリ `https://sardry-dev.github.io/sardry/repo` からもインストール・更新できます。アプリ ID が異なるため、F-Droid 上では `Sardry` と `Sardry Nightly` の 2 アプリとして表示されます。F-Droid で配布するのは arm64-v8a の最新版のみで、それ以外の ABI（x86_64）や過去のリリース版は GitHub Releases から入手してください。設定と注意点は [docs/fdroid-repo.md](docs/fdroid-repo.md) を参照してください。
 
