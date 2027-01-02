@@ -34,7 +34,7 @@ class ChatSettingsButton extends ConsumerWidget {
     final colors = context.appColors;
     final l10n = context.l10n;
     final overrides = ref.watch(roomNotificationProvider);
-    final client = canLeave ? ref.read(clientProvider) : null;
+    final client = canLeave ? ref.watch(clientProvider) : null;
     final settings = showDisplaySettings
         ? ref.watch(chatSettingsProvider).value ?? const ChatSettings()
         : const ChatSettings();
@@ -79,15 +79,15 @@ class ChatSettingsButton extends ConsumerWidget {
               return true;
             },
           ),
-        if (showDisplaySettings && canLeave)
+        if (canLeave) ...[
           const PopupMenuDivider(height: SardryPopupMenu.dividerHeight),
-        if (canLeave)
           SardryPopupMenuActionItem<String>(
             value: 'leave',
             icon: Icons.logout,
             label: l10n.roomLeave,
             danger: true,
           ),
+        ],
       ],
       child: Material(
         color: colors.input,

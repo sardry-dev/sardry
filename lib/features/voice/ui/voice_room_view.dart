@@ -14,6 +14,7 @@ import '../../../app/theme.dart';
 import '../../../core/client_manager.dart';
 import '../../chat/chat_settings_button.dart';
 import '../../chat/members_toggle.dart';
+import '../../notifications/room_notification_dialog.dart';
 import '../../notifications/room_notification_provider.dart';
 import '../../notifications/room_notification_rules.dart';
 import '../audio_settings.dart';
@@ -148,18 +149,7 @@ class VoiceRoomView extends ConsumerWidget {
                   ),
                 ),
                 if (effective.isMuted) ...[
-                  Tooltip(
-                    message: effective.mutedBySpace
-                        ? l10n.roomNotificationMutedBySpaceTooltip(
-                            effective.mutedSpaceName ?? '',
-                          )
-                        : l10n.roomNotificationMutedTooltip,
-                    child: Icon(
-                      Icons.notifications_off_outlined,
-                      size: 15,
-                      color: colors.textMuted,
-                    ),
-                  ),
+                  RoomMutedIndicator(effective: effective),
                   const SizedBox(width: 6),
                 ],
                 VoiceChatButton(room: room, compact: compact),

@@ -259,7 +259,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsNotificationsMentionsOnlySub =>
-      'Groups notify only on @mentions (per-room settings take precedence)';
+      'Groups notify only on @mentions (per-room mute and mention settings also apply)';
 
   @override
   String get settingsNotificationsSound => 'Enable notification sound';
@@ -283,9 +283,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsNotificationsSpaceMutedSub => 'Space · All rooms muted';
 
   @override
-  String get settingsNotificationsTypeSpace => 'Space';
-
-  @override
   String get settingsNotificationsTypeCategory => 'Category';
 
   @override
@@ -296,9 +293,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get roomNotificationAll => 'All (default)';
-
-  @override
-  String get roomNotificationAllShort => 'All';
 
   @override
   String get roomNotificationMentionsOnly => 'Mentions only';

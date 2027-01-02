@@ -241,7 +241,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsNotificationsMentionsOnlySub =>
-      'グループは @メンション時のみ通知（ルーム個別設定が優先されます）';
+      'グループは @メンション時のみ通知（ルーム別のミュート・メンション設定が適用されます）';
 
   @override
   String get settingsNotificationsSound => '通知音を有効にする';
@@ -263,9 +263,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsNotificationsSpaceMutedSub => 'スペース ・ 配下の全ルームを抑止中';
 
   @override
-  String get settingsNotificationsTypeSpace => 'スペース';
-
-  @override
   String get settingsNotificationsTypeCategory => 'カテゴリ';
 
   @override
@@ -276,9 +273,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get roomNotificationAll => 'すべて（既定）';
-
-  @override
-  String get roomNotificationAllShort => 'すべて';
 
   @override
   String get roomNotificationMentionsOnly => 'メンションのみ';

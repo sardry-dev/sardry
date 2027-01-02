@@ -542,7 +542,7 @@ abstract class AppLocalizations {
   /// 設定画面の通知セクションで、メンションと DM だけ通知する設定の補足説明
   ///
   /// In ja, this message translates to:
-  /// **'グループは @メンション時のみ通知（ルーム個別設定が優先されます）'**
+  /// **'グループは @メンション時のみ通知（ルーム別のミュート・メンション設定が適用されます）'**
   String get settingsNotificationsMentionsOnlySub;
 
   /// No description provided for @settingsNotificationsSound.
@@ -581,12 +581,6 @@ abstract class AppLocalizations {
   /// **'スペース ・ 配下の全ルームを抑止中'**
   String get settingsNotificationsSpaceMutedSub;
 
-  /// No description provided for @settingsNotificationsTypeSpace.
-  ///
-  /// In ja, this message translates to:
-  /// **'スペース'**
-  String get settingsNotificationsTypeSpace;
-
   /// No description provided for @settingsNotificationsTypeCategory.
   ///
   /// In ja, this message translates to:
@@ -610,12 +604,6 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'すべて（既定）'**
   String get roomNotificationAll;
-
-  /// No description provided for @roomNotificationAllShort.
-  ///
-  /// In ja, this message translates to:
-  /// **'すべて'**
-  String get roomNotificationAllShort;
 
   /// No description provided for @roomNotificationMentionsOnly.
   ///

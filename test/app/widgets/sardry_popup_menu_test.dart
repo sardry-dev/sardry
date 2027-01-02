@@ -473,4 +473,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(switchValue(), isTrue);
   });
+
+  testWidgets('SardryPopupMenuActionItem は trailingText を右端に表示する', (
+    tester,
+  ) async {
+    await pumpMenu(
+      tester,
+      palette: AppBuiltinThemes.green.dark,
+      items: () => const [
+        SardryPopupMenuActionItem<String>(
+          key: Key('action'),
+          value: 'notify',
+          icon: Icons.notifications_off_outlined,
+          label: '通知設定',
+          active: true,
+          trailingText: 'ミュート',
+        ),
+      ],
+    );
+    expect(find.text('通知設定'), findsOneWidget);
+    expect(find.text('ミュート'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('ミュート')).dx,
+      greaterThan(tester.getTopRight(find.text('通知設定')).dx),
+    );
+  });
 }

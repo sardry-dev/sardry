@@ -1269,21 +1269,12 @@ void main() {
       );
     });
 
-    testWidgets('ルーム右クリックメニューの通知設定からレベルを変更できる', (tester) async {
+    testWidgets('ルーム右クリックメニューから通知設定ダイアログを開ける', (tester) async {
       final room = joinedRoom(roomIdA, '設定ルーム');
       final space = spaceRoom(spaceIdA, 'スペース A', [spaceChild(roomIdA, 'a')]);
       final client = clientWith({spaceIdA: space, roomIdA: room});
-      when(() => client.deletePushRule(any(), any())).thenAnswer((_) async {});
-      when(
-        () => client.setPushRule(
-          any(),
-          any(),
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      ).thenAnswer((_) async {});
 
-      final container = await pumpSidebar(
+      await pumpSidebar(
         tester,
         client: client,
         hierarchies: const {},
@@ -1296,33 +1287,9 @@ void main() {
       await tester.tap(find.text(l10n.roomNotificationSettings));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
-      for (final level in RoomNotificationLevel.values) {
-        expect(find.text(level.label(l10n)), findsOneWidget);
-      }
-
-      await tester.tap(find.text(l10n.roomNotificationMentionsOnly));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.commonSave));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AlertDialog), findsNothing);
-      verify(() => client.deletePushRule(PushRuleKind.override, roomIdA))
-          .called(1);
-      verify(
-        () => client.setPushRule(
-          PushRuleKind.room,
-          roomIdA,
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      ).called(1);
-      expect(
-        container.read(roomNotificationProvider).roomLevels[roomIdA],
-        RoomNotificationLevel.mentionsOnly,
-      );
     });
 
-    testWidgets('子スペースカテゴリを右クリックでミュートすると配下ルームも抑止表示になる', (tester) async {
+    testWidgets('子スペースカテゴリを右クリックでミュートすると配下の参加済みルームのみ抑止表示になる', (tester) async {
       final room = joinedRoom(roomIdB, 'free-talk');
       when(() => room.isUnread).thenReturn(true);
       when(() => room.notificationCount).thenReturn(1);
@@ -1332,6 +1299,7 @@ void main() {
       ]);
       final category = spaceRoom(categoryIdB, '雑談カテゴリ', [
         spaceChild(roomIdB, 'a'),
+        spaceChild('!unjoined:example.org', 'b'),
       ]);
       final client = clientWith({
         spaceIdA: space,
@@ -1351,9 +1319,17 @@ void main() {
               id: categoryIdB,
               name: '雑談カテゴリ',
               isSpace: true,
-              children: [SpaceChildRef(roomIdB)],
+              children: [
+                SpaceChildRef(roomIdB),
+                SpaceChildRef('!unjoined:example.org'),
+              ],
             ),
             roomIdB: const SpaceRoomInfo(id: roomIdB, name: 'free-talk'),
+            '!unjoined:example.org': const SpaceRoomInfo(
+              id: '!unjoined:example.org',
+              name: 'unjoined-room',
+              joined: false,
+            ),
           },
         },
         spaceId: spaceIdA,
@@ -1362,15 +1338,8 @@ void main() {
       expect(find.byType(MvCountBadge), findsOneWidget);
       await tester.tap(find.text('▼ 雑談カテゴリ'), buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
-      expect(find.text(l10n.categoryMuteToggle), findsOneWidget);
       await tester.tap(find.text(l10n.categoryMuteToggle));
       await tester.pumpAndSettle();
-
-      final captured = verify(
-        () => client.setAccountDataPerRoom(any(), any(), any(), captureAny()),
-      ).captured;
-      expect(captured.last, {'muted': true});
-
       await tester.tapAt(const Offset(900, 20));
       await tester.pumpAndSettle();
 
@@ -1379,21 +1348,34 @@ void main() {
         isTrue,
       );
       final colors = tester.element(find.byType(RoomSidebar)).appColors;
-      final header = tester.widget<Text>(find.text('▼ 雑談カテゴリ'));
-      expect(header.style!.color, colors.textDim);
-      final tileFinder = find.ancestor(
+      expect(
+        tester.widget<Text>(find.text('▼ 雑談カテゴリ')).style!.color,
+        colors.textDim,
+      );
+      final joinedTileFinder = find.ancestor(
         of: find.text('free-talk'),
         matching: find.byType(SidebarTile),
       );
-      final tile = tester.widget<SidebarTile>(tileFinder);
-      expect(tile.unreadDot, isFalse);
+      expect(tester.widget<SidebarTile>(joinedTileFinder).unreadDot, isFalse);
       expect(find.byType(MvCountBadge), findsNothing);
       expect(
         find.descendant(
-          of: tileFinder,
+          of: joinedTileFinder,
           matching: find.byIcon(Icons.notifications_off_outlined),
         ),
         findsOneWidget,
+      );
+      // 未参加ルームにはミュートアイコンを表示しない。
+      final unjoinedTileFinder = find.ancestor(
+        of: find.text('unjoined-room'),
+        matching: find.byType(SidebarTile),
+      );
+      expect(
+        find.descendant(
+          of: unjoinedTileFinder,
+          matching: find.byIcon(Icons.notifications_off_outlined),
+        ),
+        findsNothing,
       );
     });
   });

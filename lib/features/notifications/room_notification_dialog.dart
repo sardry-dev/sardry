@@ -135,6 +135,31 @@ SardryPopupMenuToggleItem<T> buildSpaceMuteMenuEntry<T>({
   );
 }
 
+/// チャット・ボイスヘッダーで共通利用するミュートインジケーター。
+class RoomMutedIndicator extends StatelessWidget {
+  const RoomMutedIndicator({super.key, required this.effective});
+
+  final EffectiveRoomNotification effective;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    return Tooltip(
+      message: effective.mutedBySpace
+          ? l10n.roomNotificationMutedBySpaceTooltip(
+              effective.mutedSpaceName ?? '',
+            )
+          : l10n.roomNotificationMutedTooltip,
+      child: Icon(
+        Icons.notifications_off_outlined,
+        size: 15,
+        color: colors.textMuted,
+      ),
+    );
+  }
+}
+
 class _RoomNotificationDialog extends StatefulWidget {
   const _RoomNotificationDialog({
     required this.room,
@@ -241,12 +266,15 @@ class _RoomNotificationDialogState extends State<_RoomNotificationDialog> {
   ) {
     final colors = context.appColors;
     final selected = _selected == level;
+    void selectLevel() => setState(() => _selected = level);
     return Semantics(
       container: true,
       inMutuallyExclusiveGroup: true,
       selected: selected,
       button: true,
       label: level.label(l10n),
+      hint: level.description(l10n),
+      onTap: selectLevel,
       excludeSemantics: true,
       child: Material(
         color: selected ? colors.accentSurface : colors.cardRaised,
@@ -260,7 +288,7 @@ class _RoomNotificationDialogState extends State<_RoomNotificationDialog> {
         ),
         child: InkWell(
           borderRadius: MvRadius.brLg,
-          onTap: () => setState(() => _selected = level),
+          onTap: selectLevel,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(

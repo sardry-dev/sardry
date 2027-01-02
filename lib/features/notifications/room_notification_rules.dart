@@ -29,12 +29,6 @@ enum RoomNotificationLevel {
     RoomNotificationLevel.muted => l10n.roomNotificationMuted,
   };
 
-  String shortLabel(AppLocalizations l10n) => switch (this) {
-    RoomNotificationLevel.all => l10n.roomNotificationAllShort,
-    RoomNotificationLevel.mentionsOnly => l10n.roomNotificationMentionsShort,
-    RoomNotificationLevel.muted => l10n.roomNotificationMuted,
-  };
-
   String description(AppLocalizations l10n) => switch (this) {
     RoomNotificationLevel.all => l10n.roomNotificationAllDesc,
     RoomNotificationLevel.mentionsOnly => l10n.roomNotificationMentionsOnlyDesc,
@@ -173,35 +167,15 @@ Iterable<Room> _joinedRootSpaces(Client client) {
   return roots;
 }
 
-/// [space] から最大 [maxDepth] 階層以内に [roomId] が含まれるか。
-bool _isSpaceAncestorOfRoom(
-  Client client,
-  Room space,
-  String roomId, {
-  int maxDepth = 2,
-}) {
-  final visited = <String>{space.id};
-  bool visit(Room current, int depth) {
-    final children = _childRoomIds(current);
-    if (children.contains(roomId)) return true;
-    if (depth >= maxDepth) return false;
-    for (final childId in children) {
-      if (childId == current.id || !visited.add(childId)) continue;
-      final child = client.getRoomById(RoomId(childId));
-      if (child == null || !_isJoinedSpace(child)) continue;
-      if (visit(child, depth + 1)) return true;
-    }
-    return false;
-  }
-
-  return visit(space, 1);
-}
-
-/// [spaceId] が何らかの参加済みスペースの子（カテゴリ）か。
-bool _hasJoinedParentSpace(Client client, String spaceId) {
-  for (final space in client.rooms.where(_isJoinedSpace)) {
-    if (space.id == spaceId) continue;
-    if (_childRoomIds(space).contains(spaceId)) return true;
+/// [space] が [roomId] を直接または参加済み子スペース経由で含むか（最大 2 階層）。
+bool _spaceContainsRoom(Client client, Room space, String roomId) {
+  final children = _childRoomIds(space);
+  if (children.contains(roomId)) return true;
+  for (final childId in children) {
+    if (childId == space.id) continue;
+    final child = client.getRoomById(RoomId(childId));
+    if (child == null || !_isJoinedSpace(child)) continue;
+    if (_childRoomIds(child).contains(roomId)) return true;
   }
   return false;
 }
@@ -213,9 +187,13 @@ class _SpacePath {
   final Room? child;
 }
 
-List<_SpacePath> _pathsToRoom(Client client, String roomId) {
+List<_SpacePath> _pathsToRoom(
+  Client client,
+  String roomId,
+  Iterable<Room> roots,
+) {
   final paths = <_SpacePath>[];
-  for (final root in _joinedRootSpaces(client)) {
+  for (final root in roots) {
     final visited = <String>{root.id};
     final direct = _childRoomIds(root);
     if (direct.contains(roomId)) {
@@ -232,6 +210,43 @@ List<_SpacePath> _pathsToRoom(Client client, String roomId) {
     }
   }
   return paths;
+}
+
+EffectiveRoomNotification _resolveByPaths(
+  Client client,
+  String roomId,
+  RoomNotificationLevel roomLevel,
+  RoomNotificationOverrides overrides,
+  Iterable<Room> roots,
+) {
+  final paths = _pathsToRoom(client, roomId, roots);
+  if (paths.isEmpty) {
+    return EffectiveRoomNotification(roomLevel: roomLevel);
+  }
+  String? mutedChildName;
+  String? mutedRootName;
+  for (final path in paths) {
+    final rootMuted = readSpaceMuted(
+      path.root,
+      overrides: overrides.spaceMuted,
+    );
+    final child = path.child;
+    final childMuted =
+        child != null && readSpaceMuted(child, overrides: overrides.spaceMuted);
+    if (!rootMuted && !childMuted) {
+      return EffectiveRoomNotification(roomLevel: roomLevel);
+    }
+    if (childMuted) {
+      mutedChildName ??= child.getLocalizedDisplayname();
+    } else {
+      mutedRootName ??= path.root.getLocalizedDisplayname();
+    }
+  }
+  return EffectiveRoomNotification(
+    roomLevel: roomLevel,
+    mutedBySpace: true,
+    mutedSpaceName: mutedChildName ?? mutedRootName,
+  );
 }
 
 /// ルームに適用する実効通知状態を解決する。
@@ -266,20 +281,15 @@ EffectiveRoomNotification resolveRoomNotification(
         contextCategoryId == null ||
         (category != null &&
             _isJoinedSpace(category) &&
-            _hasJoinedParentSpace(client, category.id) &&
-            _isSpaceAncestorOfRoom(client, category, room.id, maxDepth: 1));
+            _childRoomIds(category).contains(room.id));
     final spaceValid =
         contextSpaceId == null ||
         (space != null &&
             _isJoinedSpace(space) &&
-            _isSpaceAncestorOfRoom(client, space, room.id, maxDepth: 2));
-    final relationValid =
-        contextCategoryId == null ||
-        contextSpaceId == null ||
-        (category != null &&
-            space != null &&
-            _childRoomIds(space).contains(category.id));
-    if (categoryValid && spaceValid && relationValid) {
+            (category != null
+                ? _childRoomIds(space).contains(category.id)
+                : _spaceContainsRoom(client, space, room.id)));
+    if (categoryValid && spaceValid) {
       if (category != null &&
           readSpaceMuted(category, overrides: overrides.spaceMuted)) {
         return EffectiveRoomNotification(
@@ -301,58 +311,36 @@ EffectiveRoomNotification resolveRoomNotification(
     // 指定されたコンテキストが実際の祖先でない場合は経路評価へフォールバックする。
   }
 
-  final paths = _pathsToRoom(client, room.id);
-  if (paths.isEmpty) {
-    return EffectiveRoomNotification(roomLevel: roomLevel);
-  }
-  String? mutedChildName;
-  String? mutedRootName;
-  for (final path in paths) {
-    final rootMuted = readSpaceMuted(
-      path.root,
-      overrides: overrides.spaceMuted,
-    );
-    final child = path.child;
-    final childMuted =
-        child != null && readSpaceMuted(child, overrides: overrides.spaceMuted);
-    if (!rootMuted && !childMuted) {
-      return EffectiveRoomNotification(roomLevel: roomLevel);
-    }
-    if (childMuted) {
-      mutedChildName ??= child.getLocalizedDisplayname();
-    } else {
-      mutedRootName ??= path.root.getLocalizedDisplayname();
-    }
-  }
-  return EffectiveRoomNotification(
-    roomLevel: roomLevel,
-    mutedBySpace: true,
-    mutedSpaceName: mutedChildName ?? mutedRootName,
+  return _resolveByPaths(
+    client,
+    room.id,
+    roomLevel,
+    overrides,
+    _joinedRootSpaces(client),
   );
 }
 
-/// スペース（または子スペース）配下の参加済み非スペースルーム ID を集める。
-Set<String> collectJoinedRoomIdsUnderSpace(
+/// 参加済みの非スペースルームのうち、実効的にミュートされているルーム ID を返す。
+Set<String> computeMutedJoinedRoomIds(
   Client client,
-  String spaceId, {
-  int maxDepth = 2,
-}) {
+  RoomNotificationOverrides overrides,
+) {
+  final roots = _joinedRootSpaces(client).toList();
   final result = <String>{};
-  final visited = <String>{};
-  void traverse(Room space, int depth) {
-    if (!visited.add(space.id) || depth >= maxDepth) return;
-    for (final childId in _childRoomIds(space)) {
-      final room = client.getRoomById(RoomId(childId));
-      if (room == null || room.membership != Membership.join) continue;
-      if (room.isSpace) {
-        traverse(room, depth + 1);
-      } else {
-        result.add(room.id);
-      }
+  for (final room in client.rooms) {
+    if (room.membership != Membership.join || room.isSpace) continue;
+    final roomLevel = readRoomLevel(
+      client,
+      room.id,
+      overrides: overrides.roomLevels,
+    );
+    if (roomLevel == RoomNotificationLevel.muted) {
+      result.add(room.id);
+      continue;
+    }
+    if (_resolveByPaths(client, room.id, roomLevel, overrides, roots).isMuted) {
+      result.add(room.id);
     }
   }
-
-  final root = client.getRoomById(RoomId(spaceId));
-  if (root != null) traverse(root, 0);
   return result;
 }

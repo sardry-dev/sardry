@@ -93,7 +93,7 @@
   "settingsLanguageSystem": "システムに従う",
   "settingsNotificationsShow": "通知を表示",
   "settingsNotificationsMentionsOnly": "メンションと DM だけ通知する",
-  "settingsNotificationsMentionsOnlySub": "グループは @メンション時のみ通知（ルーム個別設定が優先されます）",
+  "settingsNotificationsMentionsOnlySub": "グループは @メンション時のみ通知（ルーム別のミュート・メンション設定が適用されます）",
   "@settingsNotificationsMentionsOnlySub": {
     "description": "設定画面の通知セクションで、メンションと DM だけ通知する設定の補足説明"
   },
@@ -106,12 +106,10 @@
   "@settingsNotificationsSpaceMutedSub": {
     "description": "設定画面の個別通知設定一覧で、ミュート中のスペース行に表示する補足説明"
   },
-  "settingsNotificationsTypeSpace": "スペース",
   "settingsNotificationsTypeCategory": "カテゴリ",
   "settingsNotificationsTypeDm": "ダイレクトメッセージ",
   "roomNotificationSettings": "通知設定",
   "roomNotificationAll": "すべて（既定）",
-  "roomNotificationAllShort": "すべて",
   "roomNotificationMentionsOnly": "メンションのみ",
   "roomNotificationMentionsShort": "メンション",
   "roomNotificationMuted": "ミュート",

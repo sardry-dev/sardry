@@ -43,14 +43,12 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
   int _sessionGeneration = 0;
   final Map<String, int> _writeGen = {};
   final Map<String, int> _inFlightCount = {};
-  final Set<String> _syncedWhileInFlight = {};
 
   @override
   RoomNotificationOverrides build() {
     _sessionGeneration++;
     _writeGen.clear();
     _inFlightCount.clear();
-    _syncedWhileInFlight.clear();
     final client = ref.watch(clientProvider);
     final subscription = _subscribeToSync(client);
     if (subscription != null) {
@@ -86,7 +84,6 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
     final gen = (_writeGen[key] ?? 0) + 1;
     _writeGen[key] = gen;
     _inFlightCount[key] = (_inFlightCount[key] ?? 0) + 1;
-    _syncedWhileInFlight.remove(key);
     state = state.copyWith(roomLevels: {...state.roomLevels, roomId: next});
     return _enqueue(
       () => _applyRoomLevel(client, roomId, next, session, gen, key),
@@ -102,7 +99,6 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
     final gen = (_writeGen[key] ?? 0) + 1;
     _writeGen[key] = gen;
     _inFlightCount[key] = (_inFlightCount[key] ?? 0) + 1;
-    _syncedWhileInFlight.remove(key);
     state = state.copyWith(spaceMuted: {...state.spaceMuted, spaceId: muted});
     return _enqueue(
       () => _applySpaceMuted(client, spaceId, muted, session, gen, key),
@@ -114,7 +110,6 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
     _sessionGeneration++;
     _writeGen.clear();
     _inFlightCount.clear();
-    _syncedWhileInFlight.clear();
     // 旧セッションの in-flight 書き込みが次アカウントの書き込みを待たせないようにする。
     _tail = Future<void>.value();
     if (ref.mounted) state = const RoomNotificationOverrides();
@@ -257,7 +252,6 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
   ) {
     if (_isStale(session, gen, key)) return;
     if ((_inFlightCount[key] ?? 0) != 0) return;
-    _syncedWhileInFlight.remove(key);
     if (!ref.mounted || !state.roomLevels.containsKey(roomId)) return;
     if (readRoomPushRuleLevel(client.globalPushRules, roomId) != level) {
       return;
@@ -277,7 +271,6 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
   ) {
     if (_isStale(session, gen, key)) return;
     if ((_inFlightCount[key] ?? 0) != 0) return;
-    _syncedWhileInFlight.remove(key);
     if (!ref.mounted || !state.spaceMuted.containsKey(spaceId)) return;
     final space = client.getRoomById(RoomId(spaceId));
     final serverMuted =
@@ -300,9 +293,7 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
       );
       for (final roomId in next.roomLevels.keys.toList()) {
         final key = _roomKey(roomId);
-        if ((_inFlightCount[key] ?? 0) > 0) {
-          _syncedWhileInFlight.add(key);
-        } else {
+        if ((_inFlightCount[key] ?? 0) == 0) {
           nextRoomLevels.remove(roomId);
         }
       }
@@ -325,9 +316,7 @@ class RoomNotificationNotifier extends Notifier<RoomNotificationOverrides> {
         touched = true;
         final spaceId = entry.key;
         final key = _spaceKey(spaceId);
-        if ((_inFlightCount[key] ?? 0) > 0) {
-          _syncedWhileInFlight.add(key);
-        } else {
+        if ((_inFlightCount[key] ?? 0) == 0) {
           nextSpaceMuted.remove(spaceId);
         }
       }

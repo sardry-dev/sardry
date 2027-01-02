@@ -22,7 +22,6 @@ import 'android_call_service.dart';
 import 'desktop_connectivity.dart';
 import 'desktop_shell.dart';
 import 'keep_screen_on.dart';
-import 'notification_mute_cancel.dart';
 import 'notification_settings.dart';
 import 'notifications.dart';
 
@@ -207,11 +206,13 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
           l10n: () => ref.read(appLocalizationsProvider),
         );
     unawaited(notifications.start());
-    // 初回評価ではキャンセルせず、その後の差分だけを消すための基準を作る。
-    _lastMutedRoomIds = computeMutedJoinedRoomIds(
-      _client,
-      ref.read(roomNotificationProvider),
-    );
+    // すでにルーム一覧を保持している場合のみ基準を作り、未同期起動時の初回 /sync での過剰キャンセルを避ける。
+    if (_client.rooms.isNotEmpty) {
+      _lastMutedRoomIds = computeMutedJoinedRoomIds(
+        _client,
+        ref.read(roomNotificationProvider),
+      );
+    }
 
     _keepScreenOn = widget.keepScreenOn ?? KeepScreenOn();
     // マウント時点ですでに視聴中の場合は初回同期する（ref.listen は初期値を通知しない）。
@@ -358,6 +359,7 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
       ..watch(notificationSettingsProvider);
     ref.listen(loginStateProvider, (_, next) {
       if (next.value == LoginState.loggedOut) {
+        _lastMutedRoomIds = null;
         unawaited(_notifications?.cancelAll());
       }
     });
@@ -365,13 +367,19 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
     ref.listen(navProvider.select((s) => s.roomId), (_, roomId) {
       if (roomId != null) unawaited(_notifications?.cancelRoom(roomId));
     });
-    // 楽観的変更・/ sync 反映を含め、新たにミュートになった既出 OS 通知を消す。
+    // 楽観的変更・/sync 反映を含め、新たにミュートになった既出 OS 通知を消す。
     ref.listen(roomNotificationProvider, (_, next) {
       final current = computeMutedJoinedRoomIds(_client, next);
       final previous = _lastMutedRoomIds;
       _lastMutedRoomIds = current;
-      if (previous == null) return;
-      final newlyMuted = newlyMutedRoomIds(previous, current);
+      if (previous == null) {
+        if ((next.roomLevels.isNotEmpty || next.spaceMuted.isNotEmpty) &&
+            current.isNotEmpty) {
+          unawaited(_notifications?.cancelRooms(current));
+        }
+        return;
+      }
+      final newlyMuted = current.difference(previous);
       if (newlyMuted.isNotEmpty) {
         unawaited(_notifications?.cancelRooms(newlyMuted));
       }

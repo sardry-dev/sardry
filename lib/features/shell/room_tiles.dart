@@ -80,20 +80,67 @@ UnreadInfo _unreadOfEntry(
         mentions: entry.highlight,
       );
 
+({Room? room, bool muted, UnreadInfo unreadInfo}) _resolveTileNotification(
+  WidgetRef ref,
+  RoomEntry entry, {
+  String? contextSpaceId,
+  String? contextCategoryId,
+}) {
+  final client = ref.watch(clientProvider);
+  final overrides = ref.watch(roomNotificationProvider);
+  final room = entry.joined ? client.getRoomById(RoomId(entry.roomId)) : null;
+  final effective = room != null && room.membership == Membership.join
+      ? resolveRoomNotification(
+          client,
+          room,
+          overrides: overrides,
+          contextSpaceId: contextSpaceId,
+          contextCategoryId: contextCategoryId,
+        )
+      : const EffectiveRoomNotification();
+  final muted = effective.isMuted;
+  final unreadInfo = muted
+      ? UnreadInfo.none
+      : _unreadOfEntry(entry, room, effective.effectiveLevel);
+  return (room: room, muted: muted, unreadInfo: unreadInfo);
+}
+
+TextStyle _roomTitleStyle({
+  required AppPalette colors,
+  required AppTypography text,
+  required bool highlighted,
+  required bool muted,
+  required bool unread,
+  required bool joined,
+}) {
+  if (highlighted) {
+    return text.room.copyWith(
+      color: colors.accentText,
+      fontWeight: FontWeight.w700,
+    );
+  }
+  if (muted) return text.room.copyWith(color: colors.textDim);
+  if (unread) {
+    return text.room.copyWith(
+      color: colors.textStrong,
+      fontWeight: FontWeight.w700,
+    );
+  }
+  return joined ? text.room : text.room.copyWith(color: colors.textDim);
+}
+
 class TextRoomTile extends ConsumerWidget {
   const TextRoomTile({
     super.key,
     required this.entry,
     required this.selected,
     this.onNavigate,
-    this.parentMuted = false,
     this.contextSpaceId,
     this.contextCategoryId,
   });
   final RoomEntry entry;
   final bool selected;
   final VoidCallback? onNavigate;
-  final bool parentMuted;
   final String? contextSpaceId;
   final String? contextCategoryId;
 
@@ -102,38 +149,21 @@ class TextRoomTile extends ConsumerWidget {
     final colors = context.appColors;
     final text = context.appText;
 
-    final client = ref.watch(clientProvider);
-    final overrides = ref.watch(roomNotificationProvider);
-    final room = entry.joined ? client.getRoomById(RoomId(entry.roomId)) : null;
-    final effective = room != null && room.membership == Membership.join
-        ? resolveRoomNotification(
-            client,
-            room,
-            overrides: overrides,
-            contextSpaceId: contextSpaceId,
-            contextCategoryId: contextCategoryId,
-          )
-        : const EffectiveRoomNotification();
-    final muted = parentMuted || effective.isMuted;
-    final unreadInfo = muted
-        ? UnreadInfo.none
-        : _unreadOfEntry(entry, room, effective.effectiveLevel);
+    final (:room, :muted, :unreadInfo) = _resolveTileNotification(
+      ref,
+      entry,
+      contextSpaceId: contextSpaceId,
+      contextCategoryId: contextCategoryId,
+    );
     final unread = unreadInfo.unread;
-    final style = selected
-        ? text.room.copyWith(
-            color: colors.accentText,
-            fontWeight: FontWeight.w700,
-          )
-        : muted
-        ? text.room.copyWith(color: colors.textDim)
-        : unread
-        ? text.room.copyWith(
-            color: colors.textStrong,
-            fontWeight: FontWeight.w700,
-          )
-        : entry.joined
-        ? text.room
-        : text.room.copyWith(color: colors.textDim);
+    final style = _roomTitleStyle(
+      colors: colors,
+      text: text,
+      highlighted: selected,
+      muted: muted,
+      unread: unread,
+      joined: entry.joined,
+    );
     return SidebarTile(
       selected: selected,
       onTap: () async {
@@ -190,14 +220,12 @@ class VoiceRoomTile extends ConsumerWidget {
     required this.entry,
     required this.selected,
     this.onNavigate,
-    this.parentMuted = false,
     this.contextSpaceId,
     this.contextCategoryId,
   });
   final RoomEntry entry;
   final bool selected;
   final VoidCallback? onNavigate;
-  final bool parentMuted;
   final String? contextSpaceId;
   final String? contextCategoryId;
 
@@ -216,22 +244,12 @@ class VoiceRoomTile extends ConsumerWidget {
         ? {for (final s in call.videoStreams) s.participantKey}
         : const <String>{};
     final active = participants.isNotEmpty;
-    final client = ref.watch(clientProvider);
-    final overrides = ref.watch(roomNotificationProvider);
-    final room = entry.joined ? client.getRoomById(RoomId(entry.roomId)) : null;
-    final effective = room != null && room.membership == Membership.join
-        ? resolveRoomNotification(
-            client,
-            room,
-            overrides: overrides,
-            contextSpaceId: contextSpaceId,
-            contextCategoryId: contextCategoryId,
-          )
-        : const EffectiveRoomNotification();
-    final muted = parentMuted || effective.isMuted;
-    final unreadInfo = muted
-        ? UnreadInfo.none
-        : _unreadOfEntry(entry, room, effective.effectiveLevel);
+    final (:room, :muted, :unreadInfo) = _resolveTileNotification(
+      ref,
+      entry,
+      contextSpaceId: contextSpaceId,
+      contextCategoryId: contextCategoryId,
+    );
     final unread = unreadInfo.unread;
 
     final header = SidebarTile(
@@ -267,21 +285,14 @@ class VoiceRoomTile extends ConsumerWidget {
       title: Text(
         entry.name,
         overflow: TextOverflow.ellipsis,
-        style: inThis || selected
-            ? text.room.copyWith(
-                color: colors.accentText,
-                fontWeight: FontWeight.w700,
-              )
-            : muted
-            ? text.room.copyWith(color: colors.textDim)
-            : unread
-            ? text.room.copyWith(
-                color: colors.textStrong,
-                fontWeight: FontWeight.w700,
-              )
-            : entry.joined
-            ? text.room
-            : text.room.copyWith(color: colors.textDim),
+        style: _roomTitleStyle(
+          colors: colors,
+          text: text,
+          highlighted: inThis || selected,
+          muted: muted,
+          unread: unread,
+          joined: entry.joined,
+        ),
       ),
       trailing: [
         if (unreadInfo.mentions > 0) MvCountBadge(unreadInfo.mentions),

@@ -51,10 +51,6 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
     final parent = cat.isDefault
         ? widget.space
         : client.getRoomById(RoomId(cat.id));
-    final spaceMuted = readSpaceMuted(
-      widget.space,
-      overrides: overrides.spaceMuted,
-    );
     final canToggleCategory =
         !cat.isDefault &&
         parent != null &&
@@ -63,7 +59,6 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
     final categoryMuted =
         canToggleCategory &&
         readSpaceMuted(parent, overrides: overrides.spaceMuted);
-    final parentMuted = spaceMuted || categoryMuted;
     final contextCategoryId = cat.isDefault ? null : cat.id;
 
     Widget header = Padding(
@@ -131,7 +126,6 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                     entry: room,
                     selected: nav.roomId == room.roomId,
                     onNavigate: widget.onNavigate,
-                    parentMuted: parentMuted,
                     contextSpaceId: widget.space.id,
                     contextCategoryId: contextCategoryId,
                   )
@@ -139,7 +133,6 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                     entry: room,
                     selected: nav.roomId == room.roomId,
                     onNavigate: widget.onNavigate,
-                    parentMuted: parentMuted,
                     contextSpaceId: widget.space.id,
                     contextCategoryId: contextCategoryId,
                   ),

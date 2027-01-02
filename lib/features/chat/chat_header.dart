@@ -10,6 +10,7 @@ import '../../app/responsive.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
 import '../../core/client_manager.dart';
+import '../notifications/room_notification_dialog.dart';
 import '../notifications/room_notification_provider.dart';
 import '../notifications/room_notification_rules.dart';
 import '../spaces/space_tree.dart';
@@ -83,18 +84,7 @@ class ChatHeader extends ConsumerWidget {
                   ],
                   if (effective.isMuted) ...[
                     const SizedBox(width: 8),
-                    Tooltip(
-                      message: effective.mutedBySpace
-                          ? l10n.roomNotificationMutedBySpaceTooltip(
-                              effective.mutedSpaceName ?? '',
-                            )
-                          : l10n.roomNotificationMutedTooltip,
-                      child: Icon(
-                        Icons.notifications_off_outlined,
-                        size: 15,
-                        color: colors.textMuted,
-                      ),
-                    ),
+                    RoomMutedIndicator(effective: effective),
                   ],
                   if (!compact && room.topic.isNotEmpty) ...[
                     const SizedBox(width: 12),

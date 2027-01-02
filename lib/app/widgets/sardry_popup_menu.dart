@@ -315,15 +315,25 @@ class _SardryPopupMenuToggleItemState<T>
 
   void _handleTap() {
     if (!widget.enabled || _busy) return;
-    unawaited(_toggle());
+    final next = !_value;
+    FutureOr<bool> result;
+    try {
+      result = widget.onChanged(next);
+    } catch (_) {
+      return;
+    }
+    if (result is bool) {
+      if (result) setState(() => _value = next);
+      return;
+    }
+    unawaited(_awaitToggle(result, next));
   }
 
-  Future<void> _toggle() async {
-    final next = !_value;
+  Future<void> _awaitToggle(Future<bool> pending, bool next) async {
     _busy = true;
     bool accepted;
     try {
-      accepted = await widget.onChanged(next);
+      accepted = await pending;
     } catch (_) {
       accepted = false;
     } finally {

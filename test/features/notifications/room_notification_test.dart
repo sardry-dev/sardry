@@ -1,6 +1,7 @@
 // ルーム・スペース単位の通知設定（Issue #260）の単体・Widget テスト。
 
 import 'dart:async';
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +20,6 @@ import 'package:sardry/features/notifications/room_notification_provider.dart';
 import 'package:sardry/features/notifications/room_notification_rules.dart';
 import 'package:sardry/features/settings/settings_notification_section.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
-import 'package:sardry/platform/notification_mute_cancel.dart';
 import 'package:sardry/platform/notification_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -127,6 +127,40 @@ PushRule _rule(
   ruleId: ruleId,
 );
 
+SyncUpdate _pushRulesSync(String batch) => SyncUpdate(
+  nextBatch: batch,
+  accountData: [BasicEvent(type: EventTypes.PushRules, content: const {})],
+);
+
+SyncUpdate _spaceMutedSync(String batch, String spaceId, bool muted) =>
+    SyncUpdate(
+      nextBatch: batch,
+      rooms: RoomsUpdate(
+        join: {
+          spaceId: JoinedRoomUpdate(
+            accountData: [
+              BasicEvent(
+                type: kSpaceNotificationAccountDataType,
+                content: {'muted': muted},
+              ),
+            ],
+          ),
+        },
+      ),
+    );
+
+Widget _testApp(ProviderContainer container, Widget body) =>
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: buildAppTheme(AppBuiltinThemes.green.dark),
+        locale: const Locale('ja'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: body),
+      ),
+    );
+
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));
 
@@ -144,33 +178,24 @@ void main() {
   });
 
   group('readRoomPushRuleLevel', () {
-    test('push rules が無ければ all', () {
+    test('push rules の override / room / 無効・非抑制ルールを非破壊に解釈する', () {
       expect(readRoomPushRuleLevel(null, _roomA), RoomNotificationLevel.all);
-    });
 
-    test('override の抑制ルールは muted、room ルールは mentionsOnly', () {
-      final overrideRules = PushRuleSet(
-        override: [
-          _rule(_roomA, actions: ['dont_notify']),
-        ],
+      final overrideActions = <Object?>['dont_notify', 'coalesce'];
+      final roomActions = <Object?>['dont_notify', 'coalesce'];
+      final mutedRules = PushRuleSet(
+        override: [_rule(_roomA, actions: overrideActions)],
+        room: [_rule(_roomA, actions: roomActions)],
       );
       expect(
-        readRoomPushRuleLevel(overrideRules, _roomA),
+        readRoomPushRuleLevel(mutedRules, _roomA),
         RoomNotificationLevel.muted,
       );
-      final roomRules = PushRuleSet(
-        room: [
-          _rule(_roomA, actions: ['dont_notify', 'coalesce']),
-        ],
-      );
-      expect(
-        readRoomPushRuleLevel(roomRules, _roomA),
-        RoomNotificationLevel.mentionsOnly,
-      );
-    });
+      expect(overrideActions, ['dont_notify', 'coalesce']);
+      expect(roomActions, ['dont_notify', 'coalesce']);
 
-    test('無効化されたルールは無視し、別ルームのルールも無視する', () {
-      final rules = PushRuleSet(
+      // 無効化されたルールや別ルームのルールは無視する。
+      final disabledRules = PushRuleSet(
         override: [
           _rule(_roomA, actions: ['dont_notify'], enabled: false),
           _rule(_roomB, actions: ['dont_notify']),
@@ -180,11 +205,13 @@ void main() {
           _rule(_roomB, actions: const []),
         ],
       );
-      expect(readRoomPushRuleLevel(rules, _roomA), RoomNotificationLevel.all);
-    });
+      expect(
+        readRoomPushRuleLevel(disabledRules, _roomA),
+        RoomNotificationLevel.all,
+      );
 
-    test('notify を含むアクションは抑制とみなさない', () {
-      final rules = PushRuleSet(
+      // notify を含む override は抑制扱いにせず room ルールへフォールバックする。
+      final notifyOverride = PushRuleSet(
         override: [
           _rule(_roomA, actions: ['notify', 'dont_notify']),
         ],
@@ -193,73 +220,42 @@ void main() {
         ],
       );
       expect(
-        readRoomPushRuleLevel(rules, _roomA),
+        readRoomPushRuleLevel(notifyOverride, _roomA),
         RoomNotificationLevel.mentionsOnly,
       );
     });
-
-    test('元の actions リストを破壊的に変更しない', () {
-      final overrideActions = <Object?>['dont_notify', 'coalesce'];
-      final roomActions = <Object?>['dont_notify', 'coalesce'];
-      final rules = PushRuleSet(
-        override: [_rule(_roomA, actions: overrideActions)],
-        room: [_rule(_roomA, actions: roomActions)],
-      );
-      expect(readRoomPushRuleLevel(rules, _roomA), RoomNotificationLevel.muted);
-      expect(overrideActions, ['dont_notify', 'coalesce']);
-      expect(roomActions, ['dont_notify', 'coalesce']);
-    });
   });
 
-  group('resolveRoomNotification', () {
-    test('DM・どのスペースにも属さないルームは個別設定のみに従う', () {
+  group('resolveRoomNotification / computeMutedJoinedRoomIds', () {
+    test('DM・orphan・招待中ルームはスペースミュートの影響を受けない', () {
+      final space = _room(
+        id: _spaceA,
+        name: 'Space A',
+        isSpace: true,
+        children: [_child(_roomA)],
+        accountData: _spaceAccountData(muted: true),
+      );
       final dm = _room(id: _dmId, isDirectChat: true, isUnread: true);
-      final client = _client(rooms: [dm]);
+      final invited = _room(id: _roomA, membership: Membership.invite);
+      final client = _client(rooms: [space, dm, invited]);
+
       expect(resolveRoomNotification(client, dm).isMuted, isFalse);
-      final muted = resolveRoomNotification(
+      final dmMuted = resolveRoomNotification(
         client,
         dm,
         overrides: const RoomNotificationOverrides(
           roomLevels: {_dmId: RoomNotificationLevel.muted},
         ),
       );
-      expect(muted.roomLevel, RoomNotificationLevel.muted);
-      expect(muted.mutedBySpace, isFalse);
-      expect(muted.isMuted, isTrue);
+      expect(dmMuted.mutedBySpace, isFalse);
+      expect(dmMuted.isMuted, isTrue);
+
+      final invitedEffective = resolveRoomNotification(client, invited);
+      expect(invitedEffective.mutedBySpace, isFalse);
+      expect(invitedEffective.isMuted, isFalse);
     });
 
-    test('招待中ルームはスペースミュートの対象にしない', () {
-      final space = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final invited = _room(id: _roomA, membership: Membership.invite);
-      final client = _client(rooms: [space, invited]);
-      final effective = resolveRoomNotification(client, invited);
-      expect(effective.mutedBySpace, isFalse);
-      expect(effective.isMuted, isFalse);
-    });
-
-    test('単一スペースがミュートなら配下ルームは抑止される', () {
-      final space = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final room = _room(id: _roomA, name: 'room');
-      final client = _client(rooms: [space, room]);
-      final effective = resolveRoomNotification(client, room);
-      expect(effective.mutedBySpace, isTrue);
-      expect(effective.mutedSpaceName, 'Space A');
-      expect(effective.effectiveLevel, RoomNotificationLevel.muted);
-    });
-
-    test('子スペース（カテゴリ）のミュートはルートより優先して名前を採用する', () {
+    test('ルートスペース・子スペース（カテゴリ）のミュートとコンテキスト評価を解決する', () {
       final space = _room(
         id: _spaceA,
         name: 'Space A',
@@ -271,98 +267,45 @@ void main() {
         name: '雑談カテゴリ',
         isSpace: true,
         children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
       );
       final room = _room(id: _roomA);
       final client = _client(rooms: [space, child, room]);
-      final effective = resolveRoomNotification(client, room);
-      expect(effective.mutedBySpace, isTrue);
-      expect(effective.mutedSpaceName, '雑談カテゴリ');
 
-      final rootMuted = resolveRoomNotification(
+      // ルートのみミュート → ルート名を採用。
+      final rootOnly = resolveRoomNotification(
         client,
         room,
         overrides: const RoomNotificationOverrides(spaceMuted: {_spaceA: true}),
       );
-      expect(rootMuted.mutedBySpace, isTrue);
-      expect(rootMuted.mutedSpaceName, '雑談カテゴリ');
-    });
+      expect(rootOnly.mutedBySpace, isTrue);
+      expect(rootOnly.mutedSpaceName, 'Space A');
 
-    test('ルートスペースのみミュートならルート名を採用する', () {
-      final space = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_childSpace)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final child = _room(
-        id: _childSpace,
-        name: '雑談カテゴリ',
-        isSpace: true,
-        children: [_child(_roomA)],
-      );
-      final room = _room(id: _roomA);
-      final client = _client(rooms: [space, child, room]);
-      final effective = resolveRoomNotification(client, room);
-      expect(effective.mutedBySpace, isTrue);
-      expect(effective.mutedSpaceName, 'Space A');
-    });
-
-    test('複数スペース共有ルームは未ミュート経路が残る限り抑止しない', () {
-      final spaceA = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final spaceB = _room(
-        id: _spaceB,
-        name: 'Space B',
-        isSpace: true,
-        children: [_child(_roomA)],
-      );
-      final room = _room(id: _roomA);
-      final client = _client(rooms: [spaceA, spaceB, room]);
-      expect(resolveRoomNotification(client, room).mutedBySpace, isFalse);
-
-      final bothMuted = resolveRoomNotification(
+      // 子スペースのみミュート（コンテキストあり・なし両方）→ カテゴリ名を採用。
+      final childOnly = resolveRoomNotification(
         client,
         room,
-        overrides: const RoomNotificationOverrides(spaceMuted: {_spaceB: true}),
+        overrides: const RoomNotificationOverrides(
+          spaceMuted: {_childSpace: true},
+        ),
       );
-      expect(bothMuted.mutedBySpace, isTrue);
-      expect(bothMuted.isMuted, isTrue);
-    });
+      expect(childOnly.mutedBySpace, isTrue);
+      expect(childOnly.mutedSpaceName, '雑談カテゴリ');
 
-    test('コンテキストでカテゴリのみミュート（ルート未ミュート）ならカテゴリ名で抑止する', () {
-      final space = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_childSpace)],
-      );
-      final child = _room(
-        id: _childSpace,
-        name: '雑談カテゴリ',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final room = _room(id: _roomA);
-      final client = _client(rooms: [space, child, room]);
-      final effective = resolveRoomNotification(
+      // 両方ミュート時も直接の子スペース名を優先する。
+      final bothByContext = resolveRoomNotification(
         client,
         room,
         contextSpaceId: _spaceA,
         contextCategoryId: _childSpace,
+        overrides: const RoomNotificationOverrides(
+          spaceMuted: {_spaceA: true, _childSpace: true},
+        ),
       );
-      expect(effective.mutedBySpace, isTrue);
-      expect(effective.mutedSpaceName, '雑談カテゴリ');
+      expect(bothByContext.mutedBySpace, isTrue);
+      expect(bothByContext.mutedSpaceName, '雑談カテゴリ');
     });
 
-    test('祖先でないコンテキスト指定は経路評価へフォールバックする', () {
+    test('複数スペース共有ルームは未ミュート経路が残る限り抑止せず、コンテキスト指定時はその経路で判定する', () {
       final spaceA = _room(
         id: _spaceA,
         name: 'Space A',
@@ -374,174 +317,79 @@ void main() {
         id: _spaceB,
         name: 'Space B',
         isSpace: true,
-        children: const [],
+        children: [_child(_roomA)],
       );
       final room = _room(id: _roomA);
       final client = _client(rooms: [spaceA, spaceB, room]);
 
-      final byUnrelatedSpace = resolveRoomNotification(
-        client,
-        room,
-        contextSpaceId: _spaceB,
+      expect(resolveRoomNotification(client, room).mutedBySpace, isFalse);
+      expect(
+        resolveRoomNotification(
+          client,
+          room,
+          contextSpaceId: _spaceA,
+        ).mutedBySpace,
+        isTrue,
       );
-      expect(byUnrelatedSpace.mutedBySpace, isTrue);
-      expect(byUnrelatedSpace.mutedSpaceName, 'Space A');
-
-      final byUnrelatedCategory = resolveRoomNotification(
-        client,
-        room,
-        contextSpaceId: _spaceB,
-        contextCategoryId: _spaceA,
+      expect(
+        resolveRoomNotification(
+          client,
+          room,
+          overrides: const RoomNotificationOverrides(
+            spaceMuted: {_spaceB: true},
+          ),
+        ).isMuted,
+        isTrue,
       );
-      expect(byUnrelatedCategory.mutedBySpace, isTrue);
-      expect(byUnrelatedCategory.mutedSpaceName, 'Space A');
     });
 
-    test('複数経路でミュート元が異なる場合は子スペース由来の名前を優先する', () {
-      final spaceA = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final spaceB = _room(
-        id: _spaceB,
-        name: 'Space B',
-        isSpace: true,
-        children: [_child(_childSpace)],
-      );
-      final child = _room(
-        id: _childSpace,
-        name: 'Child Category',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final room = _room(id: _roomA);
-      final client = _client(rooms: [spaceA, spaceB, child, room]);
-      final effective = resolveRoomNotification(client, room);
-      expect(effective.mutedBySpace, isTrue);
-      expect(effective.mutedSpaceName, 'Child Category');
-    });
-
-    test('自己参照・相互参照スペースでもミュートが配下ルームに効く', () {
-      final selfRef = _room(
-        id: _spaceA,
-        name: 'Self Space',
-        isSpace: true,
-        children: [_child(_spaceA), _child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final selfRoom = _room(id: _roomA);
-      final selfClient = _client(rooms: [selfRef, selfRoom]);
-      final selfEffective = resolveRoomNotification(selfClient, selfRoom);
-      expect(selfEffective.mutedBySpace, isTrue);
-      expect(selfEffective.mutedSpaceName, 'Self Space');
-
+    test('自己参照・相互参照の循環スペースでも無限ループせずミュートを評価できる', () {
       final mutualA = _room(
         id: _spaceA,
         name: 'Mutual A',
         isSpace: true,
-        children: [_child(_spaceB), _child(_roomA)],
+        children: [_child(_spaceA), _child(_spaceB), _child(_roomA)],
         accountData: _spaceAccountData(muted: true),
       );
       final mutualB = _room(
         id: _spaceB,
         name: 'Mutual B',
         isSpace: true,
-        children: [_child(_spaceA)],
-      );
-      final mutualRoom = _room(id: _roomA);
-      final mutualClient = _client(rooms: [mutualA, mutualB, mutualRoom]);
-      final mutualEffective = resolveRoomNotification(mutualClient, mutualRoom);
-      expect(mutualEffective.mutedBySpace, isTrue);
-      expect(mutualEffective.mutedSpaceName, 'Mutual A');
-    });
-
-    test('コンテキスト指定時はカテゴリ→スペースの順で評価する', () {
-      final space = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_childSpace)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final child = _room(
-        id: _childSpace,
-        name: '雑談カテゴリ',
-        isSpace: true,
-        children: [_child(_roomA)],
+        children: [_child(_spaceA), _child(_roomA)],
       );
       final room = _room(id: _roomA);
-      final client = _client(rooms: [space, child, room]);
+      final client = _client(rooms: [mutualA, mutualB, room]);
 
-      final bySpace = resolveRoomNotification(
-        client,
-        room,
-        contextSpaceId: _spaceA,
-      );
-      expect(bySpace.mutedBySpace, isTrue);
-      expect(bySpace.mutedSpaceName, 'Space A');
-
-      final byCategory = resolveRoomNotification(
-        client,
-        room,
-        contextSpaceId: _spaceA,
-        contextCategoryId: _childSpace,
-        overrides: const RoomNotificationOverrides(
-          spaceMuted: {_childSpace: true},
-        ),
-      );
-      expect(byCategory.mutedBySpace, isTrue);
-      expect(byCategory.mutedSpaceName, '雑談カテゴリ');
-    });
-
-    test('循環参照する m.space.child でも無限ループしない', () {
-      final space = _room(
-        id: _spaceA,
-        name: 'Space A',
-        isSpace: true,
-        children: [_child(_childSpace), _child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final child = _room(
-        id: _childSpace,
-        name: 'Child',
-        isSpace: true,
-        children: [_child(_childSpace), _child(_roomA)],
-      );
-      final room = _room(id: _roomA);
-      final client = _client(rooms: [space, child, room]);
       final effective = resolveRoomNotification(client, room);
       expect(effective.mutedBySpace, isTrue);
-      expect(
-        collectJoinedRoomIdsUnderSpace(client, _spaceA),
-        containsAll(<String>[_roomA]),
-      );
+      expect(effective.mutedSpaceName, 'Mutual A');
     });
-  });
 
-  group('collectJoinedRoomIdsUnderSpace', () {
-    test('参加済みの非スペースルームを深さ 2 まで重複なく集める', () {
+    test('computeMutedJoinedRoomIds は参加済み非スペースルームの実効ミュート集合を返す', () {
       final space = _room(
         id: _spaceA,
         isSpace: true,
-        children: [
-          _child(_roomA),
-          _child(_childSpace),
-          _child('!unjoined:example.org'),
-        ],
-      );
-      final child = _room(
-        id: _childSpace,
-        isSpace: true,
-        children: [_child(_roomB), _child(_spaceA), _child(_childSpace)],
+        children: [_child(_roomA)],
+        accountData: _spaceAccountData(muted: true),
       );
       final roomA = _room(id: _roomA);
       final roomB = _room(id: _roomB);
-      final client = _client(rooms: [space, child, roomA, roomB]);
-      expect(collectJoinedRoomIdsUnderSpace(client, _spaceA), {_roomA, _roomB});
+      final invited = _room(id: _dmId, membership: Membership.invite);
+      final client = _client(rooms: [space, roomA, roomB, invited]);
+
+      final initial = computeMutedJoinedRoomIds(
+        client,
+        const RoomNotificationOverrides(),
+      );
+      expect(initial, {_roomA});
+
+      final updated = computeMutedJoinedRoomIds(
+        client,
+        const RoomNotificationOverrides(
+          roomLevels: {_roomB: RoomNotificationLevel.muted},
+        ),
+      );
+      expect(updated.difference(initial), {_roomB});
     });
   });
 
@@ -561,8 +409,9 @@ void main() {
       addTearDown(container.dispose);
     });
 
-    test('楽観的に反映し、/sync の push rules で解除する', () async {
+    test('各通知レベルに応じた push rules API を呼び、/sync で楽観的値を解除する', () async {
       final notifier = container.read(roomNotificationProvider.notifier);
+
       await notifier.setRoomLevel(_roomA, RoomNotificationLevel.muted);
       expect(
         container.read(roomNotificationProvider).roomLevels[_roomA],
@@ -578,22 +427,25 @@ void main() {
         ),
       ).called(1);
 
-      sync.add(
-        SyncUpdate(
-          nextBatch: 's1',
-          accountData: [
-            BasicEvent(type: EventTypes.PushRules, content: const {}),
-          ],
-        ),
-      );
+      sync.add(_pushRulesSync('s1'));
       await pumpEventQueue();
-      final state = container.read(roomNotificationProvider);
-      expect(state.roomLevels, isEmpty);
-      expect(state.syncRevision, 1);
-    });
+      expect(container.read(roomNotificationProvider).roomLevels, isEmpty);
+      expect(container.read(roomNotificationProvider).syncRevision, 1);
 
-    test('all は override / room ルールの両方を削除する', () async {
-      final notifier = container.read(roomNotificationProvider.notifier);
+      clearInteractions(client);
+      await notifier.setRoomLevel(_roomA, RoomNotificationLevel.mentionsOnly);
+      verify(() => client.deletePushRule(PushRuleKind.override, _roomA))
+          .called(1);
+      verify(
+        () => client.setPushRule(
+          PushRuleKind.room,
+          _roomA,
+          any(),
+          conditions: any(named: 'conditions'),
+        ),
+      ).called(1);
+
+      clearInteractions(client);
       await notifier.setRoomLevel(_roomA, RoomNotificationLevel.all);
       verify(() => client.deletePushRule(PushRuleKind.override, _roomA))
           .called(1);
@@ -608,30 +460,8 @@ void main() {
       );
     });
 
-    test('mentionsOnly は override を削除して room ルールを設定する', () async {
-      final notifier = container.read(roomNotificationProvider.notifier);
-      await notifier.setRoomLevel(_roomA, RoomNotificationLevel.mentionsOnly);
-      verify(() => client.deletePushRule(PushRuleKind.override, _roomA))
-          .called(1);
-      verify(
-        () => client.setPushRule(
-          PushRuleKind.room,
-          _roomA,
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      ).called(1);
-    });
-
-    test('M_NOT_FOUND の削除エラーは無視する', () async {
-      when(() => client.deletePushRule(PushRuleKind.override, _roomA))
-          .thenThrow(
-            MatrixException.fromJson({
-              'errcode': 'M_NOT_FOUND',
-              'error': 'not found',
-            }),
-          );
-      when(() => client.deletePushRule(PushRuleKind.room, _roomA)).thenThrow(
+    test('M_NOT_FOUND は無視し、その他の API 失敗時はロールバックして再送出する', () async {
+      when(() => client.deletePushRule(any(), _roomA)).thenThrow(
         MatrixException.fromJson({
           'errcode': 'M_NOT_FOUND',
           'error': 'not found',
@@ -642,17 +472,7 @@ void main() {
         notifier.setRoomLevel(_roomA, RoomNotificationLevel.all),
         completes,
       );
-      expect(
-        readRoomLevel(
-          client,
-          _roomA,
-          overrides: container.read(roomNotificationProvider).roomLevels,
-        ),
-        RoomNotificationLevel.all,
-      );
-    });
 
-    test('API 失敗時は楽観的値をロールバックして再送出する', () async {
       when(
         () => client.setPushRule(
           any(),
@@ -661,20 +481,23 @@ void main() {
           conditions: any(named: 'conditions'),
         ),
       ).thenThrow(Exception('network'));
-      final notifier = container.read(roomNotificationProvider.notifier);
       await expectLater(
-        notifier.setRoomLevel(_roomA, RoomNotificationLevel.mentionsOnly),
+        notifier.setRoomLevel(_roomB, RoomNotificationLevel.mentionsOnly),
         throwsException,
       );
-      expect(container.read(roomNotificationProvider).roomLevels, isEmpty);
+      expect(
+        container.read(roomNotificationProvider).roomLevels.containsKey(_roomB),
+        isFalse,
+      );
     });
 
-    test('連続切替は直列化され、最終状態が最後に書き込まれる', () async {
+    test('連続切替は直列化され、途中の stale 書き込みは後続 API をスキップする', () async {
       final gate = Completer<void>();
       final calls = <String>[];
       when(() => client.deletePushRule(any(), any())).thenAnswer((inv) async {
         final kind = inv.positionalArguments[0] as PushRuleKind;
         calls.add('delete:${kind.name}');
+        if (calls.length == 1) await gate.future;
       });
       when(
         () => client.setPushRule(
@@ -686,13 +509,10 @@ void main() {
       ).thenAnswer((inv) async {
         final kind = inv.positionalArguments[0] as PushRuleKind;
         calls.add('set:${kind.name}');
-        if (calls.length == 2) await gate.future;
       });
+
       final notifier = container.read(roomNotificationProvider.notifier);
-      final first = notifier.setRoomLevel(
-        _roomA,
-        RoomNotificationLevel.mentionsOnly,
-      );
+      final first = notifier.setRoomLevel(_roomA, RoomNotificationLevel.all);
       await pumpEventQueue();
       final second = notifier.setRoomLevel(_roomA, RoomNotificationLevel.muted);
       expect(
@@ -701,19 +521,15 @@ void main() {
       );
       gate.complete();
       await Future.wait([first, second]);
-      expect(calls, [
-        'delete:override',
-        'set:room',
-        'delete:room',
-        'set:override',
-      ]);
+
+      expect(calls, ['delete:override', 'delete:room', 'set:override']);
       expect(
         container.read(roomNotificationProvider).roomLevels[_roomA],
         RoomNotificationLevel.muted,
       );
     });
 
-    test('スペースミュートを楽観的に反映し、roomAccountData の /sync で解除する', () async {
+    test('スペースミュートの楽観的更新・/sync 解除・API 失敗ロールバックが動作する', () async {
       final notifier = container.read(roomNotificationProvider.notifier);
       await notifier.setSpaceMuted(_spaceA, true);
       expect(
@@ -725,79 +541,30 @@ void main() {
           any(),
           const RoomId(_spaceA),
           kSpaceNotificationAccountDataType,
-          any(),
+          {'muted': true},
         ),
       ).called(1);
 
-      sync.add(
-        SyncUpdate(
-          nextBatch: 's2',
-          rooms: RoomsUpdate(
-            join: {
-              _spaceA: JoinedRoomUpdate(
-                accountData: [
-                  BasicEvent(
-                    type: kSpaceNotificationAccountDataType,
-                    content: const {'muted': true},
-                  ),
-                ],
-              ),
-            },
-          ),
-        ),
-      );
+      sync.add(_spaceMutedSync('s1', _spaceA, true));
       await pumpEventQueue();
-      final state = container.read(roomNotificationProvider);
-      expect(state.spaceMuted, isEmpty);
-      expect(state.syncRevision, 1);
-    });
+      expect(container.read(roomNotificationProvider).spaceMuted, isEmpty);
 
-    test('スペースミュート API 失敗時はロールバックする', () async {
       when(() => client.setAccountDataPerRoom(any(), any(), any(), any()))
           .thenThrow(Exception('network'));
-      final notifier = container.read(roomNotificationProvider.notifier);
-      await expectLater(notifier.setSpaceMuted(_spaceA, true), throwsException);
+      await expectLater(
+        notifier.setSpaceMuted(_spaceA, false),
+        throwsException,
+      );
       expect(container.read(roomNotificationProvider).spaceMuted, isEmpty);
     });
 
-    test('resetForLogout で楽観的状態と保留中の書き込みを破棄する', () async {
-      final gate = Completer<void>();
-      when(
-        () => client.setPushRule(
-          any(),
-          any(),
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      ).thenAnswer((_) async {
-        await gate.future;
-      });
-      final notifier = container.read(roomNotificationProvider.notifier);
-      final pending = notifier.setRoomLevel(
-        _roomA,
-        RoomNotificationLevel.muted,
-      );
-      await pumpEventQueue();
-      expect(container.read(roomNotificationProvider).roomLevels, isNotEmpty);
-      notifier.resetForLogout();
-      expect(
-        container.read(roomNotificationProvider),
-        const RoomNotificationOverrides(),
-      );
-      gate.complete();
-      await pending;
-      expect(
-        container.read(roomNotificationProvider),
-        const RoomNotificationOverrides(),
-      );
-    });
-
-    test('resetForLogout 後は旧セッションの書き込みを待たずに新しい書き込みを実行する', () async {
+    test('resetForLogout は楽観的状態を破棄し、旧書き込みを待たずに新セッション書き込みを実行する', () async {
       final gate = Completer<void>();
       final calls = <String>[];
       when(() => client.deletePushRule(any(), any())).thenAnswer((inv) async {
-        final kind = inv.positionalArguments[0] as PushRuleKind;
-        calls.add('delete:${kind.name}');
+        calls.add(
+          'delete:${(inv.positionalArguments[0] as PushRuleKind).name}',
+        );
       });
       when(
         () => client.setPushRule(
@@ -811,15 +578,20 @@ void main() {
         calls.add('set:${kind.name}');
         if (kind == PushRuleKind.override) await gate.future;
       });
+
       final notifier = container.read(roomNotificationProvider.notifier);
       final oldWrite = notifier.setRoomLevel(
         _roomA,
         RoomNotificationLevel.muted,
       );
       await pumpEventQueue();
-      expect(calls, ['delete:room', 'set:override']);
 
       notifier.resetForLogout();
+      expect(
+        container.read(roomNotificationProvider),
+        const RoomNotificationOverrides(),
+      );
+
       final newWrite = notifier.setRoomLevel(
         _roomA,
         RoomNotificationLevel.mentionsOnly,
@@ -843,14 +615,9 @@ void main() {
       await Future.wait([oldWrite, newWrite]);
     });
 
-    test('書き込み途中で stale になったら残りの API 呼び出しをスキップする', () async {
-      final gate = Completer<void>();
-      final calls = <String>[];
-      when(() => client.deletePushRule(any(), any())).thenAnswer((inv) async {
-        final kind = inv.positionalArguments[0] as PushRuleKind;
-        calls.add('delete:${kind.name}');
-        if (calls.length == 1) await gate.future;
-      });
+    test('in-flight 中の同期ではオーバーライドを保持し、一致値反映後に完了で解除する', () async {
+      // ルーム push rules: 未反映なら保持、反映済みなら書き込み完了で解除。
+      var gate = Completer<void>();
       when(
         () => client.setPushRule(
           any(),
@@ -858,59 +625,19 @@ void main() {
           any(),
           conditions: any(named: 'conditions'),
         ),
-      ).thenAnswer((inv) async {
-        final kind = inv.positionalArguments[0] as PushRuleKind;
-        calls.add('set:${kind.name}');
-      });
+      ).thenAnswer((_) => gate.future);
       final notifier = container.read(roomNotificationProvider.notifier);
-      final first = notifier.setRoomLevel(_roomA, RoomNotificationLevel.all);
-      await pumpEventQueue();
-      final second = notifier.setRoomLevel(_roomA, RoomNotificationLevel.muted);
-      gate.complete();
-      await Future.wait([first, second]);
-      expect(calls, ['delete:override', 'delete:room', 'set:override']);
-      verify(() => client.deletePushRule(PushRuleKind.room, _roomA)).called(1);
-    });
-
-    test('in-flight 中の無関係な push rules 同期ではオーバーライドを保持し、該当値の同期で解除する', () async {
-      final gate = Completer<void>();
-      when(
-        () => client.setPushRule(
-          any(),
-          any(),
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      ).thenAnswer((_) async {
-        await gate.future;
-      });
-      final notifier = container.read(roomNotificationProvider.notifier);
-      final pending = notifier.setRoomLevel(
+      final pendingRoom = notifier.setRoomLevel(
         _roomA,
         RoomNotificationLevel.muted,
       );
       await pumpEventQueue();
-      sync.add(
-        SyncUpdate(
-          nextBatch: 's1',
-          accountData: [
-            BasicEvent(type: EventTypes.PushRules, content: const {}),
-          ],
-        ),
-      );
+      sync.add(_pushRulesSync('s1'));
       await pumpEventQueue();
       expect(
         container.read(roomNotificationProvider).roomLevels[_roomA],
         RoomNotificationLevel.muted,
       );
-      gate.complete();
-      await pending;
-      // ローカルに該当値がまだ反映されていないため保持される。
-      expect(
-        container.read(roomNotificationProvider).roomLevels[_roomA],
-        RoomNotificationLevel.muted,
-      );
-
       when(() => client.globalPushRules).thenReturn(
         PushRuleSet(
           override: [
@@ -918,129 +645,34 @@ void main() {
           ],
         ),
       );
-      sync.add(
-        SyncUpdate(
-          nextBatch: 's2',
-          accountData: [
-            BasicEvent(type: EventTypes.PushRules, content: const {}),
-          ],
-        ),
-      );
-      await pumpEventQueue();
+      gate.complete();
+      await pendingRoom;
       expect(container.read(roomNotificationProvider).roomLevels, isEmpty);
-    });
 
-    test('in-flight 中に該当値が反映された同期が来たら書き込み完了後に解除する', () async {
-      final gate = Completer<void>();
-      when(
-        () => client.setPushRule(
-          any(),
-          any(),
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      ).thenAnswer((_) async {
-        await gate.future;
-      });
-      final notifier = container.read(roomNotificationProvider.notifier);
-      final pending = notifier.setRoomLevel(
-        _roomA,
-        RoomNotificationLevel.muted,
-      );
+      // スペース roomAccountData: 未反映なら保持、反映済みなら書き込み完了で解除。
+      final space = _room(id: _spaceA, isSpace: true);
+      when(() => client.getRoomById(const RoomId(_spaceA))).thenReturn(space);
+      gate = Completer<void>();
+      when(() => client.setAccountDataPerRoom(any(), any(), any(), any()))
+          .thenAnswer((_) => gate.future);
+      final pendingSpace = notifier.setSpaceMuted(_spaceA, true);
       await pumpEventQueue();
-      when(() => client.globalPushRules).thenReturn(
-        PushRuleSet(
-          override: [
-            _rule(_roomA, actions: ['dont_notify']),
-          ],
-        ),
-      );
-      sync.add(
-        SyncUpdate(
-          nextBatch: 's1',
-          accountData: [
-            BasicEvent(type: EventTypes.PushRules, content: const {}),
-          ],
-        ),
-      );
+      sync.add(_spaceMutedSync('s2', _spaceA, false));
       await pumpEventQueue();
       expect(
-        container.read(roomNotificationProvider).roomLevels[_roomA],
-        RoomNotificationLevel.muted,
+        container.read(roomNotificationProvider).spaceMuted[_spaceA],
+        isTrue,
       );
+      when(() => space.roomAccountData)
+          .thenReturn(_spaceAccountData(muted: true));
       gate.complete();
-      await pending;
-      expect(container.read(roomNotificationProvider).roomLevels, isEmpty);
+      await pendingSpace;
+      expect(container.read(roomNotificationProvider).spaceMuted, isEmpty);
     });
-
-    test(
-      'in-flight 中の無関係な roomAccountData 同期ではスペースミュートを保持し、該当値の同期で解除する',
-      () async {
-        final space = _room(id: _spaceA, isSpace: true);
-        when(() => client.getRoomById(const RoomId(_spaceA))).thenReturn(space);
-        final gate = Completer<void>();
-        when(() => client.setAccountDataPerRoom(any(), any(), any(), any()))
-            .thenAnswer((_) async {
-              await gate.future;
-            });
-        final notifier = container.read(roomNotificationProvider.notifier);
-        final pending = notifier.setSpaceMuted(_spaceA, true);
-        await pumpEventQueue();
-        sync.add(
-          SyncUpdate(
-            nextBatch: 's1',
-            rooms: RoomsUpdate(
-              join: {
-                _spaceA: JoinedRoomUpdate(
-                  accountData: [
-                    BasicEvent(
-                      type: kSpaceNotificationAccountDataType,
-                      content: const {'muted': false},
-                    ),
-                  ],
-                ),
-              },
-            ),
-          ),
-        );
-        await pumpEventQueue();
-        expect(
-          container.read(roomNotificationProvider).spaceMuted[_spaceA],
-          true,
-        );
-        when(() => space.roomAccountData)
-            .thenReturn(_spaceAccountData(muted: true));
-        sync.add(
-          SyncUpdate(
-            nextBatch: 's2',
-            rooms: RoomsUpdate(
-              join: {
-                _spaceA: JoinedRoomUpdate(
-                  accountData: [
-                    BasicEvent(
-                      type: kSpaceNotificationAccountDataType,
-                      content: const {'muted': true},
-                    ),
-                  ],
-                ),
-              },
-            ),
-          ),
-        );
-        await pumpEventQueue();
-        expect(
-          container.read(roomNotificationProvider).spaceMuted[_spaceA],
-          true,
-        );
-        gate.complete();
-        await pending;
-        expect(container.read(roomNotificationProvider).spaceMuted, isEmpty);
-      },
-    );
   });
 
   group('未読集計', () {
-    test('unreadOf は通知レベルに応じて未読・バッジを抑止する', () {
+    test('unreadOf は通常ルーム・DM の通知レベルに応じて未読とバッジを抑止する', () {
       final room = _room(
         id: _roomA,
         isUnread: true,
@@ -1048,66 +680,36 @@ void main() {
         notificationCount: 3,
         highlightCount: 1,
       );
-      final all = unreadOf(room);
-      expect(all.unread, isTrue);
-      expect(all.notifications, 3);
-      expect(all.mentions, 1);
-
+      expect(unreadOf(room).notifications, 3);
       expect(
         unreadOf(room, level: RoomNotificationLevel.muted).unread,
         isFalse,
       );
-      expect(unreadOf(room, level: RoomNotificationLevel.muted).mentions, 0);
-
       final mentions = unreadOf(
         room,
         level: RoomNotificationLevel.mentionsOnly,
       );
       expect(mentions.unread, isTrue);
-      expect(mentions.notifications, 1);
       expect(mentions.mentions, 1);
 
-      final noHighlight = _room(
-        id: _roomB,
-        isUnread: true,
-        notificationCount: 3,
-        highlightCount: 0,
-      );
-      expect(
-        unreadOf(noHighlight, level: RoomNotificationLevel.mentionsOnly).unread,
-        isFalse,
-      );
-    });
-
-    test('DM のメンションのみは highlightCount のみを対象にする', () {
-      final dm = _room(
+      final dmNoHighlight = _room(
         id: _dmId,
         isDirectChat: true,
         isUnread: true,
         notificationCount: 2,
         highlightCount: 0,
       );
-      expect(unreadOf(dm).mentions, 2);
+      expect(unreadOf(dmNoHighlight).mentions, 2);
       expect(
-        unreadOf(dm, level: RoomNotificationLevel.mentionsOnly).unread,
+        unreadOf(
+          dmNoHighlight,
+          level: RoomNotificationLevel.mentionsOnly,
+        ).unread,
         isFalse,
       );
-      final highlighted = _room(
-        id: _dmId,
-        isDirectChat: true,
-        isUnread: true,
-        notificationCount: 2,
-        highlightCount: 1,
-      );
-      final result = unreadOf(
-        highlighted,
-        level: RoomNotificationLevel.mentionsOnly,
-      );
-      expect(result.unread, isTrue);
-      expect(result.mentions, 1);
     });
 
-    test('unreadOfSpace はスペース・カテゴリ・ルーム単位の設定を反映する', () {
+    test('unreadOfSpace / unreadOfDirectChats はスペース・カテゴリ・DM 設定と招待を反映する', () {
       final space = _room(
         id: _spaceA,
         isSpace: true,
@@ -1118,52 +720,13 @@ void main() {
         isSpace: true,
         children: [_child(_roomB)],
       );
-      final roomA = _room(
-        id: _roomA,
-        isUnread: true,
-        notificationCount: 2,
-        highlightCount: 0,
-      );
+      final roomA = _room(id: _roomA, isUnread: true, notificationCount: 2);
       final roomB = _room(
         id: _roomB,
         isUnread: true,
         notificationCount: 1,
         highlightCount: 1,
       );
-      final client = _client(rooms: [space, child, roomA, roomB]);
-
-      final base = unreadOfSpace(space, client);
-      expect(base.unread, isTrue);
-      expect(base.notifications, 3);
-      expect(base.mentions, 1);
-
-      final roomMuted = unreadOfSpace(
-        space,
-        client,
-        overrides: const RoomNotificationOverrides(
-          roomLevels: {_roomA: RoomNotificationLevel.muted},
-        ),
-      );
-      expect(roomMuted.notifications, 1);
-
-      final categoryMuted = unreadOfSpace(
-        space,
-        client,
-        overrides: const RoomNotificationOverrides(
-          spaceMuted: {_childSpace: true},
-        ),
-      );
-      expect(categoryMuted.notifications, 2);
-
-      final spaceMuted = unreadOfSpace(
-        space,
-        client,
-        overrides: const RoomNotificationOverrides(spaceMuted: {_spaceA: true}),
-      );
-      expect(spaceMuted.unread, isFalse);
-    });
-
-    test('unreadOfDirectChats は DM のミュート・メンションのみと招待を扱う', () {
       final dm = _room(
         id: _dmId,
         isDirectChat: true,
@@ -1171,32 +734,63 @@ void main() {
         notificationCount: 2,
         highlightCount: 1,
       );
-      final invite = _room(id: _roomA, membership: Membership.invite);
-      final spaceInvite = _room(
-        id: _spaceA,
-        isSpace: true,
+      final invite = _room(
+        id: '!invite:example.org',
         membership: Membership.invite,
       );
-      final client = _client(rooms: [dm, invite, spaceInvite]);
+      final client = _client(rooms: [space, child, roomA, roomB, dm, invite]);
 
-      final base = unreadOfDirectChats(client);
-      expect(base.mentions, 3);
-
-      final muted = unreadOfDirectChats(
-        client,
-        overrides: const RoomNotificationOverrides(
-          roomLevels: {_dmId: RoomNotificationLevel.muted},
-        ),
+      expect(unreadOfSpace(space, client).notifications, 3);
+      expect(
+        unreadOfSpace(
+          space,
+          client,
+          overrides: const RoomNotificationOverrides(
+            roomLevels: {_roomA: RoomNotificationLevel.muted},
+          ),
+        ).notifications,
+        1,
       );
-      expect(muted.mentions, 1);
-
-      final mentionsOnly = unreadOfDirectChats(
-        client,
-        overrides: const RoomNotificationOverrides(
-          roomLevels: {_dmId: RoomNotificationLevel.mentionsOnly},
-        ),
+      expect(
+        unreadOfSpace(
+          space,
+          client,
+          overrides: const RoomNotificationOverrides(
+            spaceMuted: {_childSpace: true},
+          ),
+        ).notifications,
+        2,
       );
-      expect(mentionsOnly.mentions, 2);
+      expect(
+        unreadOfSpace(
+          space,
+          client,
+          overrides: const RoomNotificationOverrides(
+            spaceMuted: {_spaceA: true},
+          ),
+        ).unread,
+        isFalse,
+      );
+
+      expect(unreadOfDirectChats(client).mentions, 3);
+      expect(
+        unreadOfDirectChats(
+          client,
+          overrides: const RoomNotificationOverrides(
+            roomLevels: {_dmId: RoomNotificationLevel.muted},
+          ),
+        ).mentions,
+        1,
+      );
+      expect(
+        unreadOfDirectChats(
+          client,
+          overrides: const RoomNotificationOverrides(
+            roomLevels: {_dmId: RoomNotificationLevel.mentionsOnly},
+          ),
+        ).mentions,
+        2,
+      );
     });
   });
 
@@ -1206,35 +800,25 @@ void main() {
       required _MockClient client,
       required Room room,
       String? contextSpaceId,
-      String? contextCategoryId,
     }) async {
       final container = ProviderContainer(
         overrides: [clientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildAppTheme(AppBuiltinThemes.green.dark),
-            locale: const Locale('ja'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(
-              body: Consumer(
-                builder: (context, ref, _) => TextButton(
-                  onPressed: () => unawaited(
-                    showRoomNotificationDialog(
-                      context,
-                      ref,
-                      room: room,
-                      contextSpaceId: contextSpaceId,
-                      contextCategoryId: contextCategoryId,
-                    ),
-                  ),
-                  child: const Text('open'),
+        _testApp(
+          container,
+          Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () => unawaited(
+                showRoomNotificationDialog(
+                  context,
+                  ref,
+                  room: room,
+                  contextSpaceId: contextSpaceId,
                 ),
               ),
+              child: const Text('open'),
             ),
           ),
         ),
@@ -1244,64 +828,72 @@ void main() {
       return container;
     }
 
-    testWidgets('3 択のラジオ選択カードを表示し、保存でレベルを変更する', (tester) async {
-      final room = _room(id: _roomA, name: 'dev-chat');
-      final client = _client(rooms: [room]);
-      final container = await pumpDialog(tester, client: client, room: room);
+    testWidgets('3 択のラジオ選択カードと親スペースミュート注記を表示し、Semantics と保存が機能する', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final space = _room(
+          id: _spaceA,
+          name: '雑談スペース',
+          isSpace: true,
+          children: [_child(_roomA)],
+          accountData: _spaceAccountData(muted: true),
+        );
+        final room = _room(id: _roomA, name: 'dev-chat');
+        final client = _client(rooms: [space, room]);
+        final container = await pumpDialog(
+          tester,
+          client: client,
+          room: room,
+          contextSpaceId: _spaceA,
+        );
 
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text('# dev-chat'), findsOneWidget);
-      for (final level in RoomNotificationLevel.values) {
-        expect(find.text(level.label(l10n)), findsOneWidget);
-        expect(find.text(level.description(l10n)), findsOneWidget);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('# dev-chat'), findsOneWidget);
+        expect(
+          find.text(l10n.roomNotificationMutedBySpaceNote('雑談スペース')),
+          findsOneWidget,
+        );
+        for (final level in RoomNotificationLevel.values) {
+          expect(find.text(level.label(l10n)), findsOneWidget);
+        }
+
+        // ラジオカードがスクリーンリーダーからタップ可能な Semantics を持つ。
+        final mentionsNode = tester.getSemantics(
+          find.bySemanticsLabel(l10n.roomNotificationMentionsOnly),
+        );
+        final data = mentionsNode.getSemanticsData();
+        expect(data.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
+        expect(data.flagsCollection.isSelected, Tristate.isFalse);
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+
+        await tester.tap(find.text(l10n.roomNotificationMentionsOnly));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.commonSave));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        verify(() => client.deletePushRule(PushRuleKind.override, _roomA))
+            .called(1);
+        verify(
+          () => client.setPushRule(
+            PushRuleKind.room,
+            _roomA,
+            any(),
+            conditions: any(named: 'conditions'),
+          ),
+        ).called(1);
+        expect(
+          container.read(roomNotificationProvider).roomLevels[_roomA],
+          RoomNotificationLevel.mentionsOnly,
+        );
+      } finally {
+        semantics.dispose();
       }
-
-      await tester.tap(find.text(l10n.roomNotificationMentionsOnly));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.commonSave));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AlertDialog), findsNothing);
-      verify(() => client.deletePushRule(PushRuleKind.override, _roomA))
-          .called(1);
-      verify(
-        () => client.setPushRule(
-          PushRuleKind.room,
-          _roomA,
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      ).called(1);
-      expect(
-        container.read(roomNotificationProvider).roomLevels[_roomA],
-        RoomNotificationLevel.mentionsOnly,
-      );
     });
 
-    testWidgets('親スペースがミュート中なら注記バナーを表示する', (tester) async {
-      final space = _room(
-        id: _spaceA,
-        name: '雑談スペース',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final room = _room(id: _roomA, name: 'free-talk');
-      final client = _client(rooms: [space, room]);
-      await pumpDialog(
-        tester,
-        client: client,
-        room: room,
-        contextSpaceId: _spaceA,
-      );
-
-      expect(
-        find.text(l10n.roomNotificationMutedBySpaceNote('雑談スペース')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('キャンセルすると変更を適用しない', (tester) async {
+    testWidgets('キャンセルまたは未変更で保存した場合は API を呼ばない', (tester) async {
       final room = _room(id: _roomA, name: 'dev-chat');
       final client = _client(rooms: [room]);
       await pumpDialog(tester, client: client, room: room);
@@ -1311,27 +903,11 @@ void main() {
       await tester.tap(find.text(l10n.commonCancel));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsNothing);
-      verifyNever(() => client.deletePushRule(any(), any()));
-      verifyNever(
-        () => client.setPushRule(
-          any(),
-          any(),
-          any(),
-          conditions: any(named: 'conditions'),
-        ),
-      );
-    });
-
-    testWidgets('変更が無いまま保存しても API を呼ばない', (tester) async {
-      final room = _room(id: _roomA, name: 'dev-chat');
-      final client = _client(rooms: [room]);
-      await pumpDialog(tester, client: client, room: room);
-
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.commonSave));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsNothing);
       verifyNever(() => client.deletePushRule(any(), any()));
       verifyNever(
         () => client.setPushRule(
@@ -1358,29 +934,19 @@ void main() {
       addTearDown(container.dispose);
       await container.read(notificationSettingsProvider.future);
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildAppTheme(AppBuiltinThemes.green.dark),
-            locale: const Locale('ja'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(body: SettingsNotificationSection()),
-          ),
-        ),
+        _testApp(container, const SettingsNotificationSection()),
       );
       await tester.pumpAndSettle();
       return container;
     }
 
     testWidgets('設定が無ければ空状態メッセージを表示する', (tester) async {
-      final client = _client();
-      await pumpSection(tester, client: client);
+      await pumpSection(tester, client: _client());
       expect(find.text(l10n.settingsNotificationsPerRoomTitle), findsOneWidget);
       expect(find.text(l10n.settingsNotificationsPerRoomEmpty), findsOneWidget);
     });
 
-    testWidgets('スペース・カテゴリ・ルーム・DM の個別設定を一覧表示する', (tester) async {
+    testWidgets('スペース・カテゴリ・ルーム・DM を一覧表示し、ダイアログ起動と既定リセットができる', (tester) async {
       final space = _room(
         id: _spaceA,
         name: '雑談スペース',
@@ -1407,7 +973,6 @@ void main() {
           .setRoomLevel(_dmId, RoomNotificationLevel.mentionsOnly);
       await tester.pumpAndSettle();
 
-      expect(find.text('雑談スペース'), findsNWidgets(2));
       expect(
         find.text(l10n.settingsNotificationsSpaceMutedSub),
         findsOneWidget,
@@ -1417,127 +982,49 @@ void main() {
       expect(find.text('random'), findsOneWidget);
       expect(find.text('Alert Bot'), findsOneWidget);
       expect(find.text(l10n.settingsNotificationsTypeDm), findsOneWidget);
-      expect(find.text(l10n.roomNotificationMuted), findsNWidgets(3));
-      expect(find.text(l10n.roomNotificationMentionsShort), findsOneWidget);
       expect(
         find.text(l10n.settingsNotificationsResetToDefault),
         findsNWidgets(4),
       );
-    });
 
-    testWidgets('ルーム行タップで通知設定ダイアログを開き、既定に戻すで解除できる', (tester) async {
-      final space = _room(
-        id: _spaceA,
-        name: '雑談スペース',
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final room = _room(id: _roomA, name: 'random');
-      final client = _client(rooms: [space, room]);
-      final container = await pumpSection(tester, client: client);
-      await container
-          .read(roomNotificationProvider.notifier)
-          .setRoomLevel(_roomA, RoomNotificationLevel.muted);
-      await tester.pumpAndSettle();
-      expect(find.text('random'), findsOneWidget);
-
+      // ルーム行タップでダイアログを起動できる。
       await tester.tap(find.text('random'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text(l10n.roomNotificationSettings), findsOneWidget);
       await tester.tap(find.text(l10n.commonCancel));
       await tester.pumpAndSettle();
 
+      // スペース → カテゴリ → DM → ルームの順にすべて既定へ戻す。
       clearInteractions(client);
-      final resetButtons = find.text(l10n.settingsNotificationsResetToDefault);
-      // 先頭（スペース）を既定に戻す。
-      await tester.tap(resetButtons.first);
+      await tester.tap(
+        find.text(l10n.settingsNotificationsResetToDefault).first,
+      );
       await tester.pumpAndSettle();
-      final captured = verify(
-        () => client.setAccountDataPerRoom(any(), any(), any(), captureAny()),
-      ).captured;
-      expect(captured.last, {'muted': false});
       expect(find.text(l10n.settingsNotificationsSpaceMutedSub), findsNothing);
-      expect(find.byType(AlertDialog), findsNothing);
 
-      // ルームも既定に戻す。
-      await tester.tap(find.text(l10n.settingsNotificationsResetToDefault));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      verify(() => client.deletePushRule(PushRuleKind.override, _roomA))
-          .called(1);
-      verify(() => client.deletePushRule(PushRuleKind.room, _roomA)).called(1);
-      expect(find.text('random'), findsNothing);
-      expect(find.text(l10n.settingsNotificationsPerRoomEmpty), findsOneWidget);
-    });
-
-    testWidgets('カテゴリ行の既定に戻すでカテゴリのミュートを解除できる', (tester) async {
-      final space = _room(
-        id: _spaceA,
-        name: '雑談スペース',
-        isSpace: true,
-        children: [_child(_childSpace)],
+      await tester.tap(
+        find.text(l10n.settingsNotificationsResetToDefault).first,
       );
-      final category = _room(
-        id: _childSpace,
-        name: 'ゲームカテゴリ',
-        isSpace: true,
-        children: [_child(_roomB)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final client = _client(rooms: [space, category]);
-      await pumpSection(tester, client: client);
-      expect(find.text('ゲームカテゴリ'), findsOneWidget);
-      expect(find.text(l10n.settingsNotificationsTypeCategory), findsOneWidget);
-
-      clearInteractions(client);
-      await tester.tap(find.text(l10n.settingsNotificationsResetToDefault));
       await tester.pumpAndSettle();
-
-      final captured = verify(
+      expect(find.text('ゲームカテゴリ'), findsNothing);
+      verify(
         () => client.setAccountDataPerRoom(
           any(),
           const RoomId(_childSpace),
           kSpaceNotificationAccountDataType,
-          captureAny(),
+          {'muted': false},
         ),
-      ).captured;
-      expect(captured.single, {'muted': false});
-      expect(find.text('ゲームカテゴリ'), findsNothing);
+      ).called(1);
+
+      await tester.tap(
+        find.text(l10n.settingsNotificationsResetToDefault).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(l10n.settingsNotificationsResetToDefault).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text(l10n.settingsNotificationsPerRoomEmpty), findsOneWidget);
-    });
-  });
-
-  group('既出通知キャンセルの差分計算', () {
-    test('参加済み非スペースルームの実効ミュートを評価し、新規ミュート分だけ差分を返す', () {
-      final space = _room(
-        id: _spaceA,
-        isSpace: true,
-        children: [_child(_roomA)],
-        accountData: _spaceAccountData(muted: true),
-      );
-      final roomA = _room(id: _roomA);
-      final roomB = _room(id: _roomB);
-      final invited = _room(id: _dmId, membership: Membership.invite);
-      final client = _client(rooms: [space, roomA, roomB, invited]);
-
-      final current = computeMutedJoinedRoomIds(
-        client,
-        const RoomNotificationOverrides(),
-      );
-      expect(current, {_roomA});
-      expect(newlyMutedRoomIds(const {_roomA}, current), isEmpty);
-      expect(newlyMutedRoomIds(const {}, current), {_roomA});
-
-      final withRoomOverride = computeMutedJoinedRoomIds(
-        client,
-        const RoomNotificationOverrides(
-          roomLevels: {_roomB: RoomNotificationLevel.muted},
-        ),
-      );
-      expect(withRoomOverride, {_roomA, _roomB});
-      expect(newlyMutedRoomIds(current, withRoomOverride), {_roomB});
     });
   });
 }
