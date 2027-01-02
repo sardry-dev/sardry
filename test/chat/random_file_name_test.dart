@@ -163,68 +163,68 @@ void main() {
     });
   });
 
-  group('toggledRandomizeFileNameOverride', () {
-    test('グローバル設定と同じ値へ戻すトグルでは上書きを null に戻す', () {
+  group('randomizeFileNameOverrideFor', () {
+    test('グローバル設定の既定値と同じ希望値は null に戻し、異なる場合だけ上書き値を返す', () {
       expect(
-        toggledRandomizeFileNameOverride(
+        randomizeFileNameOverrideFor(
           mode: RandomFileNameMode.none,
           name: 'photo.jpg',
           bytes: imageBytes,
-          currentOverride: null,
+          randomize: true,
         ),
         isTrue,
       );
       expect(
-        toggledRandomizeFileNameOverride(
+        randomizeFileNameOverrideFor(
           mode: RandomFileNameMode.none,
           name: 'photo.jpg',
           bytes: imageBytes,
-          currentOverride: true,
+          randomize: false,
         ),
         isNull,
       );
       expect(
-        toggledRandomizeFileNameOverride(
+        randomizeFileNameOverrideFor(
           mode: RandomFileNameMode.all,
           name: 'doc.pdf',
           bytes: pdfBytes,
-          currentOverride: null,
+          randomize: false,
         ),
         isFalse,
       );
       expect(
-        toggledRandomizeFileNameOverride(
+        randomizeFileNameOverrideFor(
           mode: RandomFileNameMode.all,
           name: 'doc.pdf',
           bytes: pdfBytes,
-          currentOverride: false,
+          randomize: true,
         ),
         isNull,
       );
       expect(
-        toggledRandomizeFileNameOverride(
+        randomizeFileNameOverrideFor(
           mode: RandomFileNameMode.mediaOnly,
           name: 'doc.pdf',
           bytes: pdfBytes,
-          currentOverride: null,
+          randomize: true,
         ),
         isTrue,
       );
       expect(
-        toggledRandomizeFileNameOverride(
+        randomizeFileNameOverrideFor(
           mode: RandomFileNameMode.mediaOnly,
           name: 'photo.jpg',
           bytes: imageBytes,
-          currentOverride: null,
+          randomize: false,
         ),
         isFalse,
       );
       expect(
-        toggledRandomizeFileNameOverride(
+        randomizeFileNameOverrideFor(
           mode: RandomFileNameMode.mediaOnly,
           name: 'photo.jpg',
           bytes: imageBytes,
-          currentOverride: false,
+          randomize: true,
         ),
         isNull,
       );

@@ -48,24 +48,22 @@ bool shouldRandomizeFileName({
     override ??
     shouldRandomizeFileNameByMode(mode: mode, name: name, bytes: bytes);
 
-/// 添付ファイルごとのトグル操作後の上書き値を返す。
+/// 添付ファイルごとの希望値 [randomize] に対応する上書き値を返す。
 ///
-/// トグル後の値がグローバル設定から決まる既定値と同じなら `null`（設定に従う）へ
+/// 希望値がグローバル設定から決まる既定値と同じなら `null`（設定に従う）へ
 /// 戻し、異なるなら明示的な真偽値を保持する。
-bool? toggledRandomizeFileNameOverride({
+bool? randomizeFileNameOverrideFor({
   required RandomFileNameMode mode,
   required String name,
   required Uint8List bytes,
-  required bool? currentOverride,
+  required bool randomize,
 }) {
   final globalDefault = shouldRandomizeFileNameByMode(
     mode: mode,
     name: name,
     bytes: bytes,
   );
-  final current = currentOverride ?? globalDefault;
-  final next = !current;
-  return next == globalDefault ? null : next;
+  return randomize == globalDefault ? null : randomize;
 }
 
 const _randomBaseNameBytes = 12;

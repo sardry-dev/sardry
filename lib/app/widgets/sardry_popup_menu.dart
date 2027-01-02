@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
+const double _itemHeight = 42.0;
+const double _horizontalPadding = 14.0;
+const double _hoverInset = 6.0;
+const double _itemInnerHorizontalPadding = _horizontalPadding - _hoverInset;
+
 /// ポップアップメニュー項目の共通レイアウト定数。
 abstract final class SardryPopupMenu {
-  /// 1 行の最小高さ。
-  static const double itemHeight = 42.0;
-
   /// 危険操作の前の区切り線の高さ。
   static const double dividerHeight = 12.0;
 
@@ -18,18 +20,6 @@ abstract final class SardryPopupMenu {
     minWidth: 240,
     maxWidth: 380,
   );
-
-  /// メニュー左端からアイコン左端までの距離。
-  static const double horizontalPadding = 14.0;
-
-  /// ホバーハイライトをメニュー端から内側へ寄せる量。
-  static const double hoverInset = 6.0;
-
-  /// ホバーハイライト内側からコンテンツまでの水平余白。
-  ///
-  /// [hoverInset] と合わせて [horizontalPadding] になる。
-  static const double itemInnerHorizontalPadding =
-      horizontalPadding - hoverInset;
 }
 
 /// メニュー内に置く 36 × 20 px のコンパクトトグル。
@@ -101,64 +91,101 @@ class SardryMenuToggleSwitch extends StatelessWidget {
   }
 }
 
+/// アクション項目・トグル項目で共有するメニュー 1 行のレイアウト。
+class _SardryPopupMenuRow extends StatelessWidget {
+  const _SardryPopupMenuRow({
+    required this.icon,
+    required this.label,
+    required this.iconColor,
+    required this.labelColor,
+    this.fontWeight = FontWeight.w500,
+    required this.height,
+    required this.enabled,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color iconColor;
+  final Color labelColor;
+  final FontWeight fontWeight;
+  final double height;
+  final bool enabled;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final resolvedIconColor = enabled
+        ? iconColor
+        : iconColor.withValues(alpha: 0.38);
+    final resolvedLabelColor = enabled
+        ? labelColor
+        : labelColor.withValues(alpha: 0.38);
+    final labelText = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: fontWeight,
+        color: resolvedLabelColor,
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _hoverInset),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        canRequestFocus: enabled,
+        hoverColor: colors.hover,
+        borderRadius: MvRadius.brSm,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: height),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: _itemInnerHorizontalPadding,
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  child: Center(
+                    child: Icon(icon, size: 18, color: resolvedIconColor),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                if (trailing != null)
+                  Expanded(child: labelText)
+                else
+                  Flexible(child: labelText),
+                if (trailing != null) ...[const SizedBox(width: 16), trailing!],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 左アイコン ＋ ラベルの通常アクション / 危険アクション項目。
 ///
-/// タップするとメニューを閉じ、[PopupMenuItem.value] を返す。
-class SardryPopupMenuActionItem<T> extends PopupMenuItem<T> {
-  SardryPopupMenuActionItem({
+/// タップするとメニューを閉じ、[value] を返す。
+class SardryPopupMenuActionItem<T> extends PopupMenuEntry<T> {
+  const SardryPopupMenuActionItem({
     super.key,
-    required super.value,
+    required this.value,
     required this.icon,
     required this.label,
     this.active = false,
     this.danger = false,
-    super.enabled = true,
-    super.onTap,
-  }) : super(
-         height: SardryPopupMenu.itemHeight,
-         padding: const EdgeInsets.symmetric(
-           horizontal: SardryPopupMenu.horizontalPadding,
-         ),
-         child: Builder(
-           builder: (context) {
-             final colors = context.appColors;
-             final baseIconColor = danger
-                 ? colors.danger
-                 : active
-                 ? colors.accentText
-                 : colors.textMuted;
-             final baseLabelColor = danger ? colors.danger : colors.text;
-             final iconColor = enabled
-                 ? baseIconColor
-                 : baseIconColor.withValues(alpha: 0.38);
-             final labelColor = enabled
-                 ? baseLabelColor
-                 : baseLabelColor.withValues(alpha: 0.38);
-             return Row(
-               children: [
-                 SizedBox(
-                   width: 20,
-                   child: Center(child: Icon(icon, size: 18, color: iconColor)),
-                 ),
-                 const SizedBox(width: 12),
-                 Flexible(
-                   child: Text(
-                     label,
-                     maxLines: 1,
-                     overflow: TextOverflow.ellipsis,
-                     style: TextStyle(
-                       fontSize: 13.5,
-                       fontWeight: FontWeight.w500,
-                       color: labelColor,
-                     ),
-                   ),
-                 ),
-               ],
-             );
-           },
-         ),
-       );
+    this.enabled = true,
+  });
 
+  final T value;
   final IconData icon;
   final String label;
 
@@ -168,44 +195,48 @@ class SardryPopupMenuActionItem<T> extends PopupMenuItem<T> {
   /// 危険操作としてアイコン・ラベルを危険色にする。
   final bool danger;
 
+  final bool enabled;
+
   @override
-  PopupMenuItemState<T, SardryPopupMenuActionItem<T>> createState() =>
+  double get height => _itemHeight;
+
+  @override
+  bool represents(T? value) => value == this.value;
+
+  @override
+  State<SardryPopupMenuActionItem<T>> createState() =>
       _SardryPopupMenuActionItemState<T>();
 }
 
 class _SardryPopupMenuActionItemState<T>
-    extends PopupMenuItemState<T, SardryPopupMenuActionItem<T>> {
+    extends State<SardryPopupMenuActionItem<T>> {
+  void _handleTap() {
+    Navigator.pop<T>(context, widget.value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final enabled = widget.enabled;
+    final iconColor = widget.danger
+        ? colors.danger
+        : widget.active
+        ? colors.accentText
+        : colors.textMuted;
+    final labelColor = widget.danger ? colors.danger : colors.text;
+
     return MergeSemantics(
       child: Semantics(
         role: SemanticsRole.menuItem,
-        enabled: enabled,
+        enabled: widget.enabled,
         button: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: SardryPopupMenu.hoverInset,
-          ),
-          child: InkWell(
-            onTap: enabled ? handleTap : null,
-            canRequestFocus: enabled,
-            hoverColor: colors.hover,
-            borderRadius: MvRadius.brSm,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: widget.height),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: SardryPopupMenu.itemInnerHorizontalPadding,
-                ),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: buildChild(),
-                ),
-              ),
-            ),
-          ),
+        child: _SardryPopupMenuRow(
+          icon: widget.icon,
+          label: widget.label,
+          iconColor: iconColor,
+          labelColor: labelColor,
+          height: widget.height,
+          enabled: widget.enabled,
+          onTap: _handleTap,
         ),
       ),
     );
@@ -228,7 +259,7 @@ class SardryPopupMenuToggleItem<T> extends PopupMenuEntry<T> {
     required this.value,
     required this.onChanged,
     this.enabled = true,
-    this.height = SardryPopupMenu.itemHeight,
+    this.height = _itemHeight,
   });
 
   final IconData icon;
@@ -255,7 +286,7 @@ class _SardryPopupMenuToggleItemState<T>
   @override
   void didUpdateWidget(covariant SardryPopupMenuToggleItem<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.value != _value) {
+    if (widget.value != oldWidget.value) {
       _value = widget.value;
     }
   }
@@ -271,14 +302,6 @@ class _SardryPopupMenuToggleItemState<T>
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final baseIconColor = _value ? colors.accentText : colors.textMuted;
-    final baseLabelColor = _value ? colors.textStrong : colors.text;
-    final iconColor = widget.enabled
-        ? baseIconColor
-        : baseIconColor.withValues(alpha: 0.38);
-    final labelColor = widget.enabled
-        ? baseLabelColor
-        : baseLabelColor.withValues(alpha: 0.38);
 
     return Semantics(
       role: SemanticsRole.menuItem,
@@ -288,51 +311,18 @@ class _SardryPopupMenuToggleItemState<T>
       enabled: widget.enabled,
       onTap: widget.enabled ? _handleTap : null,
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: SardryPopupMenu.hoverInset,
-        ),
-        child: InkWell(
-          onTap: widget.enabled ? _handleTap : null,
-          canRequestFocus: widget.enabled,
-          hoverColor: colors.hover,
-          borderRadius: MvRadius.brSm,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: widget.height),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: SardryPopupMenu.itemInnerHorizontalPadding,
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 20,
-                    child: Center(
-                      child: Icon(widget.icon, size: 18, color: iconColor),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: _value ? FontWeight.w600 : FontWeight.w500,
-                        color: labelColor,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  SardryMenuToggleSwitch(
-                    value: _value,
-                    enabled: widget.enabled,
-                  ),
-                ],
-              ),
-            ),
-          ),
+      child: _SardryPopupMenuRow(
+        icon: widget.icon,
+        label: widget.label,
+        iconColor: _value ? colors.accentText : colors.textMuted,
+        labelColor: _value ? colors.textStrong : colors.text,
+        fontWeight: _value ? FontWeight.w600 : FontWeight.w500,
+        height: widget.height,
+        enabled: widget.enabled,
+        onTap: _handleTap,
+        trailing: SardryMenuToggleSwitch(
+          value: _value,
+          enabled: widget.enabled,
         ),
       ),
     );

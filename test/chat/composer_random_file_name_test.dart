@@ -450,9 +450,21 @@ void main() {
       findsNothing,
     );
     expect(randomNameMenuValue(tester, 0), isFalse);
+    expect(randomNameToggle, findsOneWidget);
+
+    // 開いたまま 3 回目をタップして再び ON にできる。
+    await tester.tap(randomNameToggle);
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(composerUiProvider(roomKey))
+          .pending[0]
+          .randomizeFileNameOverride,
+      isTrue,
+    );
+    expect(randomNameMenuValue(tester, 0), isTrue);
     await dismissMenu(tester);
 
-    await toggleRandomNameViaMenu(tester, 0);
     final sentFiles = mockSendFileEvents();
     await sendAndWait(
       tester,
@@ -921,71 +933,6 @@ void main() {
     );
     await dismissMenu(tester);
     handle.dispose();
-  });
-
-  testWidgets('添付メニューを開いたままランダム名トグルを ON → OFF → ON と連続切り替えできる', (tester) async {
-    final container = createContainer(
-      settings: const GeneralSettings(autoResizeUploadImages: false),
-    );
-    await tester.pumpWidget(buildApp(container));
-    await attachFiles(tester, [
-      (name: 'photo.jpg', bytes: fixtureBytes('sample_exif_gps_orient6.jpg')),
-    ]);
-    await openDetailed(tester);
-    await openAttachmentMenu(tester, 0);
-
-    final toggle = find.byKey(
-      const Key('detailedComposer.pendingAttachment.menu.randomName.0'),
-    );
-    expect(randomNameMenuValue(tester, 0), isFalse);
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(
-      container
-          .read(composerUiProvider(roomKey))
-          .pending
-          .single
-          .randomizeFileNameOverride,
-      isTrue,
-    );
-    expect(randomNameMenuValue(tester, 0), isTrue);
-    expect(toggle, findsOneWidget);
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(
-      container
-          .read(composerUiProvider(roomKey))
-          .pending
-          .single
-          .randomizeFileNameOverride,
-      isNull,
-    );
-    expect(randomNameMenuValue(tester, 0), isFalse);
-    expect(toggle, findsOneWidget);
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(
-      container
-          .read(composerUiProvider(roomKey))
-          .pending
-          .single
-          .randomizeFileNameOverride,
-      isTrue,
-    );
-    expect(randomNameMenuValue(tester, 0), isTrue);
-    expect(toggle, findsOneWidget);
-    expect(
-      find.byKey(const Key('detailedComposer.pendingAttachment.menu.crop.0')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('detailedComposer.pendingAttachment.menu.remove.0')),
-      findsOneWidget,
-    );
-    await dismissMenu(tester);
   });
 
   testWidgets('メニューを開いた後にグローバル設定が all へ変わっても最新モードで上書きを計算する', (tester) async {

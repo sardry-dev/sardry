@@ -547,14 +547,14 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                             (ref.read(generalSettingsProvider).value ??
                                     const GeneralSettings())
                                 .randomFileNameMode;
-                        final globalDefault = shouldRandomizeFileNameByMode(
-                          mode: mode,
-                          name: current.name,
-                          bytes: current.bytes,
-                        );
                         return _ui.setPendingRandomizeFileNameOverride(
                           current,
-                          randomize == globalDefault ? null : randomize,
+                          randomizeFileNameOverrideFor(
+                            mode: mode,
+                            name: current.name,
+                            bytes: current.bytes,
+                            randomize: randomize,
+                          ),
                         );
                       },
                       onRemove: _ui.removePending,

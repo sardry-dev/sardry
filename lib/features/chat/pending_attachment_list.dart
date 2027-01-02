@@ -229,10 +229,8 @@ class PendingAttachmentList extends StatelessWidget {
                       label: l10n.chatPendingAttachmentRandomFileName,
                       value: randomizeActive,
                       enabled: enabled,
-                      onChanged: (randomize) {
-                        if (!enabled) return false;
-                        return onToggleRandomFileName(file, randomize);
-                      },
+                      onChanged: (randomize) =>
+                          onToggleRandomFileName(file, randomize),
                     ),
                   if (showCrop)
                     SardryPopupMenuActionItem<_PendingAttachmentMenuAction>(

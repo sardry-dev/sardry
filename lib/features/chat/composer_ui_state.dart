@@ -143,8 +143,8 @@ class ComposerUiController extends Notifier<ComposerUiState> {
     final index = state.pending.indexWhere(
       (pending) => identical(pending.id, file.id),
     );
-    final next = List<PendingFile>.of(state.pending);
-    if (index >= 0) next.removeAt(index);
+    if (index < 0) return;
+    final next = List<PendingFile>.of(state.pending)..removeAt(index);
     _update(state.copyWith(pending: next));
   }
 
