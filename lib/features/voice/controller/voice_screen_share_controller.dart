@@ -15,7 +15,13 @@ import '../broadcast_settings.dart';
 import '../screen_share_options.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
+import '../whip/whip_models.dart';
+import '../whip/whip_publish_monitor.dart';
+import '../whip/whip_send_stats.dart';
+import '../whip/whip_webrtc_init.dart' show setWhipPassthroughEnabled;
 import 'voice_track_utils.dart';
+
+export '../whip/whip_send_stats.dart' show WhipSendStats;
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
 // 代入には initializing formal を使わない。
@@ -43,6 +49,26 @@ class PreparedScreenShare {
 
   final lk.LocalVideoTrack videoTrack;
   final lk.LocalAudioTrack? audioTrack;
+}
+
+/// WHIP パススルーエンコーダーの有効/無効を切り替える関数（テスト差し替え用）。
+///
+/// 切り替えに成功したら `true`、未対応・失敗なら `false` を返す。
+typedef WhipPassthroughToggler = Future<bool> Function(bool enabled);
+
+/// WHIP（OBS 入力）で共有するソース。テストでは偽物に差し替える。
+///
+/// セッションそのものは渡さず、共有に必要な値（リレーのソース ID、
+/// ネゴシエートされた映像コーデック、音声のリレーの有無）だけを公開する。
+abstract interface class WhipScreenShareSource {
+  /// エンコード済みリレーのソース ID（`whip-relay:<id>`）。
+  String get sourceId;
+
+  /// OBS とネゴシエートした映像コーデック。
+  WhipVideoCodec get codec;
+
+  /// 音声のリレーが動いているか。false なら映像だけで共有する。
+  bool get hasAudio;
 }
 
 /// 既定の画面共有トラック生成。
@@ -88,33 +114,50 @@ List<rtc.SourceType> desktopCaptureSourceTypes({
     ? const [rtc.SourceType.Screen]
     : const [rtc.SourceType.Screen, rtc.SourceType.Window];
 
+/// 画面共有ソース一覧へサムネイルを付けて返す。
+///
+/// X11 等での同時サムネイル取得による競合・負荷を避けるため 1 件ずつ順次
+/// 要求し、失敗したソースは thumbnail を null にして一覧から落とさない
+/// （一部のウィンドウだけ取得できない環境がある）。
+@visibleForTesting
+Future<List<VoiceScreenShareSource>> fetchDesktopShareSources(
+  List<rtc.DesktopCapturerSource> sources, {
+  required Future<Uint8List?> Function(rtc.DesktopCapturerSource source)
+  getThumbnail,
+}) async {
+  final results = <VoiceScreenShareSource>[];
+  for (final source in sources) {
+    Uint8List? thumbnail;
+    try {
+      thumbnail = await getThumbnail(source);
+    } on Object catch (e) {
+      log('voice').fine('画面共有ソースのサムネイル取得に失敗しました: ${source.id}', e);
+    }
+    results.add(
+      VoiceScreenShareSource(
+        id: source.id,
+        name: source.name,
+        isWindow: source.type == rtc.SourceType.Window,
+        thumbnail: thumbnail,
+      ),
+    );
+  }
+  return results;
+}
+
 /// 既定の画面共有キャプチャ元の列挙。
 ///
 /// 画面共有はデスクトップ（Linux / Windows）専用なので、それ以外では空を返す。
-/// サムネイルは全ソース分を並列で要求し、失敗したソースは thumbnail を null にして
-/// 一覧から落とさない（一部のウィンドウだけ取得できない環境がある）。
+/// サムネイルは X11 等での競合を避けるため順次取得する。
 Future<List<VoiceScreenShareSource>> _defaultDesktopSourcesFetcher() async {
   if (kIsWeb || !(Platform.isLinux || Platform.isWindows)) return const [];
   final sources = await rtc.desktopCapturer.getSources(
     types: desktopCaptureSourceTypes(),
   );
-  return Future.wait([
-    for (final source in sources)
-      () async {
-        Uint8List? thumbnail;
-        try {
-          thumbnail = await rtc.desktopCapturer.getThumbnail(source);
-        } on Object catch (e) {
-          log('voice').fine('画面共有ソースのサムネイル取得に失敗しました: ${source.id}', e);
-        }
-        return VoiceScreenShareSource(
-          id: source.id,
-          name: source.name,
-          isWindow: source.type == rtc.SourceType.Window,
-          thumbnail: thumbnail,
-        );
-      }(),
-  ]);
+  return fetchDesktopShareSources(
+    sources,
+    getThumbnail: rtc.desktopCapturer.getThumbnail,
+  );
 }
 
 /// 画面共有操作中の状態変化を通知するコールバック。
@@ -149,6 +192,7 @@ class VoiceScreenShareController {
     required void Function(String streamId) onLocalStreamStarted,
     required void Function(String streamId) onLocalStreamStopped,
     required void Function() onRebuildParticipants,
+    WhipPassthroughToggler? whipPassthroughToggler,
   }) : _tracksFactory = tracksFactory ?? _defaultScreenShareTracksFactory,
        _desktopSourcesFetcher =
            desktopSourcesFetcher ?? _defaultDesktopSourcesFetcher,
@@ -162,7 +206,9 @@ class VoiceScreenShareController {
        _onStateChanged = onStateChanged,
        _onLocalStreamStarted = onLocalStreamStarted,
        _onLocalStreamStopped = onLocalStreamStopped,
-       _onRebuildParticipants = onRebuildParticipants;
+       _onRebuildParticipants = onRebuildParticipants,
+       _whipPassthroughToggler =
+           whipPassthroughToggler ?? setWhipPassthroughEnabled;
 
   final ScreenShareTracksFactory _tracksFactory;
   final DesktopSourcesFetcher _desktopSourcesFetcher;
@@ -177,11 +223,30 @@ class VoiceScreenShareController {
   final void Function(String streamId) _onLocalStreamStarted;
   final void Function(String streamId) _onLocalStreamStopped;
   final void Function() _onRebuildParticipants;
+  final WhipPassthroughToggler _whipPassthroughToggler;
 
   lk.LocalVideoTrack? _track;
   lk.LocalTrackPublication<lk.LocalVideoTrack>? _publication;
   lk.LocalAudioTrack? _audioTrack;
   lk.LocalTrackPublication<lk.LocalAudioTrack>? _audioPublication;
+
+  /// 共有中の WHIP パススルーの映像コーデック（通常の共有・未共有なら null）。
+  WhipVideoCodec? _whipCodec;
+
+  /// libwebrtc のパススルーエンコーダーを有効にしているか。
+  bool _whipPassthroughOn = false;
+
+  /// パススルーの切り替え失敗を警告として 1 回だけ記録したか。
+  bool _warnedWhipPassthroughFailure = false;
+
+  late final WhipPublishMonitor _whipMonitor = WhipPublishMonitor(
+    room: _room,
+    generation: _generation,
+    isSharing: () => _track != null,
+    codec: () => _whipCodec,
+    trackCodec: () => _publication?.track?.codec,
+    stopShare: stop,
+  );
 
   /// 画面共有の開始・停止を直列化するための実行中 Future。
   Future<void>? _op;
@@ -337,18 +402,37 @@ class VoiceScreenShareController {
   /// 開始は接続済みのときだけ行い、未接続・再接続中なら何もしない（例外にしない）。
   /// 既に共有中・開始処理中でも何もしない。開始に失敗しても通話は切断せず、
   /// [VoiceScreenShareException] を投げて呼び出し側が通知できるようにする。
-  Future<void> start({required String sourceId, String? sourceName}) async {
-    if (_room() == null || !_isConnected()) {
-      return;
-    }
+  Future<void> start({required String sourceId, String? sourceName}) =>
+      _beginStartOp(
+        () => _startScreenShare(sourceId: sourceId, sourceName: sourceName),
+      );
+
+  /// WHIP（OBS 入力）で画面共有を開始する。
+  ///
+  /// 映像と音声（`screenShareAudio`）はエンコード済みリレー由来のトラックを
+  /// そのままパススルー配信する。開始条件（接続済み・未共有・非処理中）は
+  /// [start] と同じ。配信コーデックがサーバー側で書き換えられていた場合は、
+  /// 開始後の配信側検査で検知して共有を停止する。
+  Future<void> startWhip({
+    required WhipScreenShareSource source,
+    String? sourceName,
+  }) => _beginStartOp(
+    () => _startScreenShare(
+      sourceId: source.sourceId,
+      sourceName: sourceName,
+      whipCodec: source.codec,
+      whipAudio: source.hasAudio,
+    ),
+  );
+
+  Future<void> _beginStartOp(Future<void> Function() action) async {
+    if (_room() == null || !_isConnected()) return;
     // 共有中・開始処理中は連打とみなして無視する（停止は stop）。
     if (_track != null || _busy) return;
     _stopRequested = false;
     _busy = true;
     _onStateChanged(busy: true, clearSourceName: false);
-    await _runScreenShareOp(
-      () => _startScreenShare(sourceId: sourceId, sourceName: sourceName),
-    );
+    await _runScreenShareOp(action);
   }
 
   /// 画面共有を停止する。
@@ -396,9 +480,54 @@ class VoiceScreenShareController {
     }
   }
 
+  void _warnWhipPassthroughFailureOnce(Object? error) {
+    if (_warnedWhipPassthroughFailure) return;
+    _warnedWhipPassthroughFailure = true;
+    const message = 'WHIP パススルーエンコーダーの切り替えに失敗しました';
+    if (error == null) {
+      log('voice').warning(message);
+    } else {
+      log('voice').warning(message, error);
+    }
+  }
+
+  Future<void> _enableWhipPassthrough() async {
+    if (_whipPassthroughOn) return;
+    _whipPassthroughOn = true;
+    var ok = false;
+    try {
+      ok = await _whipPassthroughToggler(true);
+    } on Object catch (e) {
+      _warnWhipPassthroughFailureOnce(e);
+    }
+    if (!ok) {
+      // 失敗したまま有効扱いにせず、次の共有開始で再試行できるようにする。
+      _whipPassthroughOn = false;
+      _warnWhipPassthroughFailureOnce(null);
+      return;
+    }
+    if (!_whipPassthroughOn) {
+      // 有効化待ちの間に停止・退出された場合は無効へ戻す。
+      await _disableWhipPassthrough(force: true);
+    }
+  }
+
+  Future<void> _disableWhipPassthrough({bool force = false}) async {
+    if (!force && !_whipPassthroughOn) return;
+    _whipPassthroughOn = false;
+    try {
+      final ok = await _whipPassthroughToggler(false);
+      if (!ok) _warnWhipPassthroughFailureOnce(null);
+    } on Object catch (e) {
+      _warnWhipPassthroughFailureOnce(e);
+    }
+  }
+
   Future<void> _startScreenShare({
     required String sourceId,
     String? sourceName,
+    WhipVideoCodec? whipCodec,
+    bool whipAudio = false,
   }) async {
     if (_track != null) return;
     final room = _room();
@@ -415,6 +544,7 @@ class VoiceScreenShareController {
     final options = buildScreenShareCaptureOptions(
       _broadcastSettings(),
       sourceId: sourceId,
+      whipAudio: whipAudio,
     );
     List<lk.LocalTrack> tracks;
     try {
@@ -440,6 +570,7 @@ class VoiceScreenShareController {
       audioTrack: audioTrack,
       gen: gen,
       sourceName: sourceName,
+      whipCodec: whipCodec,
     );
   }
 
@@ -477,6 +608,7 @@ class VoiceScreenShareController {
     required lk.LocalAudioTrack? audioTrack,
     required int gen,
     String? sourceName,
+    WhipVideoCodec? whipCodec,
   }) async {
     var activeAudioTrack = audioTrack;
     // publish 前に OS 側でキャプチャが終了したか。
@@ -510,118 +642,154 @@ class VoiceScreenShareController {
         VoiceScreenShareErrorCode.unavailable,
       );
     }
-    lk.LocalTrackPublication<lk.LocalVideoTrack> publication;
+    final isWhip = whipCodec != null;
+    // パススルーエンコーダーはプロセスグローバルなので、WHIP の共有を開始する
+    // ときだけ有効にする。通常の H.264 配信はこの経路を通らない。
+    if (isWhip) await _enableWhipPassthrough();
+    var keepPassthrough = false;
     try {
-      publication = await local.publishVideoTrack(
-        video,
-        publishOptions: buildScreenSharePublishOptions(_broadcastSettings()),
-      );
-    } on Object catch (e) {
-      await discardTracks();
-      // 停止要求・退出・OS 側終了による中断ならエラー通知しない。
-      if (shouldAbort()) return;
-      throw VoiceScreenShareException(
-        VoiceScreenShareErrorCode.publishFailed,
-        e,
-      );
-    }
-    // publish 待ちの間にも停止要求・退出・OS 側終了が来る可能性がある。
-    if (shouldAbort()) {
+      lk.LocalTrackPublication<lk.LocalVideoTrack> publication;
       try {
-        await local.removePublishedTrack(publication.sid);
-      } on Object {
-        // 既に外れている。
-      }
-      await discardTracks();
-      return;
-    }
-    // 映像が公開できたときだけシステム音声を続けて公開する。音声だけ失敗しても
-    // 映像の共有は続け、共有 MediaStream を壊さないよう音声トラック本体だけを止める。
-    //
-    // `publishAudioTrack` は `track.isActive == false` のまま失敗すると内部で
-    // `track.stop()`（= `mediaStream.dispose()`）を呼んで映像のストリームまで壊すため、
-    // 先に `audio.start()` でアクティブ化してから publish する。
-    lk.LocalTrackPublication<lk.LocalAudioTrack>? audioPublication;
-    final audio = activeAudioTrack;
-    if (audio != null) {
-      try {
-        await audio.start();
-        audioPublication = await local.publishAudioTrack(
-          audio,
-          publishOptions: const lk.AudioPublishOptions(red: false),
+        publication = await local.publishVideoTrack(
+          video,
+          publishOptions: buildScreenSharePublishOptions(
+            _broadcastSettings(),
+            codec: whipCodec,
+          ),
         );
       } on Object catch (e) {
-        log('voice').warning('画面共有の音声トラックの publish に失敗しました', e);
-        await stopTrackKeepingSharedStream(audio, keepVideo: video);
-        activeAudioTrack = null;
+        await discardTracks();
+        // 停止要求・退出・OS 側終了による中断ならエラー通知しない。
+        if (shouldAbort()) return;
+        throw VoiceScreenShareException(
+          VoiceScreenShareErrorCode.publishFailed,
+          e,
+        );
       }
-    }
-    if (shouldAbort()) {
-      try {
-        await local.removePublishedTrack(publication.sid);
-      } on Object {
-        // 既に外れている。
+      // publish 待ちの間にも停止要求・退出・OS 側終了が来る可能性がある。
+      if (shouldAbort()) {
+        await _removePublishedTrackSafely(local, publication.sid);
+        await discardTracks();
+        return;
       }
-      if (audioPublication != null) {
+      // 映像が公開できたときだけシステム音声を続けて公開する。音声だけ失敗しても
+      // 映像の共有は続け、共有 MediaStream を壊さないよう音声トラック本体だけを止める。
+      //
+      // `publishAudioTrack` は `track.isActive == false` のまま失敗すると内部で
+      // `track.stop()`（= `mediaStream.dispose()`）を呼んで映像のストリームまで壊すため、
+      // 先に `audio.start()` でアクティブ化してから publish する。
+      lk.LocalTrackPublication<lk.LocalAudioTrack>? audioPublication;
+      final audio = activeAudioTrack;
+      if (audio != null) {
         try {
-          await local.removePublishedTrack(audioPublication.sid);
-        } on Object {
-          // 既に外れている。
+          await audio.start();
+          audioPublication = await local.publishAudioTrack(
+            audio,
+            publishOptions: const lk.AudioPublishOptions(red: false),
+          );
+        } on Object catch (e) {
+          log('voice').warning('画面共有の音声トラックの publish に失敗しました', e);
+          await stopTrackKeepingSharedStream(audio, keepVideo: video);
+          activeAudioTrack = null;
         }
       }
-      await discardTracks();
-      return;
+      if (shouldAbort()) {
+        await _removePublishedTrackSafely(local, publication.sid);
+        if (audioPublication != null) {
+          await _removePublishedTrackSafely(local, audioPublication.sid);
+        }
+        await discardTracks();
+        return;
+      }
+      // publish 待ちに OS 側で終了した場合（videoEnded）や停止要求・退出があった場合は、
+      // 直前の shouldAbort() で unpublish・破棄してここへ到達しない。ここから先は
+      // 共有状態を確定させるだけでよい。
+      _track = video;
+      _publication = publication;
+      _audioTrack = activeAudioTrack;
+      _audioPublication = audioPublication;
+      _sourceName = sourceName;
+      _whipCodec = whipCodec;
+      keepPassthrough = isWhip;
+      final localId = _localStreamId();
+      if (localId != null) _onLocalStreamStarted(localId);
+      // E2EE ルームでは自分の鍵インデックスを画面共有の送信側にも適用する。
+      if (_isE2ee()) await _applyOwnKeyIndex();
+      _onRebuildParticipants();
+      if (whipCodec != null) _whipMonitor.begin(gen);
+    } finally {
+      if (isWhip && !keepPassthrough) {
+        await _disableWhipPassthrough(force: true);
+      }
     }
-    // publish 待ちに OS 側で終了した場合（videoEnded）や停止要求・退出があった場合は、
-    // 直前の shouldAbort() で unpublish・破棄してここへ到達しない。ここから先は
-    // 共有状態を確定させるだけでよい。
-    _track = video;
-    _publication = publication;
-    _audioTrack = activeAudioTrack;
-    _audioPublication = audioPublication;
-    _sourceName = sourceName;
-    final localId = _localStreamId();
-    if (localId != null) _onLocalStreamStarted(localId);
-    // E2EE ルームでは自分の鍵インデックスを画面共有の送信側にも適用する。
-    if (_isE2ee()) await _applyOwnKeyIndex();
-    _onRebuildParticipants();
   }
 
-  Future<void> _stopScreenShare() async {
-    final gen = _generation();
-    // 先にフィールドを空にし、停止待ちの間に再開始・参照されないようにする。
+  // ---------------------------------------------------------------- WHIP 配信側検査
+
+  /// 共有中の WHIP 配信の統計を現在値へ更新する。
+  Future<WhipSendStats?> refreshSendStats() => _whipMonitor.refresh();
+
+  ({
+    lk.LocalVideoTrack? video,
+    lk.LocalAudioTrack? audio,
+    lk.LocalTrackPublication<lk.LocalVideoTrack>? videoPub,
+    lk.LocalTrackPublication<lk.LocalAudioTrack>? audioPub,
+    bool wasWhip,
+  })
+  _clearShareFields({required bool resolvePublications}) {
+    final wasWhip = _whipCodec != null || _whipPassthroughOn;
+    _whipMonitor.cancel();
     final track = _track;
     final audioTrack = _audioTrack;
-    final publication = track == null
-        ? _publication
-        : _resolveScreenSharePublication(track);
-    final audioPublication = audioTrack == null
-        ? _audioPublication
-        : _resolveScreenShareAudioPub(audioTrack);
+    final videoPub = resolvePublications && track != null
+        ? _resolveScreenSharePublication(track)
+        : _publication;
+    final audioPub = resolvePublications && audioTrack != null
+        ? _resolveScreenShareAudioPub(audioTrack)
+        : _audioPublication;
     _track = null;
     _publication = null;
     _audioTrack = null;
     _audioPublication = null;
     _sourceName = null;
+    _whipCodec = null;
+    return (
+      video: track,
+      audio: audioTrack,
+      videoPub: videoPub,
+      audioPub: audioPub,
+      wasWhip: wasWhip,
+    );
+  }
+
+  Future<void> _removePublishedTrackSafely(
+    lk.LocalParticipant local,
+    String sid,
+  ) async {
+    try {
+      await local.removePublishedTrack(sid);
+    } on Object {
+      // 既に外れている、または退出処理と競合した場合など。
+    }
+  }
+
+  Future<void> _stopScreenShare() async {
+    final gen = _generation();
+    final cleared = _clearShareFields(resolvePublications: true);
+    if (cleared.wasWhip) {
+      await _disableWhipPassthrough(force: _whipPassthroughOn);
+    }
     final local = _room()?.localParticipant;
     if (local != null) {
-      if (publication != null) {
-        try {
-          await local.removePublishedTrack(publication.sid);
-        } on Object {
-          // 退出処理と競合した場合など。
-        }
+      if (cleared.videoPub != null) {
+        await _removePublishedTrackSafely(local, cleared.videoPub!.sid);
       }
-      if (audioPublication != null) {
-        try {
-          await local.removePublishedTrack(audioPublication.sid);
-        } on Object {
-          // 退出処理と競合した場合など。
-        }
+      if (cleared.audioPub != null) {
+        await _removePublishedTrackSafely(local, cleared.audioPub!.sid);
       }
     }
-    await disposeLocalTrack(track);
-    await disposeLocalTrack(audioTrack);
+    await disposeLocalTrack(cleared.video);
+    await disposeLocalTrack(cleared.audio);
     // 退出→再参加→新しい共有の開始と競合した場合、古い停止処理で新しい共有の
     // 視聴・選択状態を消さない（トラックの解放は上で済ませてある）。
     if (gen != _generation()) return;
@@ -733,6 +901,9 @@ class VoiceScreenShareController {
   Future<void> applyEncoding(BroadcastSettings settings) async {
     final sender = _track?.sender;
     if (sender == null) return;
+    // WHIP パススルーは OBS のエンコーダーが送出を決めるため、配信設定の
+    // ビットレート・フレームレートは適用しない（applyEncoding は無視）。
+    if (_whipCodec != null) return;
     try {
       final params = sender.parameters;
       final encodings = params.encodings;
@@ -789,13 +960,11 @@ class VoiceScreenShareController {
   ({lk.LocalVideoTrack? video, lk.LocalAudioTrack? audio}) beginTeardown() {
     _stopRequested = true;
     _busy = false;
-    final video = _track;
-    final audio = _audioTrack;
-    _track = null;
-    _publication = null;
-    _audioTrack = null;
-    _audioPublication = null;
-    _sourceName = null;
-    return (video: video, audio: audio);
+    final cleared = _clearShareFields(resolvePublications: false);
+    if (cleared.wasWhip) {
+      // 退出・破棄では await できないため、同期的にフラグを落として切り替える。
+      unawaited(_disableWhipPassthrough(force: true));
+    }
+    return (video: cleared.video, audio: cleared.audio);
   }
 }

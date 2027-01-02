@@ -7,6 +7,7 @@
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'broadcast_settings.dart';
+import 'whip/whip_models.dart';
 
 /// [lk.ScreenShareCaptureOptions] に画面共有独自の制約（解像度上限・カーソル）を足したもの。
 ///
@@ -129,16 +130,63 @@ lk.VideoParameters _screenShareVideoParameters(
     lk.VideoParametersPresets.screenShareH2160FPS30,
 };
 
+/// エンコード済みリレーのソース ID の接頭辞 (flutter-webrtc 側と共通)。
+const String kWhipRelaySourcePrefix = 'whip-relay:';
+
+/// [sourceId] が WHIP のエンコード済みリレーのソース ID かどうか。
+bool isWhipRelaySourceId(String sourceId) =>
+    sourceId.startsWith(kWhipRelaySourcePrefix);
+
+/// WHIP パススルー配信のビットレート上限 (bps)。
+///
+/// ビットレートは OBS 側の設定に従うため、アプリからは制御しない。ここには
+/// 現実的な OBS の出力を大きく上回る値を置くだけでよい。
+///
+/// `RtpEncodingParameters.maxBitrate` を未指定にすると、libwebrtc は
+/// 960x540 を超える映像で既定の 2500 kbps を適用する
+/// (`EncoderStreamFactory::CreateDefaultVideoStreams`)。そのため「指定しない」
+/// ことは無制限を意味しない。
+///
+/// 一方、livekit_client 2.15.0 は画面共有だけ 1 Mbps のスタートビットレート
+/// 上限を免除し、初回オファーの SDP に `x-google-start-bitrate` として
+/// `round(maxBitrate * 0.9)` kbps を書き込む。30 Mbps では 27,000 kbps になり
+/// 初期の帯域推定を過大にするため、スライダーの上限
+/// (`kMaxScreenShareBitrateKbps` = 20 Mbps) に合わせてヒントがちょうど
+/// 20,000 kbps になる 22,222,000 bps にする
+/// (`round(22222 * 0.9) = 20000`)。一般的な OBS の出力は 20 Mbps 以下。
+const int kWhipPassthroughMaxBitrate = 22222000;
+
+/// WHIP パススルー配信に使うフレームレートの上限。
+///
+/// `VideoEncoding.maxFramerate` は必須で、パススルーではフレームレートを
+/// 制御しない。OBS 側が出す値を常に上回る大きな値を置き、フレームを
+/// 落とさないようにするだけでよい。
+const int kWhipPassthroughMaxFramerate = 240;
+
 /// [BroadcastSettings] から画面共有のキャプチャオプションを組み立てる。
 ///
 /// [captureScreenAudio] が非 null のときは設定値より優先して音声キャプチャの
 /// 有無を指定する（Wayland ネイティブポータルでは、選択後の音声トグルで
 /// 事前取得をやり直さずに済むよう常に音声付きで取得する）。
+///
+/// [whipAudio] は WHIP のリレーソースを使うときに音声を付けるかどうか。
+/// リレー由来のソースはキャプチャではなく転送なので、解像度上限・カーソル・
+/// フレームレートは付けられない (ネイティブ側でも無視される)。
 MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
   BroadcastSettings settings, {
   required String sourceId,
   bool? captureScreenAudio,
+  bool whipAudio = false,
 }) {
+  if (isWhipRelaySourceId(sourceId)) {
+    return MvScreenShareCaptureOptions(
+      sourceId: sourceId,
+      params: lk.VideoParametersPresets.screenShareH1080FPS30,
+      captureScreenAudio: whipAudio,
+      // 解像度上限はつけない (リレーはスケールできない)。
+      showCursor: false,
+    );
+  }
   final resolution = settings.screenShareResolution;
   return MvScreenShareCaptureOptions(
     sourceId: sourceId,
@@ -160,16 +208,31 @@ MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
 /// VP9 や H.264 を選ぶと再生できない視聴者向けに VP8 も並行してエンコードされる
 /// （エンコーダーが 2 つ動く）ため無効にする。
 /// サーバーが受け付けないコーデックは livekit_client が自動で受け付けるものに切り替える。
+///
+/// [codec] を渡すと WHIP のパススルー配信として組み立てる。ネゴシエートされた
+/// コーデックをそのまま指定し、バックアップコーデックを off、ビットレートと
+/// フレームレートは OBS の出力に任せるため実質無制限の値を置く。
+/// サイマルキャストと `maintainResolution` は通常の共有と同じ。
 lk.VideoPublishOptions buildScreenSharePublishOptions(
-  BroadcastSettings settings,
-) => lk.VideoPublishOptions(
-  simulcast: false,
-  videoCodec: settings.screenShareCodec.name,
-  backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
-  screenShareEncoding: lk.VideoEncoding(
-    maxBitrate:
-        clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) * 1000,
-    maxFramerate: clampScreenShareFps(settings.screenShareFps),
-  ),
-  degradationPreference: lk.DegradationPreference.maintainResolution,
-);
+  BroadcastSettings settings, {
+  WhipVideoCodec? codec,
+}) {
+  final isWhip = codec != null;
+  return lk.VideoPublishOptions(
+    simulcast: false,
+    videoCodec: isWhip ? codec.name : settings.screenShareCodec.name,
+    backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
+    screenShareEncoding: isWhip
+        ? const lk.VideoEncoding(
+            maxBitrate: kWhipPassthroughMaxBitrate,
+            maxFramerate: kWhipPassthroughMaxFramerate,
+          )
+        : lk.VideoEncoding(
+            maxBitrate:
+                clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) *
+                1000,
+            maxFramerate: clampScreenShareFps(settings.screenShareFps),
+          ),
+    degradationPreference: lk.DegradationPreference.maintainResolution,
+  );
+}

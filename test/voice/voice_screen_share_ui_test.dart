@@ -4,7 +4,9 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
@@ -20,12 +22,20 @@ import 'package:sardry/features/voice/ui/screen_share_picker_dialog.dart';
 import 'package:sardry/features/voice/ui/screen_share_settings_page.dart';
 import 'package:sardry/features/voice/ui/video_stream_tile.dart';
 import 'package:sardry/features/voice/ui/voice_room_view.dart';
+import 'package:sardry/features/voice/ui/whip_preview_view.dart';
+import 'package:sardry/features/voice/ui/whip_settings_section.dart';
+import 'package:sardry/features/voice/ui/whip_stats_section.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/features/voice/whip/whip_models.dart';
+import 'package:sardry/features/voice/whip/whip_providers.dart';
+import 'package:sardry/features/voice/whip/whip_session.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'whip_test_support.dart';
 
 class _MockClient extends Mock implements Client {}
 
@@ -88,6 +98,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     client = _MockClient();
     room = _MockRoom();
     controller = _MockVoiceController();
@@ -133,6 +144,7 @@ void main() {
     ).thenAnswer((_) async {});
     when(() => controller.listScreenShareSources())
         .thenAnswer((_) async => [monitor]);
+    when(() => controller.refreshWhipSendStats()).thenAnswer((_) async => null);
   });
 
   VoiceVideoStream localScreenShare() => const VoiceVideoStream(
@@ -182,6 +194,9 @@ void main() {
     bool screenShareUiSupported = true,
     bool cameraUiSupported = false,
     bool nativePicker = false,
+    bool whipPreviewEnabled = true,
+    WhipRuntime? whipRuntime,
+    Widget Function(WhipPreviewSource source)? whipPreviewBuilder,
     Size size = const Size(1200, 900),
   }) async {
     tester.view.physicalSize = size;
@@ -211,6 +226,17 @@ void main() {
         screenShareNativePreviewBuilderProvider.overrideWithValue(
           (_) => const SizedBox.shrink(),
         ),
+        whipInputSupportedProvider.overrideWith(
+          (ref) => Future.value(whipRuntime != null),
+        ),
+        whipPreviewEnabledProvider.overrideWith(
+          () => MutableWhipPreviewNotifier(whipPreviewEnabled),
+        ),
+        whipRuntimeProvider.overrideWith(
+          () => whipRuntime ?? FakeWhipRuntime(),
+        ),
+        if (whipPreviewBuilder != null)
+          whipPreviewBuilderProvider.overrideWithValue(whipPreviewBuilder),
       ],
     );
     addTearDown(container.dispose);
@@ -231,6 +257,7 @@ void main() {
     // 表示することがあるため、pumpAndSettle は使わない。
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump();
     return container;
   }
 
@@ -239,7 +266,11 @@ void main() {
     Size size = const Size(900, 1000),
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
     bool nativePicker = false,
+    bool whipSupported = false,
+    WhipRuntime? whipRuntime,
     Widget Function(lk.LocalVideoTrack track)? nativePreviewBuilder,
+    Widget Function(WhipPreviewSource source)? whipPreviewBuilder,
+    bool whipPreviewEnabled = true,
     ValueChanged<ScreenSharePickerResult?>? onResult,
   }) async {
     tester.view.physicalSize = size;
@@ -254,6 +285,15 @@ void main() {
           () => _FixedBroadcastSettingsNotifier(broadcastSettings),
         ),
         voiceScreenShareNativePickerProvider.overrideWithValue(nativePicker),
+        if (whipSupported)
+          whipInputSupportedProvider.overrideWith((ref) => Future.value(true)),
+        if (whipRuntime != null)
+          whipRuntimeProvider.overrideWith(() => whipRuntime),
+        whipPreviewEnabledProvider.overrideWith(
+          () => MutableWhipPreviewNotifier(whipPreviewEnabled),
+        ),
+        if (whipPreviewBuilder != null)
+          whipPreviewBuilderProvider.overrideWithValue(whipPreviewBuilder),
       ],
     );
     addTearDown(container.dispose);
@@ -297,6 +337,8 @@ void main() {
     BroadcastSettings initial = const BroadcastSettings(),
     Size size = const Size(1000, 900),
     bool directScreenSharePage = false,
+    bool whipSupported = false,
+    WhipRuntime? whipRuntime,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -316,10 +358,17 @@ void main() {
         voiceScreenShareUiSupportedProvider.overrideWithValue(
           screenShareUiSupported,
         ),
+        if (whipSupported)
+          whipInputSupportedProvider.overrideWith((ref) => Future.value(true)),
+        if (whipRuntime != null)
+          whipRuntimeProvider.overrideWith(() => whipRuntime),
       ],
     );
     addTearDown(container.dispose);
 
+    final page = directScreenSharePage
+        ? const Scaffold(body: ScreenShareSettingsPage())
+        : const SettingsPage();
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -327,13 +376,69 @@ void main() {
           locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: directScreenSharePage
-              ? const Scaffold(body: ScreenShareSettingsPage())
-              : const SettingsPage(),
+          home: page,
         ),
       ),
     );
     await tester.pumpAndSettle();
+    return container;
+  }
+
+  /// WHIP 単体 Widget (`WhipSettingsSection` / `WhipStatsSection` / `WhipPreviewView`) を直接マウントする。
+  Future<ProviderContainer> pumpWhipWidget(
+    WidgetTester tester, {
+    required Widget child,
+    WhipRuntime? whipRuntime,
+    bool whipPreviewEnabled = true,
+    Widget Function(WhipPreviewSource source)? whipPreviewBuilder,
+    ValueNotifier<bool>? tickerEnabled,
+    bool settle = true,
+  }) async {
+    tester.view.physicalSize = const Size(900, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer(
+      overrides: [
+        voiceControllerProvider.overrideWithValue(controller),
+        whipRuntimeProvider.overrideWith(
+          () => whipRuntime ?? FakeWhipRuntime(),
+        ),
+        whipPreviewEnabledProvider.overrideWith(
+          () => MutableWhipPreviewNotifier(whipPreviewEnabled),
+        ),
+        if (whipPreviewBuilder != null)
+          whipPreviewBuilderProvider.overrideWithValue(whipPreviewBuilder),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final body = Scaffold(body: SingleChildScrollView(child: child));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
+          locale: const Locale('ja'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: tickerEnabled == null
+              ? body
+              : ValueListenableBuilder<bool>(
+                  valueListenable: tickerEnabled,
+                  builder: (_, enabled, _) =>
+                      TickerMode(enabled: enabled, child: body),
+                ),
+        ),
+      ),
+    );
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     return container;
   }
 
@@ -1751,6 +1856,467 @@ void main() {
       expect(find.byType(ScreenShareSettingsPage), findsOneWidget);
       expect(find.text(l10n.voiceScreenShareSettingsTitle), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('WHIP プレビューと通話タイル配線', () {
+    const whipShare = WhipRuntimeState(
+      shareActive: true,
+      previewSource: WhipPreviewSource(trackId: 'track-video'),
+    );
+    Widget marker(WhipPreviewSource source) =>
+        SizedBox(key: ValueKey('whipPreviewMarker:${source.trackId}'));
+
+    testWidgets('WhipPreviewView は待機・描画・設定オフと参照カウント取得/解放を切り替える', (
+      tester,
+    ) async {
+      final runtime = FakeWhipRuntime(
+        initial: const WhipRuntimeState(shareActive: true),
+      );
+      await pumpWhipWidget(
+        tester,
+        child: const SizedBox(height: 200, child: WhipPreviewView()),
+        whipRuntime: runtime,
+        whipPreviewBuilder: marker,
+      );
+      expect(find.text(l10n.voiceWhipPreviewWaiting), findsOneWidget);
+      expect(runtime.previewAcquires, 0);
+
+      runtime.pushState(whipShare);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('whipPreviewMarker:track-video')),
+        findsOneWidget,
+      );
+      expect(runtime.previewAcquires, 1);
+
+      // 破棄で参照カウントを解放する。
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(runtime.previewReleases, 1);
+
+      // プレビュー設定オフならオーナー登録しない。
+      final offRuntime = FakeWhipRuntime(initial: whipShare);
+      await pumpWhipWidget(
+        tester,
+        child: const SizedBox(height: 200, child: WhipPreviewView()),
+        whipRuntime: offRuntime,
+        whipPreviewBuilder: marker,
+        whipPreviewEnabled: false,
+      );
+      expect(find.text(l10n.voiceWhipPreviewOff), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('whipPreviewMarker:track-video')),
+        findsNothing,
+      );
+      expect(offRuntime.previewAcquires, 0);
+    });
+
+    testWidgets('通話画面では WHIP 共有タイルのみプレビューを使い、カメラや通常共有は従来どおり', (tester) async {
+      final runtime = FakeWhipRuntime(initial: whipShare);
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          cameraEnabled: true,
+          screenShareEnabled: true,
+          streams: [localScreenShare(), localCamera()],
+          watched: {localScreenShareId, localCameraId},
+        ),
+        whipRuntime: runtime,
+        whipPreviewBuilder: marker,
+      );
+
+      expect(find.byType(WhipPreviewView), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey(localScreenShareId)),
+          matching: find.byKey(const ValueKey('whipPreviewMarker:track-video')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey(localCameraId)),
+          matching: find.byType(WhipPreviewView),
+        ),
+        findsNothing,
+      );
+
+      // 非 WHIP 共有タイルには WhipPreviewView を使わない。
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          screenShareEnabled: true,
+          streams: [localScreenShare()],
+          watched: {localScreenShareId},
+        ),
+        whipPreviewBuilder: marker,
+      );
+      expect(find.byType(WhipPreviewView), findsNothing);
+    });
+  });
+
+  group('画面共有ピッカー (OBS WHIP タブ)', () {
+    FilledButton startButton(WidgetTester tester) =>
+        tester.widget<FilledButton>(
+          find.byKey(const Key('screenSharePicker.startButton')),
+        );
+
+    testWidgets('非対応ならタブを出さず、対応時は開閉・配信中開始・ハンドオフ・プレビュー解放が動く', (tester) async {
+      await pumpPicker(tester);
+      expect(find.byKey(const Key('screenSharePicker.tabWhip')), findsNothing);
+      await tester.tap(find.byKey(const Key('screenSharePicker.cancelButton')));
+      await tester.pumpAndSettle();
+
+      ScreenSharePickerResult? result;
+      final runtime = FakeWhipRuntime();
+      await pumpPicker(
+        tester,
+        whipSupported: true,
+        whipRuntime: runtime,
+        whipPreviewBuilder: (s) =>
+            SizedBox(key: ValueKey('whipPreviewMarker:${s.trackId}')),
+        onResult: (r) => result = r,
+      );
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+      expect(runtime.opened, 1);
+      expect(startButton(tester).onPressed, isNull);
+
+      // 別タブへ戻ると closeTab が呼ばれる。
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabScreen')));
+      await tester.pumpAndSettle();
+      expect(runtime.closed, 1);
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+      expect(runtime.opened, 2);
+
+      // 配信中になるとプレビューと状態が表示され、統計やキーフレームボタンは出ない。
+      runtime.pushState(
+        const WhipRuntimeState(
+          server: WhipServerListening(kDefaultWhipPort),
+          session: WhipStateStreaming(
+            width: 1920,
+            height: 1080,
+            codec: WhipVideoCodec.h264,
+            hasAudio: true,
+          ),
+          previewSource: WhipPreviewSource(trackId: 'track-video'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(l10n.voiceWhipStreaming), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatFrames), findsNothing);
+      expect(
+        find.byKey(const Key('screenShareWhip.requestKeyFrameButton')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('whipPreviewMarker:track-video')),
+        findsOneWidget,
+      );
+      expect(runtime.previewAcquires, 1);
+      expect(startButton(tester).onPressed, isNotNull);
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.startButton')));
+      await tester.pumpAndSettle();
+      expect(result?.whip, isTrue);
+      expect(result?.source, isNull);
+      expect(runtime.handoffs, 1);
+      expect(runtime.previewReleases, 1);
+    });
+
+    testWidgets('Wayland ネイティブポータルでは WHIP タブと画面選択を往復でき、リロードボタンを出さない', (
+      tester,
+    ) async {
+      final runtime = FakeWhipRuntime();
+      await pumpPicker(
+        tester,
+        nativePicker: true,
+        whipSupported: true,
+        whipRuntime: runtime,
+      );
+      expect(
+        find.byKey(const Key('screenSharePicker.nativePickerHint')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('screenSharePicker.tabWindow')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('screenSharePicker.reloadButton')),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+      expect(runtime.opened, 1);
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabScreen')));
+      await tester.pumpAndSettle();
+      expect(runtime.closed, 1);
+      expect(
+        find.byKey(const Key('screenSharePicker.nativePickerHint')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('WHIP 設定節と統計カード (直接マウント + 表示条件)', () {
+    testWidgets('WhipSettingsSection はトークン伏せ字・表示切替・再生成・ポート保存・プレビュートグルを操作できる', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({'voice_whip.port.v1': 3456});
+      final container = await pumpWhipWidget(
+        tester,
+        child: const WhipSettingsSection(),
+      );
+      final config = await container.read(whipConfigProvider.future);
+      expect(config.port, 3456);
+      expect(find.text('http://127.0.0.1:3456/whip'), findsOneWidget);
+
+      // 既定はマスク表示、表示ボタンで切り替え、再生成すると再びマスクされる。
+      expect(find.text(config.token), findsNothing);
+      expect(find.text('••••••••••••'), findsOneWidget);
+      final reveal = find.byKey(
+        const Key('screenShareSettings.whipToggleTokenVisibility'),
+      );
+      await tester.tap(reveal);
+      await tester.pump();
+      expect(find.text(config.token), findsOneWidget);
+
+      // 非既定ポートのまま保存しても上書きされず、変更すれば更新される。
+      await tester.tap(
+        find.byKey(const Key('screenShareSettings.whipPortSave')),
+      );
+      await tester.pumpAndSettle();
+      expect((await container.read(whipConfigProvider.future)).port, 3456);
+
+      await tester.enterText(
+        find.byKey(const Key('screenShareSettings.whipPortField')),
+        '4567',
+      );
+      await tester.tap(
+        find.byKey(const Key('screenShareSettings.whipPortSave')),
+      );
+      await tester.pumpAndSettle();
+      expect((await container.read(whipConfigProvider.future)).port, 4567);
+      expect(find.text('http://127.0.0.1:4567/whip'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const Key('screenShareSettings.whipRegenerateToken')),
+      );
+      await tester.pumpAndSettle();
+      final regenerated = await container.read(whipConfigProvider.future);
+      expect(regenerated.token, isNot(config.token));
+      expect(find.text(regenerated.token), findsNothing);
+
+      // プレビュートグル操作で設定が反転する。
+      final toggle = find.descendant(
+        of: find.byKey(const Key('screenShareSettings.whipPreviewToggle')),
+        matching: find.byType(Switch),
+      );
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(await container.read(whipPreviewEnabledProvider.future), isFalse);
+    });
+
+    testWidgets('トークンをコピーすると一定時間後にクリップボードから自動消去される', (tester) async {
+      String? clipboardText;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboardText =
+              (call.arguments as Map<dynamic, dynamic>)['text'] as String?;
+          return null;
+        }
+        if (call.method == 'Clipboard.getData') {
+          return <String, dynamic>{'text': clipboardText};
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final container = await pumpWhipWidget(
+        tester,
+        child: const WhipSettingsSection(),
+      );
+      final config = await container.read(whipConfigProvider.future);
+      await tester.tap(
+        find.byKey(const Key('screenShareSettings.whipCopyToken')),
+      );
+      await tester.pump();
+      expect(clipboardText, config.token);
+      await tester.pump(kWhipTokenClipboardClearDelay);
+      await tester.pump();
+      expect(clipboardText, '');
+    });
+
+    testWidgets('WhipStatsSection は待機時・統計表示・配信統計欠落・キーフレーム要求を正しく描画する', (
+      tester,
+    ) async {
+      final runtime = FakeWhipRuntime();
+      await pumpWhipWidget(
+        tester,
+        child: const WhipStatsSection(),
+        whipRuntime: runtime,
+      );
+      // 待機時は voiceWhipIdle が重複描画されない。
+      expect(find.text(l10n.voiceWhipIdle), findsOneWidget);
+
+      // 配信中: 受信・配信統計・ドロップ警告・キーフレーム要求ボタン。
+      runtime.stats = const WhipRelayStats(
+        frames: 120,
+        keyFrames: 4,
+        dropped: 7,
+      );
+      when(() => controller.refreshWhipSendStats()).thenAnswer(
+        (_) async => const WhipSendStats(
+          codecMime: 'video/H264',
+          encoderImplementation: 'PassthroughH264',
+          framesSent: 80,
+          framesPerSecond: 20.5,
+          pliCount: 3,
+          firCount: 1,
+          nackCount: 12,
+          retransmittedPacketsSent: 5,
+          hugeFramesSent: 2,
+          targetBitrate: 9000000,
+        ),
+      );
+      runtime.pushState(
+        const WhipRuntimeState(
+          server: WhipServerListening(kDefaultWhipPort),
+          session: WhipStateStreaming(
+            width: 1920,
+            height: 1080,
+            codec: WhipVideoCodec.h264,
+            hasAudio: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('PassthroughH264'), findsOneWidget);
+      expect(find.text('9.0 Mbps'), findsOneWidget);
+      expect(
+        find.byKey(const Key('screenShareSettings.whipDroppedWarning')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const Key('screenShareSettings.whipRequestKeyFrameButton')),
+      );
+      await tester.pump();
+      expect(runtime.keyFrameRequests, 1);
+
+      // 配信側統計が取れないときは補足を表示する。
+      when(() => controller.refreshWhipSendStats())
+          .thenAnswer((_) async => null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(
+        find.byKey(const Key('screenShareSettings.whipSendStatsMissing')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('WhipStatsSection は TickerMode 無効・バックグラウンドでポーリングを止め、復帰で再開する', (
+      tester,
+    ) async {
+      final runtime = FakeWhipRuntime(
+        initial: const WhipRuntimeState(
+          server: WhipServerListening(kDefaultWhipPort),
+          session: WhipStateStreaming(
+            width: 1920,
+            height: 1080,
+            codec: WhipVideoCodec.h264,
+            hasAudio: true,
+          ),
+        ),
+      );
+      runtime.stats = const WhipRelayStats(frames: 120, keyFrames: 4);
+      var calls = 0;
+      when(() => controller.refreshWhipSendStats()).thenAnswer((_) async {
+        calls++;
+        return null;
+      });
+      final ticker = ValueNotifier<bool>(true);
+      addTearDown(ticker.dispose);
+      await pumpWhipWidget(
+        tester,
+        child: const WhipStatsSection(),
+        whipRuntime: runtime,
+        tickerEnabled: ticker,
+        settle: false,
+      );
+      expect(calls, greaterThan(0));
+
+      ticker.value = false;
+      await tester.pump();
+      final tickerPaused = calls;
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls, tickerPaused);
+
+      ticker.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(calls, greaterThan(tickerPaused));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      final bgPaused = calls;
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls, bgPaused);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(calls, greaterThan(bgPaused));
+    });
+
+    testWidgets('ScreenShareSettingsPage は WHIP 対応可否に応じて設定節と統計節を出し分ける', (
+      tester,
+    ) async {
+      await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+        directScreenSharePage: true,
+      );
+      expect(
+        find.byKey(const Key('screenShareSettings.whipSection')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('screenShareSettings.whipStatsSection')),
+        findsNothing,
+      );
+
+      await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+        directScreenSharePage: true,
+        whipSupported: true,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('screenShareSettings.whipStatsSection')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.byKey(const Key('screenShareSettings.whipSection')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('screenShareSettings.whipStatsSection')),
+        findsOneWidget,
+      );
     });
   });
 }

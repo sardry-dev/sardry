@@ -1999,6 +1999,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to publish screen share';
 
   @override
+  String get voiceErrorScreenShareCodecUnsupported =>
+      'The streaming server does not allow that video codec, so it could not be relayed as-is';
+
+  @override
+  String get voiceErrorScreenSharePeerDisconnected => 'OBS stopped streaming';
+
+  @override
   String get voiceScreenSharePickerTitle => 'Share screen';
 
   @override
@@ -2128,6 +2135,198 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get voiceScreenShareCodecNote =>
       'VP9 for better image quality, or H.264 for compatibility';
+
+  @override
+  String get voiceWhipTab => 'OBS (WHIP)';
+
+  @override
+  String get voiceWhipIdle => 'Waiting for OBS to start streaming';
+
+  @override
+  String get voiceWhipConnecting => 'Connecting to OBS';
+
+  @override
+  String get voiceWhipConnected => 'Connected. Waiting for the first keyframe';
+
+  @override
+  String get voiceWhipStreaming => 'Receiving video from OBS';
+
+  @override
+  String get voiceWhipStatResolution => 'Resolution';
+
+  @override
+  String get voiceWhipStatFrames => 'Received frames';
+
+  @override
+  String get voiceWhipStatKeyFrames => 'Keyframes';
+
+  @override
+  String get voiceWhipStatCodec => 'Codec';
+
+  @override
+  String get voiceWhipStatAudio => 'Audio';
+
+  @override
+  String get voiceWhipStatSendCodec => 'Publish codec';
+
+  @override
+  String get voiceWhipStatSendEncoder => 'Publish encoder';
+
+  @override
+  String get voiceWhipStatSendFrames => 'Sent frames';
+
+  @override
+  String get voiceWhipStatSendFps => 'Publish FPS';
+
+  @override
+  String get voiceWhipStatSendGap => 'Unsent frames';
+
+  @override
+  String get voiceWhipStatSendPli => 'PLI received';
+
+  @override
+  String get voiceWhipStatSendFir => 'FIR received';
+
+  @override
+  String get voiceWhipStatSendNack => 'NACK received';
+
+  @override
+  String get voiceWhipStatSendRetx => 'Retransmitted packets';
+
+  @override
+  String get voiceWhipStatSendHugeFrames => 'Huge frames';
+
+  @override
+  String get voiceWhipStatSendTargetBitrate => 'Target bitrate';
+
+  @override
+  String get voiceWhipSendStatsMissing =>
+      'Publish-side statistics are unavailable (sharing has not started or is stopping)';
+
+  @override
+  String get voiceWhipAudioYes => 'Yes';
+
+  @override
+  String get voiceWhipAudioNo => 'No';
+
+  @override
+  String get voiceWhipNoAudioNote =>
+      'Sharing without audio (OBS is not sending audio or the audio relay could not be created)';
+
+  @override
+  String get voiceWhipRequestKeyFrame => 'Request keyframe';
+
+  @override
+  String voiceWhipDroppedWarning(int dropped) {
+    return 'The relay dropped $dropped frames';
+  }
+
+  @override
+  String get voiceWhipEndedStopped => 'OBS input stopped';
+
+  @override
+  String get voiceWhipEndedConnectionFailed => 'Connection to OBS was lost';
+
+  @override
+  String get voiceWhipEndedSetupFailed =>
+      'Failed to establish a session with OBS';
+
+  @override
+  String get voiceWhipEndedInactive => 'OBS input stopped sending for a while';
+
+  @override
+  String voiceWhipErrorPortInUse(int port) {
+    return 'Port $port is already in use';
+  }
+
+  @override
+  String get voiceWhipSettingsTitle => 'OBS input (WHIP)';
+
+  @override
+  String get voiceWhipSettingsDescription =>
+      'Receive OBS WHIP streams and relay them as screen sharing without re-encoding';
+
+  @override
+  String get voiceWhipUrlTitle => 'WHIP URL';
+
+  @override
+  String get voiceWhipUrlCopyTooltip => 'Copy WHIP URL';
+
+  @override
+  String get voiceWhipUrlCopied => 'WHIP URL copied';
+
+  @override
+  String get voiceWhipTokenTitle => 'Bearer token';
+
+  @override
+  String get voiceWhipTokenCopyTooltip => 'Copy token';
+
+  @override
+  String get voiceWhipTokenRegenerate => 'Regenerate token';
+
+  @override
+  String get voiceWhipTokenRegenerateNote =>
+      'After regenerating, paste the new token into OBS as well';
+
+  @override
+  String get voiceWhipTokenCopied => 'Token copied';
+
+  @override
+  String get voiceWhipTokenShow => 'Show token';
+
+  @override
+  String get voiceWhipTokenHide => 'Hide token';
+
+  @override
+  String get voiceWhipPortTitle => 'Port';
+
+  @override
+  String get voiceWhipPortSave => 'Save port';
+
+  @override
+  String voiceWhipListening(int port) {
+    return 'Listening on 127.0.0.1:$port';
+  }
+
+  @override
+  String get voiceWhipNotListening =>
+      'WHIP server is not listening. It listens only while the OBS (WHIP) tab is open during a call';
+
+  @override
+  String get voiceWhipRecommendedTitle => 'Recommended OBS settings';
+
+  @override
+  String get voiceWhipRecommendedBody =>
+      'Service: WHIP / Video: H.264 (CBR, keyframe interval 1–2 s, bitrate and frame rate per OBS) / Audio: Opus';
+
+  @override
+  String get voiceWhipPreviewTitle => 'OBS input preview';
+
+  @override
+  String get voiceWhipPreviewSub =>
+      'Show the received video while waiting for OBS and on your own tile while sharing. Decoding uses CPU while displayed';
+
+  @override
+  String get voiceWhipPreviewOff => 'Preview is turned off in settings';
+
+  @override
+  String get voiceWhipPreviewWaiting => 'Waiting for OBS to stream';
+
+  @override
+  String get voiceWhipPreviewStarting => 'Waiting for the first frame';
+
+  @override
+  String get voiceWhipPreviewFailed => 'Could not start the preview';
+
+  @override
+  String get voiceWhipStatsTitle => 'Statistics';
+
+  @override
+  String get voiceWhipStatsDescription =>
+      'Reloads receive and publish counters periodically during a WHIP session';
+
+  @override
+  String get voiceWhipNoStats => 'No statistics yet';
 
   @override
   String get voicePttShortcut => 'PTT shortcut';

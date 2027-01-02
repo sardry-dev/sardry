@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -27,6 +28,8 @@ import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/features/voice/whip/whip_providers.dart';
+import 'package:sardry/features/voice/whip/whip_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/attachment_cache_test_helpers.dart';
@@ -39,6 +42,18 @@ _SpaceOrderMockRoom _spaceOrderRoom(String id) {
   when(() => room.id).thenReturn(RoomId(id));
   when(() => room.roomAccountData).thenReturn(const {});
   return room;
+}
+
+class _TestWhipRuntime extends WhipRuntime {
+  _TestWhipRuntime(this.onBuild);
+
+  final void Function() onBuild;
+
+  @override
+  WhipRuntimeState build() {
+    onBuild();
+    return const WhipRuntimeState();
+  }
 }
 
 void main() {
@@ -148,6 +163,51 @@ void main() {
     expect(identical(firstVoice, secondVoice), isFalse);
     expect(voiceCreated, 2);
     verify(() => firstVoice.dispose()).called(1);
+  });
+
+  test('resetSessionProviders が WHIP トークンを作り直し、未使用時は新規作成しない', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    // WHIP 未使用 (保存済みトークンなし) ならキーストアへ新規作成しない。
+    final unused = ProviderContainer();
+    addTearDown(unused.dispose);
+    await resetSessionProviders(unused);
+    expect(
+      await const FlutterSecureStorage().read(
+        key: 'sardry.voice_whip.token.v1',
+      ),
+      isNull,
+    );
+
+    // 読み込み済み (または保存済み) トークンはログアウトで作り直す。
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final before = await container.read(whipConfigProvider.future);
+    await resetSessionProviders(container);
+    final after = await container.read(whipConfigProvider.future);
+    expect(after.token, isNot(before.token));
+    expect((await WhipSettingsStore().load()).token, after.token);
+  });
+
+  test('resetSessionProviders が WHIP ランタイムを破棄して作り直す', () async {
+    SharedPreferences.setMockInitialValues({});
+    var builds = 0;
+    final container = ProviderContainer(
+      overrides: [
+        whipRuntimeProvider.overrideWith(
+          () => _TestWhipRuntime(() => builds++),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final sub = container.listen(whipRuntimeProvider, (_, _) {});
+    addTearDown(sub.close);
+    expect(builds, 1);
+
+    await resetSessionProviders(container);
+    await pumpEventQueue();
+    expect(container.read(whipRuntimeProvider.notifier), isA<WhipRuntime>());
+    expect(builds, 2);
   });
 
   test('resetSessionProviders が保存した画面位置を消し、次の操作から保存を再開する', () async {

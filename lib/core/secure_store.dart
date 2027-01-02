@@ -49,24 +49,40 @@ class SecureStore {
     }
   }
 
-  /// キーストアが使えない環境（libsecret のデーモンがない Linux など）では
-  /// 例外を握りつぶして null を返す。SDK は DB 側の値を使う。
-  Future<String?> read(String key) async {
-    if (!_available) return null;
+  /// キーストアが使える状態か (probe の結果)。
+  bool get isAvailable => _available;
+
+  /// 読み込みが成功したかと値を返す。
+  ///
+  /// `ok == false` はキーストアが使えないか読み込みに失敗したことを表し、
+  /// 「キーが存在しない (`ok == true, value == null`)」と区別できる。
+  Future<({bool ok, String? value})> readChecked(String key) async {
+    if (!_available) return (ok: false, value: null);
     try {
-      return await _storage.read(key: '$_prefix$key');
+      return (ok: true, value: await _storage.read(key: '$_prefix$key'));
     } catch (e) {
       _warn('read', e);
-      return null;
+      return (ok: false, value: null);
     }
   }
 
+  /// キーストアが使えない環境（libsecret のデーモンがない Linux など）では
+  /// 例外を握りつぶして null を返す。SDK は DB 側の値を使う。
+  Future<String?> read(String key) async => (await readChecked(key)).value;
+
   Future<void> write(String key, String value) async {
-    if (!_available) return;
+    await writeChecked(key, value);
+  }
+
+  /// 書き込みが成功したかを返す。キーストアが使えない場合は false。
+  Future<bool> writeChecked(String key, String value) async {
+    if (!_available) return false;
     try {
       await _storage.write(key: '$_prefix$key', value: value);
+      return true;
     } catch (e) {
       _warn('write', e);
+      return false;
     }
   }
 

@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
@@ -11,10 +12,12 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/controller/voice_screen_share_controller.dart';
 import 'package:sardry/features/voice/screen_share_options.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
 import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/whip/whip_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeDb extends Fake implements DatabaseApi {}
@@ -62,6 +65,24 @@ class _FakeMediaStreamTrack extends Fake implements rtc.MediaStreamTrack {
 }
 
 /// 共有ストリーム判定（id 比較）に使うフェイク。
+class _FakeDesktopCapturerSource extends Fake
+    implements rtc.DesktopCapturerSource {
+  _FakeDesktopCapturerSource({
+    required this.id,
+    required this.name,
+    required this.type,
+  });
+
+  @override
+  final String id;
+
+  @override
+  final String name;
+
+  @override
+  final rtc.SourceType type;
+}
+
 class _FakeMediaStream extends Fake implements rtc.MediaStream {
   _FakeMediaStream(this._id);
 
@@ -69,6 +90,20 @@ class _FakeMediaStream extends Fake implements rtc.MediaStream {
 
   @override
   String get id => _id;
+}
+
+/// WHIP（OBS 入力）の共有ソースのフェイク。
+class _FakeWhipSource implements WhipScreenShareSource {
+  _FakeWhipSource({this.hasAudio = true});
+
+  @override
+  String get sourceId => 'whip-relay:42';
+
+  @override
+  WhipVideoCodec get codec => WhipVideoCodec.h264;
+
+  @override
+  final bool hasAudio;
 }
 
 void main() {
@@ -192,11 +227,13 @@ void main() {
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
     required ScreenShareTracksFactory tracksFactory,
     DesktopSourcesFetcher? sourcesFetcher,
+    WhipPassthroughToggler? whipPassthroughToggler,
   }) => VoiceController(
     client,
     broadcastSettings: broadcastSettings,
     screenShareTracksFactory: tracksFactory,
     desktopSourcesFetcher: sourcesFetcher,
+    whipPassthroughToggler: whipPassthroughToggler ?? (_) async => true,
   );
 
   final localStreamId = '@me:example.org|DEV0|screenShare';
@@ -1034,6 +1071,62 @@ void main() {
       expect(await vc.listScreenShareSources(), sources);
     });
 
+    test('サムネイルは 1 件ずつ順次取得し、失敗したソースは null にする', () async {
+      final desktopSources = [
+        _FakeDesktopCapturerSource(
+          id: 'screen:1',
+          name: 'モニター 1',
+          type: rtc.SourceType.Screen,
+        ),
+        _FakeDesktopCapturerSource(
+          id: 'window:1',
+          name: 'ターミナル',
+          type: rtc.SourceType.Window,
+        ),
+        _FakeDesktopCapturerSource(
+          id: 'window:2',
+          name: '失敗するウィンドウ',
+          type: rtc.SourceType.Window,
+        ),
+      ];
+      final screenThumbnail = Uint8List.fromList([1, 2, 3]);
+      final windowThumbnail = Uint8List.fromList([4, 5]);
+      final thumbnails = {
+        'screen:1': screenThumbnail,
+        'window:1': windowThumbnail,
+      };
+      var active = 0;
+      var maxActive = 0;
+      final started = <String>[];
+
+      final result = await fetchDesktopShareSources(
+        desktopSources,
+        getThumbnail: (source) async {
+          active++;
+          if (active > maxActive) maxActive = active;
+          started.add(source.id);
+          try {
+            await Future<void>.delayed(Duration.zero);
+            final thumbnail = thumbnails[source.id];
+            if (thumbnail == null) throw StateError('thumbnail failed');
+            return thumbnail;
+          } finally {
+            active--;
+          }
+        },
+      );
+
+      expect(maxActive, 1);
+      expect(started, ['screen:1', 'window:1', 'window:2']);
+      expect(result.map((s) => s.id), ['screen:1', 'window:1', 'window:2']);
+      expect(result[0].isWindow, isFalse);
+      expect(result[0].thumbnail, same(screenThumbnail));
+      expect(result[1].isWindow, isTrue);
+      expect(result[1].thumbnail, same(windowThumbnail));
+      expect(result[2].isWindow, isTrue);
+      expect(result[2].thumbnail, isNull);
+    });
+
     test('取得に失敗したら unavailable の例外にする', () async {
       final vc = createController(
         tracksFactory: (_) async => const [],
@@ -1511,5 +1604,246 @@ void main() {
         expect(videoMediaTrack.stopCount, 0);
       },
     );
+  });
+
+  group('WHIP（OBS 入力）での共有', () {
+    test('パススルーで映像と音声公開し、音声リレー中は screenShareAudio も配信する', () async {
+      final video = screenShareVideoTrack();
+      final audio = screenShareAudioTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final audioPub = audioPublication('TR_WA', track: audio);
+      MvScreenShareCaptureOptions? captured;
+
+      final vc = createController(
+        tracksFactory: (options) async {
+          captured = options;
+          return [video, audio];
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+      stubPublishAudio(audioPub);
+
+      await vc.startWhipScreenShare(
+        _FakeWhipSource(hasAudio: true),
+        sourceName: 'OBS (WHIP)',
+      );
+
+      // リレー由来のソース。解像度上限は付けず、音声はリレーから取る。
+      expect(captured, isNotNull);
+      expect(captured!.sourceId, 'whip-relay:42');
+      expect(captured!.captureScreenAudio, isTrue);
+      expect(captured!.maxWidth, isNull);
+      expect(captured!.maxHeight, isNull);
+
+      final published = verify(
+        () => participant.publishVideoTrack(
+          captureAny(),
+          publishOptions: captureAny(named: 'publishOptions'),
+        ),
+      ).captured;
+      final options = published[1] as lk.VideoPublishOptions;
+      expect(options.videoCodec, 'h264');
+      expect(options.backupVideoCodec.enabled, isFalse);
+      expect(options.simulcast, isFalse);
+      // OBS の設定に従うため、アプリのスライダー上限は使わない。
+      expect(
+        options.screenShareEncoding!.maxBitrate,
+        kWhipPassthroughMaxBitrate,
+      );
+
+      verify(() => audio.start()).called(1);
+      verify(
+        () => participant.publishAudioTrack(
+          audio,
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).called(1);
+      expect(vc.state.screenShareEnabled, isTrue);
+      expect(vc.state.screenShareSourceName, 'OBS (WHIP)');
+    });
+
+    test('音声なしのセッションは captureScreenAudio なしで映像だけ配信する', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      MvScreenShareCaptureOptions? captured;
+
+      final vc = createController(
+        tracksFactory: (options) async {
+          captured = options;
+          return [video];
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource(hasAudio: false));
+
+      expect(captured!.captureScreenAudio, isFalse);
+      verifyNever(
+        () => participant.publishAudioTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      );
+      expect(vc.state.screenShareEnabled, isTrue);
+    });
+
+    test('WHIP 共有中は配信設定の即時反映 (applyEncoding) を無視する', () async {
+      final encoding = rtc.RTCRtpEncoding(maxBitrate: 1, maxFramerate: 1);
+      final sender = _MockRtpSender();
+      when(() => sender.parameters).thenReturn(
+        rtc.RTCRtpParameters(
+          codecs: [rtc.RTCRTPCodec(name: 'H264')],
+          encodings: [encoding],
+        ),
+      );
+      when(() => sender.setParameters(any())).thenAnswer((_) async => true);
+      final video = screenShareVideoTrack();
+      when(() => video.sender).thenReturn(sender);
+      final videoPub = videoPublication('TR_W', track: video);
+
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource());
+      expect(vc.state.screenShareEnabled, isTrue);
+
+      await vc.updateBroadcastSettings(
+        const BroadcastSettings(
+          screenShareBitrateKbps: 1000,
+          screenShareFps: 10,
+        ),
+      );
+      verifyNever(() => sender.setParameters(any()));
+    });
+
+    test('共有を止めてもソース (WHIP セッション) はそのまま', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      final source = _FakeWhipSource();
+      await vc.startWhipScreenShare(source);
+      await vc.stopScreenShare();
+
+      expect(vc.state.screenShareEnabled, isFalse);
+      // セッション側 (呼び出し側) はそのまま再度開始できる。
+      await vc.startWhipScreenShare(source);
+      expect(vc.state.screenShareEnabled, isTrue);
+      verify(
+        () => participant.publishVideoTrack(
+          video,
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).called(2);
+    });
+
+    test('WHIP 共有中だけパススルーを有効にし、停止・publish 失敗・退出で無効にする', () async {
+      final events = <String>[];
+      VoiceController makeVc(lk.LocalVideoTrack video) {
+        final vc = createController(
+          tracksFactory: (_) async => [video],
+          whipPassthroughToggler: (enabled) async {
+            events.add('passthrough:$enabled');
+            return true;
+          },
+        );
+        addTearDown(vc.dispose);
+        vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+        return vc;
+      }
+
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final vc = makeVc(video);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async {
+        events.add('publish');
+        return videoPub;
+      });
+      await vc.startWhipScreenShare(_FakeWhipSource());
+      expect(events, ['passthrough:true', 'publish']);
+      await vc.stopScreenShare();
+      expect(events, ['passthrough:true', 'publish', 'passthrough:false']);
+
+      // 通常の画面共有ではパススルーを切り替えない。
+      events.clear();
+      final normalVideo = screenShareVideoTrack();
+      final normal = makeVc(normalVideo);
+      stubPublishVideo(videoPublication('TR_N', track: normalVideo));
+      await normal.startScreenShare(sourceId: 'screen:1');
+      await normal.stopScreenShare();
+      expect(events, isEmpty);
+
+      // publish 失敗でもパススルーを無効にする。
+      events.clear();
+      final failVc = makeVc(screenShareVideoTrack());
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenThrow(StateError('publish failed'));
+      await expectLater(
+        failVc.startWhipScreenShare(_FakeWhipSource()),
+        throwsA(isA<VoiceScreenShareException>()),
+      );
+      expect(events, ['passthrough:true', 'passthrough:false']);
+
+      // 退出 (beginTeardown) でも無効化する。
+      events.clear();
+      final leaveVideo = screenShareVideoTrack();
+      final leaveVc = makeVc(leaveVideo);
+      stubPublishVideo(videoPublication('TR_W2', track: leaveVideo));
+      await leaveVc.startWhipScreenShare(_FakeWhipSource());
+      expect(events, ['passthrough:true']);
+      await leaveVc.leave();
+      await pumpEventQueue();
+      expect(events, ['passthrough:true', 'passthrough:false']);
+    });
+
+    test('パススルー有効化に失敗しても状態を戻し、次の共有で再試行する', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final events = <String>[];
+      var attempts = 0;
+      final vc = createController(
+        tracksFactory: (_) async => [video],
+        whipPassthroughToggler: (enabled) async {
+          events.add('passthrough:$enabled');
+          if (!enabled) return true;
+          attempts++;
+          return attempts > 1;
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource());
+      expect(events, ['passthrough:true']);
+      await vc.stopScreenShare();
+      expect(events, ['passthrough:true']);
+
+      await vc.startWhipScreenShare(_FakeWhipSource());
+      await vc.stopScreenShare();
+      expect(events, [
+        'passthrough:true',
+        'passthrough:true',
+        'passthrough:false',
+      ]);
+    });
   });
 }

@@ -356,8 +356,9 @@ class _FullscreenVideoPageState extends ConsumerState<FullscreenVideoPage> {
     final controller = ref.read(voiceControllerProvider);
     return FullscreenVideoView(
       stream: stream,
-      video: buildLivekitVideo(
+      video: buildStreamVideo(
         context,
+        ref,
         controller,
         stream,
         loadingColor: _fullscreenLoadingColor,

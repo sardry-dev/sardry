@@ -87,7 +87,7 @@ class StreamBottomStrip extends ConsumerWidget {
                     semanticsLabel:
                         '${s.displayName} ${context.l10n.voiceStreamRestore}',
                     videoBuilder: (ctx) =>
-                        buildLivekitVideo(ctx, controller, s),
+                        buildStreamVideo(ctx, ref, controller, s),
                     onSelect: () => controller.watchStream(s.streamId),
                     onOpenAudioMenu: s.isLocal
                         ? null

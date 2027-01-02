@@ -109,6 +109,9 @@ export 'controller/voice_screen_share_controller.dart'
         ScreenShareTracksFactory,
         DesktopSourcesFetcher,
         PreparedScreenShare,
+        WhipPassthroughToggler,
+        WhipScreenShareSource,
+        WhipSendStats,
         isLinuxWaylandSession,
         desktopCaptureSourceTypes;
 
@@ -150,6 +153,7 @@ class VoiceController {
     CameraNetworkMonitor? cameraNetworkMonitor,
     ScreenShareTracksFactory? screenShareTracksFactory,
     DesktopSourcesFetcher? desktopSourcesFetcher,
+    WhipPassthroughToggler? whipPassthroughToggler,
     VoiceSoundEffectPlayer? soundEffects,
     AppLocalizations Function()? l10n,
     VoiceAudioOutputController? audioOutput,
@@ -253,6 +257,7 @@ class VoiceController {
       onLocalStreamStarted: _subscriptions.addLocalWatch,
       onLocalStreamStopped: _subscriptions.removeLocalWatch,
       onRebuildParticipants: _rebuildParticipants,
+      whipPassthroughToggler: whipPassthroughToggler,
     );
     _subscriberSfuManager = VoiceSubscriberSfuManager(
       generation: () => _generation,
@@ -1388,6 +1393,19 @@ class VoiceController {
     required String sourceId,
     String? sourceName,
   }) => _screenShare.start(sourceId: sourceId, sourceName: sourceName);
+
+  /// WHIP（OBS 入力）で画面共有を開始する。
+  ///
+  /// リレー由来の映像・音声トラックをパススルー配信する。開始条件と失敗時の
+  /// 挙動は [startScreenShare] と同じ。
+  Future<void> startWhipScreenShare(
+    WhipScreenShareSource source, {
+    String? sourceName,
+  }) => _screenShare.startWhip(source: source, sourceName: sourceName);
+
+  /// 共有中の WHIP 配信の統計を現在値へ更新し、その結果を返す。
+  Future<WhipSendStats?> refreshWhipSendStats() =>
+      _screenShare.refreshSendStats();
 
   /// 画面共有を停止する。
   ///

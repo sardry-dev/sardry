@@ -9,6 +9,7 @@ import '../voice_controller.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import '../whip/whip_providers.dart';
 
 /// ローカルカメラの向きを切り替えられる状態か。
 ///
@@ -161,6 +162,24 @@ Future<void> startPreparedScreenShareWithFeedback(
   try {
     await ref.read(voiceControllerProvider).startPreparedScreenShare(prepared);
   } on Object catch (e) {
+    if (!context.mounted) return;
+    _showScreenShareError(context, e);
+  }
+}
+
+/// WHIP（OBS 入力）の画面共有を開始し、失敗時は SnackBar で理由を表示する。
+Future<void> startWhipScreenShareWithFeedback(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final runtime = ref.read(whipRuntimeProvider.notifier);
+  try {
+    await runtime.startShare(
+      ref.read(voiceControllerProvider),
+      sourceName: context.l10n.voiceWhipTab,
+    );
+  } on Object catch (e) {
+    runtime.releaseHandoff();
     if (!context.mounted) return;
     _showScreenShareError(context, e);
   }

@@ -7,6 +7,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/screen_share_options.dart';
 import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/whip/whip_models.dart';
 
 void main() {
   group('BroadcastSettings カメラ既定値', () {
@@ -946,6 +947,70 @@ void main() {
       expect(mobilePublish.videoEncoding?.maxFramerate, kCameraFps);
       expect(mobilePublish.videoCodec, 'vp8');
       expect(mobilePublish.backupVideoCodec.enabled, isTrue);
+    });
+  });
+
+  group('WHIP パススルーの画面共有オプション', () {
+    test('リレー由来のソースは解像度上限・カーソル・FPS 制約を付けず音声をリレーに任せる', () {
+      expect(isWhipRelaySourceId('whip-relay:abc'), isTrue);
+      expect(isWhipRelaySourceId('screen:1'), isFalse);
+
+      final withAudio = buildScreenShareCaptureOptions(
+        const BroadcastSettings(
+          screenShareResolution: ScreenShareResolution.p720,
+          screenShareFps: 5,
+          screenShareAudioEnabled: false,
+          screenShareShowCursor: true,
+        ),
+        sourceId: 'whip-relay:abc',
+        whipAudio: true,
+      );
+      expect(withAudio, isA<MvScreenShareCaptureOptions>());
+      expect(withAudio.sourceId, 'whip-relay:abc');
+      expect(withAudio.captureScreenAudio, isTrue);
+      expect(withAudio.maxWidth, isNull);
+      expect(withAudio.maxHeight, isNull);
+      expect(withAudio.maxFrameRate, isNull);
+      expect(withAudio.showCursor, isFalse);
+
+      final withoutAudio = buildScreenShareCaptureOptions(
+        const BroadcastSettings(),
+        sourceId: 'whip-relay:abc',
+        whipAudio: false,
+      );
+      expect(withoutAudio.captureScreenAudio, isFalse);
+    });
+
+    test('H.264 パススルー配信は backup codec なし・OBS に任せる上限を設定する', () {
+      final options = buildScreenSharePublishOptions(
+        const BroadcastSettings(
+          screenShareCodec: ScreenShareCodec.vp9,
+          screenShareBitrateKbps: 1000,
+          screenShareFps: 5,
+        ),
+        codec: WhipVideoCodec.h264,
+      );
+      expect(options.videoCodec, 'h264');
+      expect(options.backupVideoCodec.enabled, isFalse);
+      expect(options.simulcast, isFalse);
+      expect(
+        options.degradationPreference,
+        lk.DegradationPreference.maintainResolution,
+      );
+      expect(
+        options.screenShareEncoding!.maxBitrate,
+        kWhipPassthroughMaxBitrate,
+      );
+      // livekit_client は画面共有の x-google-start-bitrate に
+      // round(maxBitrate * 0.9) kbps を書く。スライダー上限と一致する不変条件。
+      expect(
+        ((kWhipPassthroughMaxBitrate ~/ 1000) * 0.9).round(),
+        kMaxScreenShareBitrateKbps,
+      );
+      expect(
+        options.screenShareEncoding!.maxFramerate,
+        kWhipPassthroughMaxFramerate,
+      );
     });
   });
 }

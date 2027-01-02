@@ -16,8 +16,11 @@ import '../../../app/theme.dart';
 import '../../../app/widgets/mv_card.dart';
 import '../broadcast_settings.dart';
 import '../voice_providers.dart';
+import '../whip/whip_providers.dart';
 import 'screen_share_quality_controls.dart';
 import 'voice_settings_widgets.dart';
+import 'whip_settings_section.dart';
+import 'whip_stats_section.dart';
 
 class ScreenShareSettingsPage extends ConsumerWidget {
   const ScreenShareSettingsPage({super.key, this.embedded = false});
@@ -92,6 +95,12 @@ class ScreenShareSettingsPage extends ConsumerWidget {
                 update((s) => s.copyWith(screenShareShowCursor: v)),
           ),
         ),
+        if (ref.watch(whipInputSupportedProvider).value == true) ...[
+          const SizedBox(height: 20),
+          const WhipSettingsSection(),
+          const SizedBox(height: 20),
+          const WhipStatsSection(),
+        ],
         const SizedBox(height: 12),
         MvCard(
           shadow: false,

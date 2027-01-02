@@ -4,6 +4,9 @@ import '../../l10n/generated/app_localizations.dart';
 import 'audio_backend.dart';
 import 'rtc/livekit_token.dart';
 import 'rtc/transport_discovery.dart';
+import 'whip/whip_models.dart';
+import 'whip/whip_sdp.dart';
+import 'whip/whip_server.dart';
 
 /// ログイン情報（userID / deviceID / homeserver）が揃っておらず通話を開始できない。
 class VoiceNotLoggedInException implements Exception {
@@ -134,6 +137,23 @@ String formatVoiceError(Object error, AppLocalizations l10n) {
       VoiceScreenShareErrorCode.publishFailed =>
         l10n.voiceErrorScreenSharePublishFailed,
     };
+  }
+  if (error is WhipEndReason) {
+    return switch (error) {
+      WhipEndReason.clientClosed => l10n.voiceErrorScreenSharePeerDisconnected,
+      WhipEndReason.stopped => l10n.voiceWhipEndedStopped,
+      WhipEndReason.connectionFailed => l10n.voiceWhipEndedConnectionFailed,
+      WhipEndReason.unsupportedVideoCodec =>
+        l10n.voiceErrorScreenShareCodecUnsupported,
+      WhipEndReason.inactive => l10n.voiceWhipEndedInactive,
+      WhipEndReason.setupFailed => l10n.voiceWhipEndedSetupFailed,
+    };
+  }
+  if (error is WhipUnsupportedVideoCodecException) {
+    return l10n.voiceErrorScreenShareCodecUnsupported;
+  }
+  if (error is WhipPortInUseException) {
+    return l10n.voiceWhipErrorPortInUse(error.port);
   }
   return error.toString();
 }

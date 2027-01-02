@@ -174,12 +174,31 @@ class PickerTabs extends StatelessWidget {
     required this.loading,
     required this.onTabSelected,
     required this.onReload,
+    this.showWindowTab = true,
+    this.showReloadButton = true,
+    this.whipSupported = false,
+    this.whipTab = false,
+    this.onWhipTabSelected,
   });
 
   final bool windowsTab;
   final bool loading;
   final ValueChanged<bool> onTabSelected;
   final VoidCallback onReload;
+
+  /// ウィンドウタブを出すか（OS ネイティブポータルでは画面タブだけにする）。
+  final bool showWindowTab;
+
+  /// リロードボタンを出すか（OS ネイティブポータルではソース一覧を使わないため隠す）。
+  final bool showReloadButton;
+
+  /// OBS (WHIP) タブを出すか（WHIP 入力に対応しているときだけ出す）。
+  final bool whipSupported;
+
+  /// OBS (WHIP) タブを選択中か。
+  final bool whipTab;
+
+  final VoidCallback? onWhipTabSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -204,30 +223,42 @@ class PickerTabs extends StatelessWidget {
                     tabKey: const Key('screenSharePicker.tabScreen'),
                     label: l10n.voiceScreenShareTabScreens,
                     icon: Icons.monitor_outlined,
-                    selected: !windowsTab,
+                    selected: !windowsTab && !whipTab,
                     onTap: () => onTabSelected(false),
                   ),
-                  PickerTab(
-                    tabKey: const Key('screenSharePicker.tabWindow'),
-                    label: l10n.voiceScreenShareTabWindows,
-                    icon: Icons.web_asset_outlined,
-                    selected: windowsTab,
-                    onTap: () => onTabSelected(true),
-                  ),
+                  if (showWindowTab)
+                    PickerTab(
+                      tabKey: const Key('screenSharePicker.tabWindow'),
+                      label: l10n.voiceScreenShareTabWindows,
+                      icon: Icons.web_asset_outlined,
+                      selected: windowsTab && !whipTab,
+                      onTap: () => onTabSelected(true),
+                    ),
+                  if (whipSupported)
+                    PickerTab(
+                      tabKey: const Key('screenSharePicker.tabWhip'),
+                      label: l10n.voiceWhipTab,
+                      icon: Icons.cast_outlined,
+                      selected: whipTab,
+                      onTap: () => onWhipTabSelected?.call(),
+                    ),
                 ],
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Opacity(
-            opacity: loading ? 0.4 : 1,
-            child: MvRoundButton(
-              key: const Key('screenSharePicker.reloadButton'),
-              icon: Icons.refresh,
-              tooltip: l10n.voiceScreenShareReload,
-              onPressed: loading ? null : onReload,
+          // OBS (WHIP) タブや OS ネイティブポータル表示中はリロードボタンを出さない。
+          if (showReloadButton && !whipTab) ...[
+            const SizedBox(width: 8),
+            Opacity(
+              opacity: loading ? 0.4 : 1,
+              child: MvRoundButton(
+                key: const Key('screenSharePicker.reloadButton'),
+                icon: Icons.refresh,
+                tooltip: l10n.voiceScreenShareReload,
+                onPressed: loading ? null : onReload,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
