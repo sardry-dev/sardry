@@ -1170,6 +1170,111 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatEmojiNoRecents => 'No recently used emoji';
 
   @override
+  String get chatEmojiSearchHint => 'Search emojis or :shortcode:';
+
+  @override
+  String get chatEmojiSearchEmpty => 'No matching emojis';
+
+  @override
+  String get chatEmojiSearchCustomSection => 'Custom emojis';
+
+  @override
+  String get chatEmojiSearchStandardSection => 'Standard emojis';
+
+  @override
+  String get chatEmojiTabDeck => 'Reaction deck';
+
+  @override
+  String get chatEmojiTabRecents => 'Recents';
+
+  @override
+  String get chatEmojiCategorySmileys => 'Smileys & People';
+
+  @override
+  String get chatEmojiCategoryAnimals => 'Animals & Nature';
+
+  @override
+  String get chatEmojiCategoryFoods => 'Food & Drink';
+
+  @override
+  String get chatEmojiCategoryTravel => 'Travel & Places';
+
+  @override
+  String get chatEmojiCategoryActivities => 'Activities';
+
+  @override
+  String get chatEmojiCategoryObjects => 'Objects';
+
+  @override
+  String get chatEmojiCategorySymbols => 'Symbols';
+
+  @override
+  String get chatEmojiCategoryFlags => 'Flags';
+
+  @override
+  String get chatEmojiDeckEmpty => 'Your reaction deck is empty';
+
+  @override
+  String get chatEmojiDeckEmptyHint =>
+      'Add favorite emojis to your deck. The first 6 also appear in quick reactions.';
+
+  @override
+  String get chatEmojiDeckEdit => 'Edit';
+
+  @override
+  String get chatEmojiDeckEditTitle => 'Edit reaction deck';
+
+  @override
+  String get chatEmojiDeckDone => 'Done';
+
+  @override
+  String get chatEmojiDeckAdd => 'Add';
+
+  @override
+  String get chatEmojiDeckBackToEdit => 'Back to edit';
+
+  @override
+  String get chatEmojiDeckBackToPicker => 'Back to picker';
+
+  @override
+  String get chatEmojiDeckAddModeHint =>
+      'Tap emojis to add or remove from your reaction deck';
+
+  @override
+  String get chatEmojiDeckAddDefaults => 'Add defaults';
+
+  @override
+  String get chatEmojiDeckAddAction => 'Add to reaction deck';
+
+  @override
+  String get chatEmojiDeckRemoveAction => 'Remove from reaction deck';
+
+  @override
+  String get chatEmojiDeckMoveUp => 'Move earlier';
+
+  @override
+  String get chatEmojiDeckMoveDown => 'Move later';
+
+  @override
+  String get chatEmojiDeckRemove => 'Remove';
+
+  @override
+  String get chatEmojiDeckQuickReactionNote =>
+      'Drag to reorder (1–6 appear in quick reactions)';
+
+  @override
+  String chatEmojiDeckLimitReached(int count) {
+    return 'You can save up to $count emojis in your reaction deck';
+  }
+
+  @override
+  String get chatEmojiUnavailableInRoom =>
+      'Cannot insert into messages in this room';
+
+  @override
+  String get chatEmojiClearSearch => 'Clear search';
+
+  @override
   String get chatMentionRoomDescription => 'Notify everyone in the room';
 
   @override

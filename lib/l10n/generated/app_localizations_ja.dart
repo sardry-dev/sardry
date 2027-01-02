@@ -1120,6 +1120,109 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatEmojiNoRecents => '最近使った絵文字はありません';
 
   @override
+  String get chatEmojiSearchHint => '絵文字・:shortcode: を検索';
+
+  @override
+  String get chatEmojiSearchEmpty => '一致する絵文字がありません';
+
+  @override
+  String get chatEmojiSearchCustomSection => 'カスタム絵文字';
+
+  @override
+  String get chatEmojiSearchStandardSection => '標準絵文字';
+
+  @override
+  String get chatEmojiTabDeck => 'リアクションデッキ';
+
+  @override
+  String get chatEmojiTabRecents => '最近使った';
+
+  @override
+  String get chatEmojiCategorySmileys => 'スマイリーと人';
+
+  @override
+  String get chatEmojiCategoryAnimals => '動物と自然';
+
+  @override
+  String get chatEmojiCategoryFoods => '食べ物と飲み物';
+
+  @override
+  String get chatEmojiCategoryTravel => '旅行と場所';
+
+  @override
+  String get chatEmojiCategoryActivities => 'アクティビティ';
+
+  @override
+  String get chatEmojiCategoryObjects => 'オブジェクト';
+
+  @override
+  String get chatEmojiCategorySymbols => '記号';
+
+  @override
+  String get chatEmojiCategoryFlags => '旗';
+
+  @override
+  String get chatEmojiDeckEmpty => 'リアクションデッキはまだ登録されていません';
+
+  @override
+  String get chatEmojiDeckEmptyHint =>
+      'お気に入りの絵文字を登録すると、先頭6件がクイックリアクションにも表示されます。';
+
+  @override
+  String get chatEmojiDeckEdit => '編集';
+
+  @override
+  String get chatEmojiDeckEditTitle => 'リアクションデッキを編集';
+
+  @override
+  String get chatEmojiDeckDone => '完了';
+
+  @override
+  String get chatEmojiDeckAdd => '追加';
+
+  @override
+  String get chatEmojiDeckBackToEdit => '編集に戻る';
+
+  @override
+  String get chatEmojiDeckBackToPicker => 'ピッカーに戻る';
+
+  @override
+  String get chatEmojiDeckAddModeHint => 'タップしてリアクションデッキに追加・解除できます';
+
+  @override
+  String get chatEmojiDeckAddDefaults => '定番を追加';
+
+  @override
+  String get chatEmojiDeckAddAction => 'リアクションデッキに追加';
+
+  @override
+  String get chatEmojiDeckRemoveAction => 'リアクションデッキから外す';
+
+  @override
+  String get chatEmojiDeckMoveUp => '前へ移動';
+
+  @override
+  String get chatEmojiDeckMoveDown => '後ろへ移動';
+
+  @override
+  String get chatEmojiDeckRemove => '削除';
+
+  @override
+  String get chatEmojiDeckQuickReactionNote =>
+      'タップしたまま動かして並び替えできます（1〜6 はクイックリアクションに表示）';
+
+  @override
+  String chatEmojiDeckLimitReached(int count) {
+    return 'リアクションデッキは最大$count件まで登録できます';
+  }
+
+  @override
+  String get chatEmojiUnavailableInRoom => 'このルームでは本文に挿入できません';
+
+  @override
+  String get chatEmojiClearSearch => '検索をクリア';
+
+  @override
   String get chatMentionRoomDescription => 'ルーム内の全員に通知';
 
   @override

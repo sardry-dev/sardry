@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/core/app_config.dart';
 import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/chat/composer_formatted_body.dart';
 import 'package:sardry/features/chat/emoji_packs.dart';
 import 'package:sardry/features/chat/emoji_packs_provider.dart';
 
@@ -723,6 +724,89 @@ void main() {
         catalog.resolve('bridge', pack: 'de_sorunome_mx_puppet_bridge_discord'),
         isNotNull,
       );
+    });
+  });
+
+  group('ComposerEmoteSyntax と formatted_body', () {
+    EmojiCatalog catalog() => EmojiCatalog([
+      EmojiPack(
+        id: 'pack',
+        slug: 'room',
+        displayName: 'Room Pack',
+        images: [
+          EmojiImage(
+            shortcode: 'wave',
+            mxc: Uri.parse('mxc://example.org/wave'),
+            packId: 'pack',
+            packDisplayName: 'Room Pack',
+          ),
+        ],
+      ),
+    ]);
+
+    test('stable パックの img[data-mx-emoticon] を生成する', () {
+      final html = buildComposerFormattedBody(
+        'hi :wave: and :room~wave: and :nope:',
+        catalog: catalog(),
+        formatForSend: true,
+      );
+      expect(html, contains('data-mx-emoticon=""'));
+      expect(html, contains('src="mxc://example.org/wave"'));
+      expect(html, contains('alt=":wave:"'));
+      expect(html, contains('title=":wave:"'));
+      expect(html, contains('height="32"'));
+      expect(html, contains('vertical-align="middle"'));
+      expect(html, contains(':nope:'));
+      expect(html, isNot(contains('<p>')));
+    });
+
+    test('hasResolvableCustomEmote はコード外のみ解決する', () {
+      final c = catalog();
+      expect(hasResolvableCustomEmote('hi :wave:', c), isTrue);
+      expect(hasResolvableCustomEmote(':room~wave:', c), isTrue);
+      expect(hasResolvableCustomEmote(':nope:', c), isFalse);
+      expect(hasResolvableCustomEmote('`:wave:`', c), isFalse);
+      expect(hasResolvableCustomEmote('```\n:wave:\n```', c), isFalse);
+      expect(hasResolvableCustomEmote(':wave:', EmojiCatalog.empty), isFalse);
+    });
+
+    test('formatForSend は SDK markdown() 互換の後処理を行う', () {
+      expect(
+        buildComposerFormattedBody(
+          'hello',
+          catalog: catalog(),
+          formatForSend: true,
+        ),
+        'hello',
+      );
+      expect(
+        buildComposerFormattedBody('a\nb', formatForSend: true),
+        'a<br/>b',
+      );
+      expect(
+        buildComposerFormattedBody('a\n\nb', formatForSend: true),
+        '<p>a</p><p>b</p>',
+      );
+      final code = buildComposerFormattedBody(
+        '```\nline1\nline2\n```',
+        formatForSend: true,
+      );
+      expect(code, contains('line1\nline2'));
+      final mention = buildComposerFormattedBody(
+        '@bob :wave:',
+        catalog: catalog(),
+        getMention: (m) => m == '@bob' ? '@bob:example.org' : null,
+        formatForSend: true,
+      );
+      expect(
+        mention,
+        contains('<a href="https://matrix.to/#/@bob:example.org">@bob</a>'),
+      );
+      final newlines = buildComposerFormattedBody(
+        'a\n\n\nb',
+        formatForSend: true,
+      );
+      expect(newlines, contains('<br/>'));
     });
   });
 }

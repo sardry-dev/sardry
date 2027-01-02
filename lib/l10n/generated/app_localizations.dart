@@ -2063,6 +2063,204 @@ abstract class AppLocalizations {
   /// **'最近使った絵文字はありません'**
   String get chatEmojiNoRecents;
 
+  /// No description provided for @chatEmojiSearchHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'絵文字・:shortcode: を検索'**
+  String get chatEmojiSearchHint;
+
+  /// No description provided for @chatEmojiSearchEmpty.
+  ///
+  /// In ja, this message translates to:
+  /// **'一致する絵文字がありません'**
+  String get chatEmojiSearchEmpty;
+
+  /// No description provided for @chatEmojiSearchCustomSection.
+  ///
+  /// In ja, this message translates to:
+  /// **'カスタム絵文字'**
+  String get chatEmojiSearchCustomSection;
+
+  /// No description provided for @chatEmojiSearchStandardSection.
+  ///
+  /// In ja, this message translates to:
+  /// **'標準絵文字'**
+  String get chatEmojiSearchStandardSection;
+
+  /// No description provided for @chatEmojiTabDeck.
+  ///
+  /// In ja, this message translates to:
+  /// **'リアクションデッキ'**
+  String get chatEmojiTabDeck;
+
+  /// No description provided for @chatEmojiTabRecents.
+  ///
+  /// In ja, this message translates to:
+  /// **'最近使った'**
+  String get chatEmojiTabRecents;
+
+  /// No description provided for @chatEmojiCategorySmileys.
+  ///
+  /// In ja, this message translates to:
+  /// **'スマイリーと人'**
+  String get chatEmojiCategorySmileys;
+
+  /// No description provided for @chatEmojiCategoryAnimals.
+  ///
+  /// In ja, this message translates to:
+  /// **'動物と自然'**
+  String get chatEmojiCategoryAnimals;
+
+  /// No description provided for @chatEmojiCategoryFoods.
+  ///
+  /// In ja, this message translates to:
+  /// **'食べ物と飲み物'**
+  String get chatEmojiCategoryFoods;
+
+  /// No description provided for @chatEmojiCategoryTravel.
+  ///
+  /// In ja, this message translates to:
+  /// **'旅行と場所'**
+  String get chatEmojiCategoryTravel;
+
+  /// No description provided for @chatEmojiCategoryActivities.
+  ///
+  /// In ja, this message translates to:
+  /// **'アクティビティ'**
+  String get chatEmojiCategoryActivities;
+
+  /// No description provided for @chatEmojiCategoryObjects.
+  ///
+  /// In ja, this message translates to:
+  /// **'オブジェクト'**
+  String get chatEmojiCategoryObjects;
+
+  /// No description provided for @chatEmojiCategorySymbols.
+  ///
+  /// In ja, this message translates to:
+  /// **'記号'**
+  String get chatEmojiCategorySymbols;
+
+  /// No description provided for @chatEmojiCategoryFlags.
+  ///
+  /// In ja, this message translates to:
+  /// **'旗'**
+  String get chatEmojiCategoryFlags;
+
+  /// No description provided for @chatEmojiDeckEmpty.
+  ///
+  /// In ja, this message translates to:
+  /// **'リアクションデッキはまだ登録されていません'**
+  String get chatEmojiDeckEmpty;
+
+  /// No description provided for @chatEmojiDeckEmptyHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'お気に入りの絵文字を登録すると、先頭6件がクイックリアクションにも表示されます。'**
+  String get chatEmojiDeckEmptyHint;
+
+  /// No description provided for @chatEmojiDeckEdit.
+  ///
+  /// In ja, this message translates to:
+  /// **'編集'**
+  String get chatEmojiDeckEdit;
+
+  /// No description provided for @chatEmojiDeckEditTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'リアクションデッキを編集'**
+  String get chatEmojiDeckEditTitle;
+
+  /// No description provided for @chatEmojiDeckDone.
+  ///
+  /// In ja, this message translates to:
+  /// **'完了'**
+  String get chatEmojiDeckDone;
+
+  /// No description provided for @chatEmojiDeckAdd.
+  ///
+  /// In ja, this message translates to:
+  /// **'追加'**
+  String get chatEmojiDeckAdd;
+
+  /// No description provided for @chatEmojiDeckBackToEdit.
+  ///
+  /// In ja, this message translates to:
+  /// **'編集に戻る'**
+  String get chatEmojiDeckBackToEdit;
+
+  /// No description provided for @chatEmojiDeckBackToPicker.
+  ///
+  /// In ja, this message translates to:
+  /// **'ピッカーに戻る'**
+  String get chatEmojiDeckBackToPicker;
+
+  /// No description provided for @chatEmojiDeckAddModeHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'タップしてリアクションデッキに追加・解除できます'**
+  String get chatEmojiDeckAddModeHint;
+
+  /// No description provided for @chatEmojiDeckAddDefaults.
+  ///
+  /// In ja, this message translates to:
+  /// **'定番を追加'**
+  String get chatEmojiDeckAddDefaults;
+
+  /// No description provided for @chatEmojiDeckAddAction.
+  ///
+  /// In ja, this message translates to:
+  /// **'リアクションデッキに追加'**
+  String get chatEmojiDeckAddAction;
+
+  /// No description provided for @chatEmojiDeckRemoveAction.
+  ///
+  /// In ja, this message translates to:
+  /// **'リアクションデッキから外す'**
+  String get chatEmojiDeckRemoveAction;
+
+  /// No description provided for @chatEmojiDeckMoveUp.
+  ///
+  /// In ja, this message translates to:
+  /// **'前へ移動'**
+  String get chatEmojiDeckMoveUp;
+
+  /// No description provided for @chatEmojiDeckMoveDown.
+  ///
+  /// In ja, this message translates to:
+  /// **'後ろへ移動'**
+  String get chatEmojiDeckMoveDown;
+
+  /// No description provided for @chatEmojiDeckRemove.
+  ///
+  /// In ja, this message translates to:
+  /// **'削除'**
+  String get chatEmojiDeckRemove;
+
+  /// No description provided for @chatEmojiDeckQuickReactionNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'タップしたまま動かして並び替えできます（1〜6 はクイックリアクションに表示）'**
+  String get chatEmojiDeckQuickReactionNote;
+
+  /// リアクションデッキの登録上限に達したことを知らせるメッセージ
+  ///
+  /// In ja, this message translates to:
+  /// **'リアクションデッキは最大{count}件まで登録できます'**
+  String chatEmojiDeckLimitReached(int count);
+
+  /// No description provided for @chatEmojiUnavailableInRoom.
+  ///
+  /// In ja, this message translates to:
+  /// **'このルームでは本文に挿入できません'**
+  String get chatEmojiUnavailableInRoom;
+
+  /// No description provided for @chatEmojiClearSearch.
+  ///
+  /// In ja, this message translates to:
+  /// **'検索をクリア'**
+  String get chatEmojiClearSearch;
+
   /// No description provided for @chatMentionRoomDescription.
   ///
   /// In ja, this message translates to:

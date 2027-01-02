@@ -2,12 +2,6 @@
 
 import 'dart:async';
 
-import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
-// emoji_picker_flutter 4.x が package:flutter/material.dart の Theme / Localizations を参照するため。
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart' as legacy_material;
-import 'package:flutter_localizations/flutter_localizations.dart'
-    as legacy_l10n;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -17,7 +11,10 @@ import '../../app/ui_action.dart';
 import '../../app/widgets/mxc_image.dart';
 import 'custom_emoji_cache.dart';
 import 'custom_emoji_view.dart';
+import 'emoji_item.dart';
 import 'emoji_packs.dart';
+
+export 'emoji_picker_dialog.dart' show EmojiPickerMode, pickEmoji;
 
 class ReactionGroup {
   ReactionGroup(this.key);
@@ -135,9 +132,9 @@ class _ReactionPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
 
-    final mxc = label.startsWith('mxc://') ? Uri.tryParse(label) : null;
+    final mxc = label.startsWith('mxc://') ? parseMxcUri(label) : null;
     final Widget leading;
-    if (mxc != null && mxc.scheme == 'mxc') {
+    if (mxc != null) {
       final known = catalog?.resolveByMxc(mxc);
       leading = known != null
           ? CustomEmoteImage.of(known, size: 18, tooltip: false)
@@ -220,87 +217,3 @@ class _AddReactionPill extends StatelessWidget {
     );
   }
 }
-
-/// 絵文字を選ぶポップアップ。選ばれた絵文字を返す。
-Future<String?> pickEmoji(BuildContext context) {
-  final colors = context.appColors;
-  final text = context.appText;
-  final locale = Localizations.maybeLocaleOf(context) ?? const Locale('ja');
-  final noRecentsLabel = context.l10n.chatEmojiNoRecents;
-  return showDialog<String>(
-    context: context,
-    builder: (context) {
-      final hasLegacyMaterialLocalizations =
-          Localizations.of<legacy_material.MaterialLocalizations>(
-            context,
-            legacy_material.MaterialLocalizations,
-          ) !=
-          null;
-      Widget picker = legacy_material.Theme(
-        data: legacy_material.ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          fontFamily: MvFonts.sans,
-          fontFamilyFallback: MvFonts.sansFallback,
-          colorScheme: legacy_material.ColorScheme.dark(
-            primary: colors.accentBright,
-            surface: colors.card,
-            onSurface: colors.text,
-            outlineVariant: colors.border,
-          ),
-        ),
-        child: EmojiPicker(
-          onEmojiSelected: (_, emoji) => Navigator.pop(context, emoji.emoji),
-          config: Config(
-            height: 400,
-            locale: locale,
-            emojiViewConfig: EmojiViewConfig(
-              backgroundColor: colors.card,
-              columns: 8,
-              emojiSizeMax: 26,
-              noRecents: Text(
-                noRecentsLabel,
-                style: text.dim,
-                textAlign: TextAlign.center,
-              ),
-            ),
-            categoryViewConfig: CategoryViewConfig(
-              initCategory: Category.SMILEYS,
-              backgroundColor: colors.cardRaised,
-              indicatorColor: colors.accentBright,
-              iconColorSelected: colors.accentBright,
-              iconColor: colors.textDim,
-              dividerColor: colors.border,
-            ),
-            bottomActionBarConfig: const BottomActionBarConfig(enabled: false),
-            searchViewConfig: SearchViewConfig(
-              backgroundColor: colors.cardRaised,
-            ),
-            skinToneConfig: const SkinToneConfig(enabled: false),
-          ),
-        ),
-      );
-      if (!hasLegacyMaterialLocalizations) {
-        picker = Localizations.override(
-          context: context,
-          delegates: const [
-            // ignore: deprecated_member_use
-            legacy_l10n.GlobalMaterialLocalizations.delegate,
-          ],
-          child: picker,
-        );
-      }
-      return Dialog(
-        backgroundColor: colors.card,
-        child: SizedBox(
-          width: 360,
-          height: 400,
-          child: ClipRRect(borderRadius: MvRadius.brCard, child: picker),
-        ),
-      );
-    },
-  );
-}
-
-/// よく使うリアクション（ホバー時のクイックリアクション）。
-const quickReactions = ['👍', '❤️', '😂', '🎉', '👀', '✨'];

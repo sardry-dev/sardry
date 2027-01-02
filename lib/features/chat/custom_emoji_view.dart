@@ -12,6 +12,7 @@ import 'package:matrix/matrix.dart' show ThumbnailMethod;
 import '../../app/theme.dart';
 import '../../app/widgets/mxc_image.dart';
 import 'custom_emoji_cache.dart';
+import 'emoji_item.dart';
 import 'emoji_packs.dart';
 
 /// 本文中のインライン表示に使うカスタム絵文字の大きさ。
@@ -83,8 +84,8 @@ class CustomEmoteBuilder extends MarkdownElementBuilder {
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) {
-    final mxc = Uri.tryParse(element.attributes['mxc'] ?? '');
-    if (mxc == null || mxc.scheme != 'mxc') return null;
+    final mxc = parseMxcUri(element.attributes['mxc'] ?? '');
+    if (mxc == null) return null;
     final known = catalog.resolveByMxc(mxc);
     final shortcode =
         element.attributes['shortcode'] ??

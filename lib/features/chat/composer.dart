@@ -28,10 +28,13 @@ import 'attachment_preprocessor.dart';
 import 'attachment_source_sheet.dart';
 import 'chat_settings.dart';
 import 'composer_draft.dart';
+import 'composer_formatted_body.dart';
 import 'composer_keyboard.dart';
 import 'composer_state.dart';
 import 'composer_ui_state.dart';
 import 'detailed_composer_view.dart';
+import 'emoji_packs.dart';
+import 'emoji_packs_provider.dart';
 import 'mention_list.dart';
 import 'message_tile.dart';
 import 'pending_attachment_preview.dart';
@@ -381,7 +384,14 @@ class _ComposerState extends ConsumerState<Composer> {
                   tooltip: l10n.chatEmoji,
                   onPressed: canSend
                       ? () async {
-                          final emoji = await pickEmoji(context);
+                          final catalog = ref.read(
+                            emojiCatalogProvider(widget.room.id),
+                          );
+                          final emoji = await pickEmoji(
+                            context,
+                            catalog: catalog,
+                            mode: EmojiPickerMode.text,
+                          );
                           if (!mounted || emoji == null) return;
                           insertTextAtSelection(_controller, emoji);
                           _focus.requestFocus();

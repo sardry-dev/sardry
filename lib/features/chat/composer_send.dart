@@ -1,5 +1,57 @@
 part of 'composer.dart';
 
+EmojiCatalog? _tryReadEmojiCatalog(ProviderContainer container, String roomId) {
+  try {
+    return container.read(emojiCatalogProvider(roomId));
+  } catch (e, s) {
+    log('chat').fine('絵文字カタログを取得できません', e, s);
+    return null;
+  }
+}
+
+Future<void> _sendCustomEmoteText({
+  required Room room,
+  required String text,
+  required EmojiCatalog catalog,
+  required ComposerTarget target,
+  required EventId? threadRoot,
+  required EventId? threadLast,
+}) async {
+  final resolver = ComposerMentionResolver(room);
+  final formattedBody = buildComposerFormattedBody(
+    text,
+    getMention: resolver.resolve,
+    catalog: catalog,
+    formatForSend: true,
+  );
+  final extracted = extractComposerMentions(
+    text,
+    room,
+    getMention: resolver.resolve,
+  );
+  final userIds = <String>{...extracted.userIds};
+  final replyTo = target.replyTo;
+  if (replyTo != null) userIds.add(replyTo.senderId);
+  final content = <String, dynamic>{
+    'msgtype': MessageTypes.Text,
+    'body': text,
+    'format': 'org.matrix.custom.html',
+    'formatted_body': formattedBody,
+    if (extracted.roomMention || userIds.isNotEmpty)
+      'm.mentions': {
+        if (extracted.roomMention) 'room': true,
+        if (userIds.isNotEmpty) 'user_ids': userIds.toList(),
+      },
+  };
+  await room.sendEvent(
+    content,
+    inReplyTo: replyTo,
+    editEventId: target.editing?.eventId,
+    threadRootEventId: threadRoot,
+    threadLastEventId: threadLast,
+  );
+}
+
 /// 送信・編集対象の制御。
 extension _ComposerSend on _ComposerState {
   Event? _lastOwnMessage() {
@@ -141,13 +193,28 @@ extension _ComposerSend on _ComposerState {
       }
       if (text.isNotEmpty) {
         if (!isSendContextActive()) return false;
-        await room.sendTextEvent(
-          text,
-          inReplyTo: target.replyTo,
-          editEventId: target.editing?.eventId,
-          threadRootEventId: threadRoot,
-          threadLastEventId: threadLast,
-        );
+        final catalog =
+            !text.startsWith('/') && customEmotePattern.hasMatch(text)
+            ? _tryReadEmojiCatalog(container, roomId)
+            : null;
+        if (catalog != null && hasResolvableCustomEmote(text, catalog)) {
+          await _sendCustomEmoteText(
+            room: room,
+            text: text,
+            catalog: catalog,
+            target: target,
+            threadRoot: threadRoot,
+            threadLast: threadLast,
+          );
+        } else {
+          await room.sendTextEvent(
+            text,
+            inReplyTo: target.replyTo,
+            editEventId: target.editing?.eventId,
+            threadRootEventId: threadRoot,
+            threadLastEventId: threadLast,
+          );
+        }
         textSent = true;
       }
     } catch (e, s) {

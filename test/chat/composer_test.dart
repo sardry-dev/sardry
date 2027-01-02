@@ -16,6 +16,8 @@ import 'package:sardry/features/chat/attachment_preprocessor.dart';
 import 'package:sardry/features/chat/composer.dart';
 import 'package:sardry/features/chat/composer_state.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/emoji_packs.dart';
+import 'package:sardry/features/chat/emoji_packs_provider.dart';
 import 'package:sardry/features/chat/mention_list.dart';
 import 'package:sardry/features/chat/pending_attachment_strip.dart';
 import 'package:sardry/features/chat/thread_panel.dart';
@@ -38,7 +40,10 @@ class _FixedTimelineNotifier extends TimelineNotifier {
 }
 
 void main() {
-  setUpAll(registerComposerTestFallbacks);
+  setUpAll(() {
+    registerComposerTestFallbacks();
+    registerFallbackValue(<String, dynamic>{});
+  });
 
   late ComposerTestHarness harness;
   late MockRoom room;
@@ -1117,5 +1122,213 @@ void main() {
         );
       },
     );
+  });
+
+  group('カスタム絵文字の送信', () {
+    EmojiCatalog customCatalog() => EmojiCatalog([
+      EmojiPack(
+        id: 'room-pack',
+        slug: 'room',
+        displayName: 'Room Pack',
+        images: [
+          EmojiImage(
+            shortcode: 'wave',
+            mxc: Uri.parse('mxc://example.org/wave'),
+            packId: 'room-pack',
+            packDisplayName: 'Room Pack',
+            body: 'waving hand',
+          ),
+        ],
+      ),
+    ]);
+
+    testWidgets('stable 画像パックのカスタム絵文字は formatted_body 付き sendEvent で送信される', (
+      tester,
+    ) async {
+      final replyEvent = mockEvent(r'$reply1', '元のメッセージ');
+      when(() => replyEvent.senderId)
+          .thenReturn(const UserId('@alice:example.org'));
+      when(
+        () => room.sendEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) async => const EventId(r'$sent'));
+
+      final container = ProviderContainer(
+        overrides: [
+          emojiCatalogProvider('!room:example.org')
+              .overrideWithValue(customCatalog()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      container
+          .read(composerTargetProvider('!room:example.org').notifier)
+          .reply(replyEvent);
+      await tester.pump();
+
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        'こんにちは @bob:example.org :wave:',
+      );
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await tester.pumpAndSettle();
+
+      verifyNever(
+        () => room.sendTextEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      );
+      final captured =
+          verify(
+                () => room.sendEvent(
+                  captureAny(),
+                  inReplyTo: any(named: 'inReplyTo'),
+                  editEventId: any(named: 'editEventId'),
+                  threadRootEventId: any(named: 'threadRootEventId'),
+                  threadLastEventId: any(named: 'threadLastEventId'),
+                ),
+              ).captured.single
+              as Map<String, dynamic>;
+      expect(captured['msgtype'], MessageTypes.Text);
+      expect(captured['body'], 'こんにちは @bob:example.org :wave:');
+      expect(captured['format'], 'org.matrix.custom.html');
+      final formatted = captured['formatted_body'] as String;
+      expect(formatted, contains('data-mx-emoticon=""'));
+      expect(formatted, contains('src="mxc://example.org/wave"'));
+      expect(formatted, contains('alt=":wave:"'));
+      expect(formatted, contains('title=":wave:"'));
+      expect(formatted, contains('height="32"'));
+      expect(formatted, contains('vertical-align="middle"'));
+      expect(formatted, isNot(contains('<p>')));
+      final mentions = captured['m.mentions'] as Map<String, dynamic>;
+      expect(
+        mentions['user_ids'],
+        containsAll(['@bob:example.org', '@alice:example.org']),
+      );
+    });
+
+    testWidgets('表示名メンションフラグメントもカスタム絵文字送信時に m.mentions へ解決される', (tester) async {
+      final user = MockUser();
+      when(() => user.id).thenReturn(const UserId('@alice:example.org'));
+      when(() => user.mentionFragments).thenReturn({'@Alice'});
+      when(() => room.getParticipants(any())).thenReturn([user]);
+      when(
+        () => room.sendEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) async => const EventId(r'$sent'));
+
+      final container = ProviderContainer(
+        overrides: [
+          emojiCatalogProvider('!room:example.org')
+              .overrideWithValue(customCatalog()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        '@Alice :wave:',
+      );
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await tester.pumpAndSettle();
+
+      final captured =
+          verify(
+                () => room.sendEvent(
+                  captureAny(),
+                  inReplyTo: any(named: 'inReplyTo'),
+                  editEventId: any(named: 'editEventId'),
+                  threadRootEventId: any(named: 'threadRootEventId'),
+                  threadLastEventId: any(named: 'threadLastEventId'),
+                ),
+              ).captured.single
+              as Map<String, dynamic>;
+      final formatted = captured['formatted_body'] as String;
+      expect(
+        formatted,
+        contains('<a href="https://matrix.to/#/@alice:example.org">@Alice</a>'),
+      );
+      final mentions = captured['m.mentions'] as Map<String, dynamic>;
+      expect(mentions['user_ids'], contains('@alice:example.org'));
+    });
+
+    testWidgets('通常テキストや /me コマンドは sendTextEvent のまま送信される', (tester) async {
+      when(
+        () => room.sendTextEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).thenAnswer((_) async => const EventId(r'$sent'));
+
+      final container = ProviderContainer(
+        overrides: [
+          emojiCatalogProvider('!room:example.org')
+              .overrideWithValue(customCatalog()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        '通常のテキスト :unknown:',
+      );
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('composer.input')),
+        '/me waves :wave:',
+      );
+      await tester.tap(find.byKey(const Key('composer.send')));
+      await tester.pumpAndSettle();
+
+      verify(
+        () => room.sendTextEvent(
+          '通常のテキスト :unknown:',
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).called(1);
+      verify(
+        () => room.sendTextEvent(
+          '/me waves :wave:',
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      ).called(1);
+      verifyNever(
+        () => room.sendEvent(
+          any(),
+          inReplyTo: any(named: 'inReplyTo'),
+          editEventId: any(named: 'editEventId'),
+          threadRootEventId: any(named: 'threadRootEventId'),
+          threadLastEventId: any(named: 'threadLastEventId'),
+        ),
+      );
+    });
   });
 }

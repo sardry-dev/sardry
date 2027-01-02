@@ -26,6 +26,7 @@ import 'detailed_composer_frame.dart';
 import 'detailed_composer_header.dart';
 import 'detailed_composer_preview.dart';
 import 'detailed_composer_toolbar.dart';
+import 'emoji_packs_provider.dart';
 import 'image_crop_dialog_result.dart';
 import 'mention_list.dart';
 import 'pending_attachment_list.dart';
@@ -286,7 +287,12 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
   }
 
   Future<void> _pickEmoji() async {
-    final emoji = await pickEmoji(context);
+    final catalog = ref.read(emojiCatalogProvider(widget.room.id));
+    final emoji = await pickEmoji(
+      context,
+      catalog: catalog,
+      mode: EmojiPickerMode.text,
+    );
     if (!mounted || emoji == null) return;
     insertTextAtSelection(_controller, emoji);
     _focus.requestFocus();

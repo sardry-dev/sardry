@@ -12,7 +12,14 @@ import '../../app/l10n.dart';
 import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/ui_action.dart';
+import '../../app/widgets/mxc_image.dart';
 import 'composer_state.dart';
+import 'custom_emoji_cache.dart';
+import 'custom_emoji_view.dart';
+import 'emoji_deck_settings.dart';
+import 'emoji_item.dart';
+import 'emoji_packs.dart';
+import 'emoji_packs_provider.dart';
 import 'reactions.dart';
 
 class MessageActionsHandler {
@@ -78,7 +85,12 @@ class MessageActionsHandler {
       );
 
   Future<void> react(BuildContext context) => runUiAction(context, () async {
-    final emoji = await pickEmoji(context);
+    final catalog = ref.read(emojiCatalogProvider(room.id));
+    final emoji = await pickEmoji(
+      context,
+      catalog: catalog,
+      mode: EmojiPickerMode.reaction,
+    );
     if (emoji != null) await toggleReaction(event, timeline, emoji);
   }, errorMessage: context.l10n.chatReactionFailed);
 
@@ -193,11 +205,74 @@ class HoverToolbar extends StatelessWidget {
   }
 }
 
+String _quickReactionLabel(EmojiItem item) => switch (item) {
+  UnicodeEmojiItem(:final emoji) => emoji,
+  CustomEmojiItem(:final shortcode) => ':$shortcode:',
+};
+
+class _QuickReactionEmoji extends StatelessWidget {
+  const _QuickReactionEmoji({
+    required this.item,
+    required this.catalog,
+    this.imageBuilder,
+  });
+
+  final EmojiItem item;
+  final EmojiCatalog catalog;
+  final MxcImageBuilder? imageBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    switch (item) {
+      case UnicodeEmojiItem(:final emoji):
+        return Text(emoji, style: const TextStyle(fontSize: 22, height: 1.0));
+      case CustomEmojiItem(:final mxc, :final shortcode):
+        final uri = parseMxcUri(mxc);
+        if (uri == null) {
+          return Text(
+            ':$shortcode:',
+            style: TextStyle(fontSize: 10, color: colors.textMuted),
+          );
+        }
+        final known = catalog.resolveByMxc(uri);
+        if (known != null) {
+          return CustomEmoteImage.of(
+            known,
+            size: 24,
+            tooltip: false,
+            imageBuilder: imageBuilder,
+          );
+        }
+        return SizedBox(
+          width: 24,
+          height: 24,
+          child: MxcImage(
+            uri: uri,
+            size: 24,
+            fit: BoxFit.contain,
+            thumbnailMethod: ThumbnailMethod.scale,
+            useOriginal: true,
+            cacheManager: CustomEmojiCache.instance.manager,
+            placeholder: Text(
+              ':$shortcode:',
+              style: TextStyle(fontSize: 8, color: colors.textMuted),
+            ),
+            // テストで画像リクエストを差し替えるためのフック。
+            // ignore: invalid_use_of_visible_for_testing_member
+            imageBuilder: imageBuilder,
+          ),
+        );
+    }
+  }
+}
+
 /// モバイルの長押しメニュー。
 Future<void> showMessageActionSheet(
   BuildContext context,
-  MessageActionsHandler a,
-) {
+  MessageActionsHandler a, {
+  @visibleForTesting MxcImageBuilder? imageBuilder,
+}) {
   final colors = context.appColors;
   return showModalBottomSheet<void>(
     context: context,
@@ -218,29 +293,58 @@ Future<void> showMessageActionSheet(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (a.canReact)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    for (final e in quickReactions)
-                      InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(a.quickReact(context, e));
-                        },
-                        child: CircleAvatar(
-                          radius: 22,
-                          backgroundColor: colors.input,
-                          child: Text(e, style: const TextStyle(fontSize: 20)),
-                        ),
-                      ),
-                  ],
-                ),
+              Consumer(
+                builder: (_, ref, _) {
+                  final deck =
+                      ref.watch(emojiDeckProvider).value?.deck ??
+                      const <EmojiItem>[];
+                  final catalog = ref.watch(emojiCatalogProvider(a.room.id));
+                  final items = resolveQuickReactions(deck);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final item in items)
+                          Tooltip(
+                            message: _quickReactionLabel(item),
+                            child: Semantics(
+                              button: true,
+                              label: _quickReactionLabel(item),
+                              child: InkWell(
+                                key: Key(
+                                  'messageActions.quickReaction.${item.storageKey}',
+                                ),
+                                customBorder: const CircleBorder(),
+                                onTap: () {
+                                  final notifier = ref.read(
+                                    emojiDeckProvider.notifier,
+                                  );
+                                  Navigator.pop(sheetContext);
+                                  unawaited(notifier.recordRecent(item));
+                                  unawaited(
+                                    a.quickReact(context, item.reactionKey),
+                                  );
+                                },
+                                child: CircleAvatar(
+                                  radius: 22,
+                                  backgroundColor: colors.input,
+                                  child: _QuickReactionEmoji(
+                                    item: item,
+                                    catalog: catalog,
+                                    imageBuilder: imageBuilder,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             if (a.canReact)
               ListTile(
