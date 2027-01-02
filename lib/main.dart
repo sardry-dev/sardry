@@ -16,7 +16,12 @@ import 'core/crash_log_config.dart';
 import 'core/crash_log_settings.dart';
 import 'core/logging.dart';
 import 'features/update/build_info.dart';
+import 'platform/background_fetch_channel.dart';
 import 'platform/platform_init.dart';
+
+// headless FlutterEngine から DartEntrypoint で起動するエントリポイントを
+// AOT スナップショットに含める（Kotlin 側はこのライブラリ URI を参照する）。
+export 'platform/background_sync_entrypoint.dart' show backgroundSyncMain;
 
 Future<void> main() async {
   await runWithCrashLogging(() async {
@@ -32,6 +37,11 @@ Future<void> main() async {
     }
 
     await initPlatformBeforeRun();
+    // headless 巡回中の DB 競合を避けるため、DB を開く前に排他完了を待つ。
+    // チャネル呼び出しに失敗しても起動は妨げない。
+    if (Platform.isAndroid) {
+      await waitForBackgroundSyncIdleBeforeMainDbOpen();
+    }
     final manager = await ClientManager.create();
     CrashLogSanitizer.instance.registerSecretProvider(
       () => [manager.client.accessToken],
@@ -52,6 +62,34 @@ Future<void> main() async {
     // ルーム一覧の読み込みが遅いアカウントでも、起動後に復元できる。
     unawaited(_restoreStartupNavLocation(container, manager.client));
   });
+}
+
+/// DB を開く前に headless 巡回の完了を待つ。失敗・タイムアウトしても続行する。
+@visibleForTesting
+Future<void> waitForBackgroundSyncIdleBeforeMainDbOpen({
+  Future<bool> Function()? waitForIdle,
+  void Function(String message, [Object? error, StackTrace? stackTrace])?
+  onWarning,
+}) async {
+  void warn(String message, [Object? error, StackTrace? stackTrace]) {
+    final handler = onWarning;
+    if (handler != null) {
+      handler(message, error, stackTrace);
+    } else {
+      log('platform').warning(message, error, stackTrace);
+    }
+  }
+
+  try {
+    final idle =
+        await (waitForIdle ??
+            BackgroundFetchChannel.instance.waitForBackgroundSyncIdle)();
+    if (!idle) {
+      warn('バックグラウンド同期の完了待ちがタイムアウトしたため続行します');
+    }
+  } on Object catch (e, s) {
+    warn('バックグラウンド同期の完了待ちに失敗したため続行します', e, s);
+  }
 }
 
 /// 起動時のクラッシュログ初期化。失敗してもアプリ起動（runApp）を妨げない。

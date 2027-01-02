@@ -17,9 +17,12 @@ import '../features/voice/voice_controller.dart';
 import '../features/voice/voice_models.dart';
 import '../features/voice/voice_providers.dart';
 import 'android_call_service.dart';
+import 'background_fetch_channel.dart';
+import 'background_sync_runner.dart';
 import 'desktop_connectivity.dart';
 import 'desktop_shell.dart';
 import 'keep_screen_on.dart';
+import 'notification_common.dart';
 import 'notification_settings.dart';
 import 'notifications.dart';
 
@@ -93,6 +96,7 @@ class PlatformIntegration extends ConsumerStatefulWidget {
     @visibleForTesting this.android,
     @visibleForTesting this.notifications,
     @visibleForTesting this.keepScreenOn,
+    @visibleForTesting this.backgroundFetch,
   });
   final Widget child;
 
@@ -112,6 +116,10 @@ class PlatformIntegration extends ConsumerStatefulWidget {
   @visibleForTesting
   final KeepScreenOn? keepScreenOn;
 
+  /// テスト用に差し替えるバックグラウンド自動取得チャネル（未指定なら Android でのみ生成）。
+  @visibleForTesting
+  final BackgroundFetchChannel? backgroundFetch;
+
   @override
   ConsumerState<PlatformIntegration> createState() =>
       _PlatformIntegrationState();
@@ -123,6 +131,8 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   AndroidCallService? _android;
   NotificationService? _notifications;
   KeepScreenOn? _keepScreenOn;
+  BackgroundFetchChannel? _backgroundFetch;
+  BackgroundSyncControl? _activeBackgroundSyncControl;
   bool _appResumed = true;
 
   /// 直近 `_onCallState` に渡した通話中ルーム名。sync tick での不要な再通知を防ぐ。
@@ -200,6 +210,90 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
     _keepScreenOn = widget.keepScreenOn ?? KeepScreenOn();
     // マウント時点ですでに視聴中の場合は初回同期する（ref.listen は初期値を通知しない）。
     _syncKeepScreenOn(ref.read(voiceCallStateProvider).value);
+
+    final backgroundFetch =
+        widget.backgroundFetch ??
+        (Platform.isAndroid ? BackgroundFetchChannel.instance : null);
+    _backgroundFetch = backgroundFetch;
+    if (backgroundFetch != null) {
+      backgroundFetch.setMainSyncHandlers(
+        onRunBackgroundSync: _runMainEngineBackgroundSync,
+        onAbortBackgroundSync: () => _activeBackgroundSyncControl?.abort(),
+      );
+      _unawaitedLogged(
+        backgroundFetch.notifyMainSyncHandlersReady(),
+        'メイン同期ハンドラの準備通知に失敗しました',
+      );
+      _unawaitedLogged(
+        _syncBackgroundFetchAppState(),
+        'バックグラウンド取得状態の同期に失敗しました',
+      );
+      _unawaitedLogged(
+        backgroundFetch.onAppResumed(),
+        'バックグラウンド取得の前面復帰通知に失敗しました',
+      );
+    }
+  }
+
+  void _unawaitedLogged(Future<void>? future, String message) {
+    if (future == null) return;
+    unawaited(
+      future.catchError((Object e, StackTrace s) {
+        log('platform').warning(message, e, s);
+      }),
+    );
+  }
+
+  Future<void> _syncBackgroundFetchAppState() async {
+    final backgroundFetch = _backgroundFetch;
+    if (backgroundFetch == null) return;
+    try {
+      await backgroundFetch.syncAppState(
+        loggedIn: _client.isLogged(),
+        notificationsEnabled: _settings.enabled,
+        inCall: shouldRunAndroidCallService(_voice.state),
+        isForeground: _appResumed,
+      );
+    } on Object catch (e, s) {
+      log('platform').warning('バックグラウンド取得状態の同期に失敗しました', e, s);
+    }
+  }
+
+  Future<Map<String, Object?>> _runMainEngineBackgroundSync({
+    required int timeoutMs,
+    required bool reauthNotified,
+  }) async {
+    final control = BackgroundSyncControl();
+    _activeBackgroundSyncControl = control;
+    // メインエンジン再利用中は NotificationService の即時通知・既読処理を止め、
+    // sync 完了後に runSingleBackgroundSync がまとめて処理する。
+    _notifications?.beginBackgroundSync();
+    try {
+      final l10n = ref.read(appLocalizationsProvider);
+      final settings =
+          ref.read(notificationSettingsProvider).value ??
+          const NotificationSettings();
+      final dispatcher = _notifications?.dispatcher ?? NotificationDispatcher();
+      return await runSingleBackgroundSync(
+        client: _client,
+        headless: false,
+        settings: settings,
+        l10n: l10n,
+        dispatcher: dispatcher,
+        notifiedStore: NotifiedEventStore(),
+        reauthNotified: reauthNotified,
+        control: control,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+    } finally {
+      _notifications?.endBackgroundSync();
+      // abortSync() は backgroundSync を false にするため、実行中に前面復帰
+      // していた場合はフォアグラウンドの同期ループを再開する。
+      if (_appResumed) _client.backgroundSync = true;
+      if (identical(_activeBackgroundSyncControl, control)) {
+        _activeBackgroundSyncControl = null;
+      }
+    }
   }
 
   bool get _windowFocused => _appResumed && (_desktop?.isFocused ?? true);
@@ -207,6 +301,36 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appResumed = state == AppLifecycleState.resumed;
+    final backgroundFetch = _backgroundFetch;
+    if (backgroundFetch != null) {
+      if (state == AppLifecycleState.resumed) {
+        _unawaitedLogged(
+          backgroundFetch.onAppResumed(),
+          'バックグラウンド取得の前面復帰通知に失敗しました',
+        );
+        // 未ログイン中でも true に戻す。後からログインしたときの初回 sync 後に
+        // long-poll ループが開始されるようにするため。
+        _client.backgroundSync = true;
+        _unawaitedLogged(
+          ref.read(backgroundFetchProvider.notifier).refresh(),
+          'バックグラウンド取得状態の再読み込みに失敗しました',
+        );
+      } else if (state == AppLifecycleState.paused) {
+        final inCall = shouldRunAndroidCallService(_voice.state);
+        _unawaitedLogged(
+          backgroundFetch.onAppPaused(inCall: inCall),
+          'バックグラウンド取得のバックグラウンド移行通知に失敗しました',
+        );
+        if (!inCall) {
+          // 非通話時は Doze までの無駄な long-poll を止める。
+          _client.backgroundSync = false;
+          _unawaitedLogged(
+            _client.abortSync(),
+            'バックグラウンドでの long-poll 停止に失敗しました',
+          );
+        }
+      }
+    }
     // Android / iOS でバックグラウンドへ移行したらカメラ配信だけを止める（音声通話は継続）。
     // 生成〜publish の途中でも中断できるよう、開始処理中（cameraBusy）も対象にする。
     if (mounted &&
@@ -337,17 +461,52 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
       ..listen(voiceCallStateProvider, (_, next) {
         final call = next.value;
         if (call != null) _onCallState(call);
+        final inCall = shouldRunAndroidCallService(
+          call ?? const VoiceCallState(),
+        );
+        final backgroundFetch = _backgroundFetch;
+        if (backgroundFetch != null) {
+          _unawaitedLogged(
+            backgroundFetch.syncAppState(inCall: inCall),
+            'バックグラウンド取得の通話状態同期に失敗しました',
+          );
+          if (!inCall && !_appResumed) {
+            // バックグラウンド中に通話が終了したら long-poll を止める。
+            _client.backgroundSync = false;
+            _unawaitedLogged(
+              _client.abortSync(),
+              'バックグラウンドでの long-poll 停止に失敗しました',
+            );
+          }
+        }
       })
       // 設定を読み込んでおく（通知の判定で同期的に読むため）
       ..watch(notificationSettingsProvider);
     ref.listen(loginStateProvider, (_, next) {
       if (next.value == LoginState.loggedOut) {
-        unawaited(_notifications?.cancelAll());
+        _unawaitedLogged(_notifications?.cancelAll(), 'ログアウト時の通知キャンセルに失敗しました');
+      } else if (next.value == LoginState.loggedIn) {
+        _unawaitedLogged(
+          _backgroundFetch?.syncAppState(loggedIn: true),
+          'バックグラウンド取得のログイン状態同期に失敗しました',
+        );
       }
+    });
+    ref.listen(notificationSettingsProvider, (_, next) {
+      final enabled = next.value?.enabled ?? true;
+      _unawaitedLogged(
+        _backgroundFetch?.syncAppState(notificationsEnabled: enabled),
+        'バックグラウンド取得の通知設定同期に失敗しました',
+      );
     });
     // 開いたルームの通知は消す
     ref.listen(navProvider.select((s) => s.roomId), (_, roomId) {
-      if (roomId != null) unawaited(_notifications?.cancelRoom(roomId));
+      if (roomId != null) {
+        _unawaitedLogged(
+          _notifications?.cancelRoom(roomId),
+          'ルームを開いたときの通知キャンセルに失敗しました',
+        );
+      }
     });
     // 配信視聴中だけ画面を常時点灯にする。
     ref.listen(navProvider.select((s) => (s.roomId, s.mainView)), (_, _) {

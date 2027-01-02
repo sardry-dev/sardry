@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_sync_channel_name">バックグラウンド同期</string>
+    <string name="background_sync_title">新着を確認中</string>
+    <string name="background_sync_text">バックグラウンドで同期しています</string>
+</resources>

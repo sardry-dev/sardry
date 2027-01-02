@@ -73,20 +73,25 @@ class LocaleSettings {
 
 const _prefsKey = 'locale_settings.v1';
 
-class LocaleSettingsNotifier extends AsyncNotifier<LocaleSettings> {
-  @override
-  Future<LocaleSettings> build() async {
+/// SharedPreferences から言語設定を読み込む（headless バックグラウンド同期でも共用）。
+Future<LocaleSettings> loadLocaleSettings({bool reload = false}) async {
+  try {
     final prefs = await SharedPreferences.getInstance();
+    if (reload) await prefs.reload();
     final raw = prefs.getString(_prefsKey);
     if (raw == null) return const LocaleSettings();
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return const LocaleSettings();
-      return LocaleSettings.fromJson(decoded.cast<String, Object?>());
-    } on FormatException {
-      return const LocaleSettings();
-    }
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return const LocaleSettings();
+    return LocaleSettings.fromJson(decoded.cast<String, Object?>());
+  } on Object catch (e, s) {
+    log('l10n').warning('言語設定を読み込めませんでした', e, s);
+    return const LocaleSettings();
   }
+}
+
+class LocaleSettingsNotifier extends AsyncNotifier<LocaleSettings> {
+  @override
+  Future<LocaleSettings> build() => loadLocaleSettings();
 
   /// null を渡すとシステム既定に戻す。
   Future<void> setLocale(String? tag) async {

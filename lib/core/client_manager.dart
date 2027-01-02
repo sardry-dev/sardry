@@ -62,8 +62,9 @@ class ClientManager {
 
   static bool get vodozemacReady => _vodozemacReady;
 
-  /// Client を作り、DB からログイン状態を復元する。
-  static Future<ClientManager> create({
+  /// メインと headless で同じ設定・DB パス・フィルタ・onSoftLogout を使って
+  /// `Client` を構築する（`init()` は呼ばない）。
+  static Future<(Client, StickySyncCollector)> _buildClient({
     SecureStore? secureStore,
     DatabaseApi? database,
     String dbName = 'sardry',
@@ -99,6 +100,20 @@ class ClientManager {
     );
 
     StickySyncCollector.attach(client, stickyCollector);
+    return (client, stickyCollector);
+  }
+
+  /// Client を作り、DB からログイン状態を復元する。
+  static Future<ClientManager> create({
+    SecureStore? secureStore,
+    DatabaseApi? database,
+    String dbName = 'sardry',
+  }) async {
+    final (client, stickyCollector) = await _buildClient(
+      secureStore: secureStore,
+      database: database,
+      dbName: dbName,
+    );
 
     // 復元に失敗してもログイン画面に戻れるよう、例外は記録だけする。
     try {
@@ -110,6 +125,22 @@ class ClientManager {
       log('client').severe('セッションの復元に失敗しました', e, s);
     }
     return ClientManager._(client, stickyCollector);
+  }
+
+  /// headless バックグラウンド同期用に、`init()` 前の `Client` を構築する。
+  ///
+  /// 設定・DB パス・フィルタ・`onSoftLogout` はメインと完全に一致する。
+  static Future<Client> createUninitForBackground({
+    SecureStore? secureStore,
+    DatabaseApi? database,
+    String dbName = 'sardry',
+  }) async {
+    final (client, _) = await _buildClient(
+      secureStore: secureStore,
+      database: database,
+      dbName: dbName,
+    );
+    return client;
   }
 
   @visibleForTesting

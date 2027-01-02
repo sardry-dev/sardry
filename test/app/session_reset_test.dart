@@ -27,9 +27,12 @@ import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/platform/background_fetch_channel.dart';
+import 'package:sardry/platform/notification_common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/attachment_cache_test_helpers.dart';
+import '../platform/background_fetch_test_support.dart';
 import 'auth_gate_test_helpers.dart';
 
 class _SpaceOrderMockRoom extends Mock implements Room {}
@@ -499,6 +502,61 @@ void main() {
       verify(() => voices.last.updateBroadcastSettings(customBroadcast))
           .called(1);
       verify(() => voices.last.setAutoWatchVideoStreams(true)).called(1);
+    },
+  );
+
+  test(
+    'resetSessionProviders は Android で clearForLogout と通知済み記録消去を行う',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = NotifiedEventStore();
+      await store.markNotified(r'$event', '!room:example.org');
+      final fake = FakeBackgroundFetchChannel();
+      final container = ProviderContainer(
+        overrides: [
+          backgroundFetchSupportedProvider.overrideWithValue(true),
+          backgroundFetchChannelProvider.overrideWithValue(fake),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(backgroundFetchProvider.future);
+      expect(fake.getStatusCalls, 1);
+
+      await resetSessionProviders(container);
+
+      expect(fake.clearForLogoutCalls, 1);
+      expect(await store.activeNotifiedRoomIds(), isEmpty);
+      expect(await store.containsEvent(r'$event'), isFalse);
+
+      await container.read(backgroundFetchProvider.future);
+      expect(fake.getStatusCalls, 2);
+    },
+  );
+
+  test(
+    'resetSessionProviders は clearForLogout が失敗しても通知済み記録を消して invalidate する',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = NotifiedEventStore();
+      await store.markNotified(r'$event', '!room:example.org');
+      final fake = FakeBackgroundFetchChannel()
+        ..clearForLogoutError = StateError('channel failed');
+      final container = ProviderContainer(
+        overrides: [
+          backgroundFetchSupportedProvider.overrideWithValue(true),
+          backgroundFetchChannelProvider.overrideWithValue(fake),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(backgroundFetchProvider.future);
+      expect(fake.getStatusCalls, 1);
+
+      await resetSessionProviders(container);
+
+      expect(fake.clearForLogoutCalls, 1);
+      expect(await store.containsEvent(r'$event'), isFalse);
+      await container.read(backgroundFetchProvider.future);
+      expect(fake.getStatusCalls, 2);
     },
   );
 }

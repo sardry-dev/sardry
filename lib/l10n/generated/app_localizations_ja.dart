@@ -249,6 +249,80 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsNotificationsFocusedNote => '表示中のルームにフォーカスがあるときは通知しません。';
 
   @override
+  String get settingsBackgroundFetchTitle => 'バックグラウンドで自動取得';
+
+  @override
+  String settingsBackgroundFetchDescription(int minutes) {
+    return '$minutes分ごとに新着を確認します。電池を消費します。いつでもオフに戻せます。';
+  }
+
+  @override
+  String get settingsBackgroundFetchNotificationsOff => '通知がオフのため自動取得は停止中です';
+
+  @override
+  String get settingsBackgroundFetchPermissionWarning =>
+      '通知が許可されていないため新着を表示できません';
+
+  @override
+  String get settingsBackgroundFetchOpenNotificationSettings => '通知設定を開く';
+
+  @override
+  String get settingsBackgroundFetchIntervalTitle => '確認間隔';
+
+  @override
+  String settingsBackgroundFetchIntervalPreset(int minutes) {
+    return '$minutes分';
+  }
+
+  @override
+  String get settingsBackgroundFetchPowerSavingNote =>
+      '端末の省電力制御により、実際の確認間隔は 30〜60 分以上になることがあります';
+
+  @override
+  String get settingsBackgroundFetchLastSync => '最終同期';
+
+  @override
+  String get settingsBackgroundFetchNextSync => '次回予定';
+
+  @override
+  String get settingsBackgroundFetchNextOff => '自動取得はオフです';
+
+  @override
+  String get settingsBackgroundFetchNextPausedNotifications => '通知がオフのため停止中';
+
+  @override
+  String get settingsBackgroundFetchNoValue => '—';
+
+  @override
+  String settingsBackgroundFetchFailureWarning(int count) {
+    return '最近の自動取得が失敗しています（連続 $count 回）';
+  }
+
+  @override
+  String get settingsBackgroundFetchBatteryOptimizationTitle => 'バッテリー最適化';
+
+  @override
+  String get settingsBackgroundFetchBatteryOptimizationBody =>
+      'バッテリー最適化から除外すると、省電力制御による遅延を抑えられます';
+
+  @override
+  String get settingsBackgroundFetchRequestIgnoreBatteryOptimizations =>
+      'バッテリー最適化から除外する';
+
+  @override
+  String get settingsBackgroundFetchBatteryOptimizationIgnored =>
+      'バッテリー最適化から除外済み';
+
+  @override
+  String get settingsBackgroundFetchOpenAutoStart => '端末の自動起動設定を開く';
+
+  @override
+  String get settingsBackgroundFetchLoadFailed => '設定を読み込めませんでした';
+
+  @override
+  String get settingsBackgroundFetchRetry => '再読み込み';
+
+  @override
   String get settingsAboutDescription => 'Discord 風の Matrix クライアント（チャット・音声通話）。';
 
   @override
@@ -2076,6 +2150,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get notificationChannelMessages => 'メッセージ';
+
+  @override
+  String get notificationReauthTitle => '再ログインが必要です';
+
+  @override
+  String get notificationReauthBody => 'セッションの有効期限が切れました。アプリを開いてログインし直してください。';
 
   @override
   String notificationGroupTitle(String sender, String roomName) {

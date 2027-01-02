@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.tomadoi.app.sardry.background.BackgroundFetchPluginHandler
+import com.tomadoi.app.sardry.background.BackgroundSyncCoordinator
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,9 +18,12 @@ class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingBluetoothPermissionResults = mutableListOf<MethodChannel.Result>()
     private var bluetoothPermissionRequestInFlight = false
+    private var backgroundFetchChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 起動直後の worker が前面スキップ判定できるよう早めに true にする。
+        BackgroundSyncCoordinator.isForeground = true
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.tomadoi.app.sardry/audio")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -40,6 +45,23 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        val backgroundChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.tomadoi.app.sardry/background_fetch",
+        )
+        backgroundChannel.setMethodCallHandler(BackgroundFetchPluginHandler(this))
+        backgroundFetchChannel = backgroundChannel
+        BackgroundSyncCoordinator.attachMainChannel(backgroundChannel)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BackgroundSyncCoordinator.isForeground = true
+    }
+
+    override fun onPause() {
+        BackgroundSyncCoordinator.isForeground = false
+        super.onPause()
     }
 
     override fun onRequestPermissionsResult(
@@ -57,6 +79,12 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         // 権限ダイアログ表示中に Activity が破棄された場合も Dart 側の Future を終わらせる。
         completeBluetoothPermissionRequests(false)
+        backgroundFetchChannel?.let { channel ->
+            BackgroundSyncCoordinator.detachMainChannel(channel)
+            channel.setMethodCallHandler(null)
+        }
+        backgroundFetchChannel = null
+        BackgroundSyncCoordinator.isForeground = false
         audioExecutor.shutdown()
         super.onDestroy()
     }

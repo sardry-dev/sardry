@@ -59,24 +59,30 @@ class NotificationSettings with _$NotificationSettings {
 
 const _prefsKey = 'notification_settings.v1';
 
-class NotificationSettingsNotifier extends AsyncNotifier<NotificationSettings> {
-  @override
-  Future<NotificationSettings> build() async {
+/// SharedPreferences から通知設定を読み込む（headless バックグラウンド同期でも共用）。
+Future<NotificationSettings> loadNotificationSettings({
+  bool reload = false,
+}) async {
+  try {
     final prefs = await SharedPreferences.getInstance();
+    if (reload) await prefs.reload();
     final raw = prefs.getString(_prefsKey);
     if (raw == null) return const NotificationSettings();
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) {
-        log('notifications').warning('保存された通知設定が JSON オブジェクトではないため既定値を使います');
-        return const NotificationSettings();
-      }
-      return NotificationSettings.fromJson(decoded.cast<String, Object?>());
-    } on FormatException catch (e) {
-      log('notifications').warning('保存された通知設定の JSON が壊れているため既定値を使います', e);
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      log('notifications').warning('保存された通知設定が JSON オブジェクトではないため既定値を使います');
       return const NotificationSettings();
     }
+    return NotificationSettings.fromJson(decoded.cast<String, Object?>());
+  } on Object catch (e, s) {
+    log('notifications').warning('保存された通知設定を読み込めないため既定値を使います', e, s);
+    return const NotificationSettings();
   }
+}
+
+class NotificationSettingsNotifier extends AsyncNotifier<NotificationSettings> {
+  @override
+  Future<NotificationSettings> build() => loadNotificationSettings();
 
   Future<void> change(
     NotificationSettings Function(NotificationSettings) f,

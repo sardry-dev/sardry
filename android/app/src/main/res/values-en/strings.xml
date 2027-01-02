@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_sync_channel_name">Background sync</string>
+    <string name="background_sync_title">Checking for new messages</string>
+    <string name="background_sync_text">Syncing in the background</string>
+</resources>

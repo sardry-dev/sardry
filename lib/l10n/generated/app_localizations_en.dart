@@ -269,6 +269,85 @@ class AppLocalizationsEn extends AppLocalizations {
       'No notifications while the visible room has focus.';
 
   @override
+  String get settingsBackgroundFetchTitle => 'Automatic background fetch';
+
+  @override
+  String settingsBackgroundFetchDescription(int minutes) {
+    return 'Checks for new messages every $minutes minutes. Uses battery. You can turn it off at any time.';
+  }
+
+  @override
+  String get settingsBackgroundFetchNotificationsOff =>
+      'Automatic fetch is paused because notifications are off';
+
+  @override
+  String get settingsBackgroundFetchPermissionWarning =>
+      'Notifications are not permitted, so new messages cannot be shown';
+
+  @override
+  String get settingsBackgroundFetchOpenNotificationSettings =>
+      'Open notification settings';
+
+  @override
+  String get settingsBackgroundFetchIntervalTitle => 'Check interval';
+
+  @override
+  String settingsBackgroundFetchIntervalPreset(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get settingsBackgroundFetchPowerSavingNote =>
+      'Device power saving may stretch the actual interval to 30–60 minutes or more';
+
+  @override
+  String get settingsBackgroundFetchLastSync => 'Last sync';
+
+  @override
+  String get settingsBackgroundFetchNextSync => 'Next scheduled';
+
+  @override
+  String get settingsBackgroundFetchNextOff => 'Automatic fetch is off';
+
+  @override
+  String get settingsBackgroundFetchNextPausedNotifications =>
+      'Paused because notifications are off';
+
+  @override
+  String get settingsBackgroundFetchNoValue => '—';
+
+  @override
+  String settingsBackgroundFetchFailureWarning(int count) {
+    return 'Recent automatic fetches are failing ($count in a row)';
+  }
+
+  @override
+  String get settingsBackgroundFetchBatteryOptimizationTitle =>
+      'Battery optimization';
+
+  @override
+  String get settingsBackgroundFetchBatteryOptimizationBody =>
+      'Excluding the app from battery optimization reduces delays from power saving';
+
+  @override
+  String get settingsBackgroundFetchRequestIgnoreBatteryOptimizations =>
+      'Exclude from battery optimization';
+
+  @override
+  String get settingsBackgroundFetchBatteryOptimizationIgnored =>
+      'Excluded from battery optimization';
+
+  @override
+  String get settingsBackgroundFetchOpenAutoStart =>
+      'Open device auto-start settings';
+
+  @override
+  String get settingsBackgroundFetchLoadFailed => 'Could not load settings';
+
+  @override
+  String get settingsBackgroundFetchRetry => 'Reload';
+
+  @override
   String get settingsAboutDescription =>
       'A Discord-style Matrix client for chat and voice calls.';
 
@@ -2182,6 +2261,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationChannelMessages => 'Messages';
+
+  @override
+  String get notificationReauthTitle => 'Sign-in required';
+
+  @override
+  String get notificationReauthBody =>
+      'Your session has expired. Open the app and sign in again.';
 
   @override
   String notificationGroupTitle(String sender, String roomName) {

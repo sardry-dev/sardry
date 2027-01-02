@@ -17,12 +17,15 @@ import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/platform/android_call_service.dart';
+import 'package:sardry/platform/background_fetch_channel.dart';
 import 'package:sardry/platform/desktop_shell.dart';
 import 'package:sardry/platform/keep_screen_on.dart';
 import 'package:sardry/platform/notification_settings.dart';
 import 'package:sardry/platform/notifications.dart';
 import 'package:sardry/platform/platform_init.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'background_fetch_test_support.dart';
 
 class _MockClient extends Mock implements Client {}
 
@@ -209,8 +212,9 @@ void main() {
 
   Future<void> pumpIntegration(
     WidgetTester tester,
-    ProviderContainer container,
-  ) async {
+    ProviderContainer container, {
+    BackgroundFetchChannel? backgroundFetch,
+  }) async {
     addTearDown(container.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -220,6 +224,7 @@ void main() {
           android: android,
           notifications: notifications,
           keepScreenOn: keepScreenOn,
+          backgroundFetch: backgroundFetch,
           child: const SizedBox.shrink(),
         ),
       ),
@@ -426,5 +431,97 @@ void main() {
           ?.name,
       'ルーム2',
     );
+  });
+
+  ProviderContainer createBackgroundFetchContainer(
+    FakeBackgroundFetchChannel fake, {
+    bool loggedIn = true,
+  }) {
+    when(() => client.isLogged()).thenReturn(loggedIn);
+    when(() => client.abortSync()).thenAnswer((_) async {});
+    return ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        voiceControllerProvider.overrideWithValue(voiceController),
+        loginStateProvider.overrideWithValue(
+          AsyncData(loggedIn ? LoginState.loggedIn : LoginState.loggedOut),
+        ),
+        syncTickProvider.overrideWith((ref) => syncTicks.stream),
+        voiceCallStateProvider.overrideWith((ref) => callStates.stream),
+        backgroundFetchChannelProvider.overrideWithValue(fake),
+      ],
+    );
+  }
+
+  group('バックグラウンド自動取得のライフサイクル配線', () {
+    testWidgets('paused（非通話）で backgroundSync を止め、resumed で再開する', (
+      tester,
+    ) async {
+      final fake = FakeBackgroundFetchChannel();
+      await pumpIntegration(
+        tester,
+        createBackgroundFetchContainer(fake),
+        backgroundFetch: fake,
+      );
+      await tester.pumpAndSettle();
+      expect(fake.onAppResumedCalls, 1);
+
+      await _setAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump();
+      expect(fake.onAppPausedCalls, [false]);
+      verify(() => client.backgroundSync = false).called(1);
+      verify(() => client.abortSync()).called(1);
+
+      await _setAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(fake.onAppResumedCalls, 2);
+      verify(() => client.backgroundSync = true).called(1);
+    });
+
+    testWidgets('paused（通話中）は backgroundSync を継続し、バックグラウンドで通話終了したら止める', (
+      tester,
+    ) async {
+      final fake = FakeBackgroundFetchChannel();
+      when(() => voiceController.state).thenReturn(connectedCall);
+      await pumpIntegration(
+        tester,
+        createBackgroundFetchContainer(fake),
+        backgroundFetch: fake,
+      );
+      await tester.pumpAndSettle();
+
+      callStates.add(connectedCall);
+      await tester.pumpAndSettle();
+      await _setAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect(fake.onAppPausedCalls, [true]);
+      verifyNever(() => client.backgroundSync = false);
+      verifyNever(() => client.abortSync());
+      clearInteractions(client);
+
+      when(() => voiceController.state).thenReturn(const VoiceCallState());
+      callStates.add(const VoiceCallState());
+      await tester.pumpAndSettle();
+
+      expect(fake.syncAppStateCalls.last['inCall'], isFalse);
+      verify(() => client.backgroundSync = false).called(1);
+      verify(() => client.abortSync()).called(1);
+    });
+
+    testWidgets('未ログインでも resumed で backgroundSync を true に戻す', (tester) async {
+      final fake = FakeBackgroundFetchChannel();
+      await pumpIntegration(
+        tester,
+        createBackgroundFetchContainer(fake, loggedIn: false),
+        backgroundFetch: fake,
+      );
+      await tester.pumpAndSettle();
+
+      await _setAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+
+      verify(() => client.backgroundSync = true).called(1);
+    });
   });
 }

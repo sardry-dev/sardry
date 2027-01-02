@@ -96,6 +96,51 @@
   "settingsNotificationsMentionsOnlySub": "グループは @メンション時のみ通知",
   "settingsNotificationsSound": "通知音を有効にする",
   "settingsNotificationsFocusedNote": "表示中のルームにフォーカスがあるときは通知しません。",
+  "settingsBackgroundFetchTitle": "バックグラウンドで自動取得",
+  "settingsBackgroundFetchDescription": "{minutes}分ごとに新着を確認します。電池を消費します。いつでもオフに戻せます。",
+  "@settingsBackgroundFetchDescription": {
+    "description": "バックグラウンド自動取得の補足説明",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackgroundFetchNotificationsOff": "通知がオフのため自動取得は停止中です",
+  "settingsBackgroundFetchPermissionWarning": "通知が許可されていないため新着を表示できません",
+  "settingsBackgroundFetchOpenNotificationSettings": "通知設定を開く",
+  "settingsBackgroundFetchIntervalTitle": "確認間隔",
+  "settingsBackgroundFetchIntervalPreset": "{minutes}分",
+  "@settingsBackgroundFetchIntervalPreset": {
+    "description": "巡回間隔のプリセットボタンのラベル",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackgroundFetchPowerSavingNote": "端末の省電力制御により、実際の確認間隔は 30〜60 分以上になることがあります",
+  "settingsBackgroundFetchLastSync": "最終同期",
+  "settingsBackgroundFetchNextSync": "次回予定",
+  "settingsBackgroundFetchNextOff": "自動取得はオフです",
+  "settingsBackgroundFetchNextPausedNotifications": "通知がオフのため停止中",
+  "settingsBackgroundFetchNoValue": "—",
+  "settingsBackgroundFetchFailureWarning": "最近の自動取得が失敗しています（連続 {count} 回）",
+  "@settingsBackgroundFetchFailureWarning": {
+    "description": "連続失敗回数の警告",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackgroundFetchBatteryOptimizationTitle": "バッテリー最適化",
+  "settingsBackgroundFetchBatteryOptimizationBody": "バッテリー最適化から除外すると、省電力制御による遅延を抑えられます",
+  "settingsBackgroundFetchRequestIgnoreBatteryOptimizations": "バッテリー最適化から除外する",
+  "settingsBackgroundFetchBatteryOptimizationIgnored": "バッテリー最適化から除外済み",
+  "settingsBackgroundFetchOpenAutoStart": "端末の自動起動設定を開く",
+  "settingsBackgroundFetchLoadFailed": "設定を読み込めませんでした",
+  "settingsBackgroundFetchRetry": "再読み込み",
   "settingsAboutDescription": "Discord 風の Matrix クライアント（チャット・音声通話）。",
   "settingsAboutVersionTitle": "バージョン",
   "settingsAboutLicense": "ライセンス: AGPL-3.0-or-later",
@@ -1563,6 +1608,14 @@
   "notificationChannelMessages": "メッセージ",
   "@notificationChannelMessages": {
     "description": "Android のグループ通知チャンネル名"
+  },
+  "notificationReauthTitle": "再ログインが必要です",
+  "@notificationReauthTitle": {
+    "description": "セッション失効時の再ログイン通知タイトル"
+  },
+  "notificationReauthBody": "セッションの有効期限が切れました。アプリを開いてログインし直してください。",
+  "@notificationReauthBody": {
+    "description": "セッション失効時の再ログイン通知本文"
   },
   "notificationGroupTitle": "{sender}（#{roomName}）",
   "@notificationGroupTitle": {

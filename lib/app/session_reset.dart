@@ -16,6 +16,8 @@ import '../features/e2ee/key_backup.dart';
 import '../features/spaces/space_hierarchy_cache.dart';
 import '../features/spaces/space_order.dart';
 import '../features/voice/voice_providers.dart';
+import '../platform/background_fetch_channel.dart';
+import '../platform/notification_common.dart';
 import 'navigation.dart';
 import 'widgets/mv_avatar.dart';
 import 'widgets/mxc_image.dart';
@@ -85,6 +87,20 @@ Future<void> _resetSessionProviders(ProviderContainer container) async {
     ..invalidate(userAvatarFallbackProvider)
     ..invalidate(voiceControllerProvider);
   await Future.wait([clearAttachmentCache(), clearCustomEmojiCache()]);
+  if (container.read(backgroundFetchSupportedProvider)) {
+    try {
+      await container.read(backgroundFetchChannelProvider).clearForLogout();
+    } on Object catch (e, s) {
+      log('auth').warning('ログアウト時のバックグラウンド取得設定の消去に失敗しました', e, s);
+    }
+    try {
+      await NotifiedEventStore().clearAll();
+    } on Object catch (e, s) {
+      log('auth').warning('ログアウト時の通知済み記録の消去に失敗しました', e, s);
+    } finally {
+      container.invalidate(backgroundFetchProvider);
+    }
+  }
 }
 
 /// ログイン状態リスナー経由のリセット。失敗してもアプリを落とさずログに残す。

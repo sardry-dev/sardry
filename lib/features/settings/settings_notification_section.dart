@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
+import '../../platform/background_fetch_channel.dart';
 import '../../platform/notification_settings.dart';
+import 'settings_background_fetch_card.dart';
 
 class SettingsNotificationSection extends ConsumerWidget {
   const SettingsNotificationSection({super.key});
@@ -85,6 +87,10 @@ class SettingsNotificationSection extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         Text(l10n.settingsNotificationsFocusedNote, style: text.dim),
+        if (ref.watch(backgroundFetchSupportedProvider)) ...[
+          const SizedBox(height: 16),
+          const SettingsBackgroundFetchCard(),
+        ],
       ],
     );
   }

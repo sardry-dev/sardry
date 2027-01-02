@@ -14,6 +14,7 @@ import 'package:meta/meta.dart';
 import '../core/app_config.dart';
 import '../core/logging.dart';
 import '../l10n/generated/app_localizations.dart';
+import 'notification_common.dart';
 import 'notification_settings.dart';
 
 final _log = log('notifications');
@@ -71,13 +72,17 @@ class NotificationService {
     @visibleForTesting bool? supportsLaunchDetails,
     @visibleForTesting bool? dedupeLaunchResponse,
     @visibleForTesting Duration? launchEchoTimeout,
+    @visibleForTesting NotifiedEventStore? notifiedStore,
   }) : _l10n = l10n ?? (() => lookupAppLocalizations(const Locale('ja'))),
        _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        // Linux 実装は getNotificationAppLaunchDetails が未実装。
        _supportsLaunchDetails = supportsLaunchDetails ?? !Platform.isLinux,
        // Windows は起動通知が launch details と応答コールバックの両方に来る。
        _dedupeLaunchResponse = dedupeLaunchResponse ?? Platform.isWindows,
-       _launchEchoTimeout = launchEchoTimeout ?? const Duration(seconds: 2);
+       _launchEchoTimeout = launchEchoTimeout ?? const Duration(seconds: 2),
+       _notifiedStore = notifiedStore ?? NotifiedEventStore() {
+    _dispatcher = NotificationDispatcher(plugin: _plugin);
+  }
 
   final Client client;
   final NotificationSettings Function() settings;
@@ -87,6 +92,8 @@ class NotificationService {
   final void Function(String roomId) onOpenRoom;
   final AppLocalizations Function() _l10n;
   final FlutterLocalNotificationsPlugin _plugin;
+  final NotifiedEventStore _notifiedStore;
+  late final NotificationDispatcher _dispatcher;
   final bool _supportsLaunchDetails;
   final bool _dedupeLaunchResponse;
   final Duration _launchEchoTimeout;
@@ -95,10 +102,29 @@ class NotificationService {
   String? _launchPayloadAwaitingEcho;
   Timer? _launchEchoTimer;
   StreamSubscription<Event>? _sub;
+  StreamSubscription<SyncUpdate>? _syncSub;
   bool _ready = false;
+  int _backgroundSyncSuppressions = 0;
+  final _pendingCancelledRooms = <String>{};
+  bool _pendingCancelAll = false;
 
-  /// ルームごとの通知 ID（同じルームの通知は置き換える）。
-  int _idFor(String roomId) => roomId.hashCode & 0x7fffffff;
+  /// 通知の共通ディスパッチャー（バックグラウンド同期からも利用する）。
+  NotificationDispatcher get dispatcher => _dispatcher;
+
+  /// バックグラウンド同期中はフォアグラウンド用の通知処理を抑止する。
+  ///
+  /// メインエンジン再利用経路では同じ [Client] を使うため、この間の
+  /// `onNotification` / `onSync` はバックグラウンド同期ランナー側で
+  /// sync 完了後にまとめて処理する。
+  void beginBackgroundSync() {
+    _backgroundSyncSuppressions++;
+  }
+
+  void endBackgroundSync() {
+    if (_backgroundSyncSuppressions > 0) _backgroundSyncSuppressions--;
+  }
+
+  bool get _isSuppressed => _backgroundSyncSuppressions > 0;
 
   Future<void> start() async {
     _clearLaunchEcho();
@@ -143,7 +169,25 @@ class NotificationService {
       _checkingLaunchDetails = false;
       _earlyResponsePayloads.clear();
     }
+    await _flushPendingCancellations();
     _sub = client.onNotification.stream.listen((e) => unawaited(_handle(e)));
+    _syncSub = client.onSync.stream.listen((update) {
+      unawaited(_cancelReadRooms(update));
+    });
+  }
+
+  Future<void> _cancelReadRooms(SyncUpdate update) async {
+    if (_isSuppressed) return;
+    final joined = update.rooms?.join;
+    if (joined == null || joined.isEmpty) return;
+    final activeRooms = await _notifiedStore.activeNotifiedRoomIds();
+    for (final roomId in joined.keys) {
+      if (!activeRooms.contains(roomId)) continue;
+      final room = client.getRoomById(RoomId(roomId));
+      if (room?.notificationCount == 0) {
+        await cancelRoom(roomId);
+      }
+    }
   }
 
   void _onNotificationResponse(NotificationResponse response) {
@@ -192,7 +236,9 @@ class NotificationService {
   }
 
   Future<void> _handle(Event event) async {
-    if (!_ready) return;
+    if (!_ready || _isSuppressed) return;
+    if (await _notifiedStore.containsEvent(event.eventId)) return;
+    if (_isSuppressed) return;
     final room = event.room;
     final eval = client.pushruleEvaluator.match(event);
     final notify = shouldNotify(
@@ -204,62 +250,62 @@ class NotificationService {
     );
     if (!notify) return;
 
-    final sender = event.senderFromMemoryOrFallback.calcDisplayname();
-    final roomName = room.getLocalizedDisplayname();
-    final l10n = _l10n();
-    final title = room.isDirectChat
-        ? sender
-        : l10n.notificationGroupTitle(sender, roomName);
-    final body = event.type == EventTypes.Encrypted
-        ? l10n.notificationEncryptedBody
-        : event.calcLocalizedBody(
-            const MatrixDefaultLocalizations(),
-            hideReply: true,
-            plaintextBody: true,
-          );
-    final sound = settings().playSound;
+    final shown = await _dispatcher.showMessageNotification(
+      event: event,
+      settings: settings(),
+      l10n: _l10n(),
+    );
+    if (shown) await _notifiedStore.markNotified(event.eventId, room.id);
+  }
 
+  Future<void> _flushPendingCancellations() async {
+    if (!_ready) {
+      // 初期化できなかった場合はストアを消さず、後でバックグラウンド側から
+      // キャンセルできるように保留分を破棄する。
+      _pendingCancelledRooms.clear();
+      _pendingCancelAll = false;
+      return;
+    }
+    final cancelAll = _pendingCancelAll;
+    _pendingCancelAll = false;
+    final roomIds = _pendingCancelledRooms.toList();
+    _pendingCancelledRooms.clear();
     try {
-      await _plugin.show(
-        id: _idFor(room.id),
-        title: title,
-        body: body,
-        payload: room.id,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            room.isDirectChat ? 'dm' : 'messages',
-            room.isDirectChat
-                ? l10n.notificationChannelDirect
-                : l10n.notificationChannelMessages,
-            importance: Importance.high,
-            priority: Priority.high,
-            playSound: sound,
-            category: AndroidNotificationCategory.message,
-          ),
-          linux: LinuxNotificationDetails(
-            category: LinuxNotificationCategory.imReceived,
-            suppressSound: !sound,
-          ),
-          windows: WindowsNotificationDetails(
-            audio: sound ? null : WindowsNotificationAudio.silent(),
-          ),
-        ),
-      );
+      if (cancelAll) {
+        await _plugin.cancelAll();
+        await _notifiedStore.clearAll();
+      } else {
+        for (final roomId in roomIds) {
+          await _plugin.cancel(id: stableNotificationIdForRoom(roomId));
+          await _notifiedStore.markRoomCleared(roomId);
+        }
+      }
     } on Object catch (e, s) {
-      _log.warning('通知を表示できませんでした', e, s);
+      _log.warning('保留中の通知キャンセルに失敗しました', e, s);
     }
   }
 
   Future<void> cancelRoom(String roomId) async {
-    if (_ready) await _plugin.cancel(id: _idFor(roomId));
+    if (!_ready) {
+      _pendingCancelledRooms.add(roomId);
+      return;
+    }
+    await _plugin.cancel(id: stableNotificationIdForRoom(roomId));
+    await _notifiedStore.markRoomCleared(roomId);
   }
 
   Future<void> cancelAll() async {
-    if (_ready) await _plugin.cancelAll();
+    if (!_ready) {
+      _pendingCancelAll = true;
+      return;
+    }
+    await _plugin.cancelAll();
+    await _notifiedStore.clearAll();
   }
 
   Future<void> dispose() async {
     _clearLaunchEcho();
     await _sub?.cancel();
+    await _syncSub?.cancel();
   }
 }
