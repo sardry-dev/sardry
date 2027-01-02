@@ -11,11 +11,14 @@ import 'package:sardry/app/navigation.dart';
 import 'package:sardry/app/responsive.dart';
 import 'package:sardry/app/theme.dart';
 import 'package:sardry/app/widgets/sardry_popup_menu.dart';
+import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/chat/chat_header.dart';
 import 'package:sardry/features/chat/chat_settings.dart';
 import 'package:sardry/features/chat/chat_settings_button.dart';
 import 'package:sardry/features/chat/members_toggle.dart';
 import 'package:sardry/features/chat/threads_toggle.dart';
+import 'package:sardry/features/notifications/room_notification_provider.dart';
+import 'package:sardry/features/notifications/room_notification_rules.dart';
 import 'package:sardry/features/spaces/room_leave_action.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
@@ -23,9 +26,20 @@ import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _MockClient extends Mock implements Client {}
+
 class _MockRoom extends Mock implements Room {}
 
 class _MockVoiceController extends Mock implements VoiceController {}
+
+class _FixedRoomNotificationNotifier extends RoomNotificationNotifier {
+  _FixedRoomNotificationNotifier(this.initial);
+
+  final RoomNotificationOverrides initial;
+
+  @override
+  RoomNotificationOverrides build() => initial;
+}
 
 class _LeaveHarness extends ConsumerWidget {
   const _LeaveHarness({required this.room, this.doubleCall = false});
@@ -56,6 +70,7 @@ _MockRoom _room() {
   final room = _MockRoom();
   when(() => room.id).thenReturn(const RoomId('!room:example.org'));
   when(() => room.membership).thenReturn(Membership.join);
+  when(() => room.isSpace).thenReturn(false);
   when(() => room.isDirectChat).thenReturn(false);
   when(() => room.getLocalizedDisplayname()).thenReturn('general');
   when(() => room.topic).thenReturn('');
@@ -72,13 +87,21 @@ Future<ProviderContainer> _pumpChatHeader(
   bool showRightPanel = true,
   bool isDesktop = true,
   VoidCallback? onOpenMembers,
+  RoomNotificationOverrides? notificationOverrides,
 }) async {
+  final resolvedClient = _MockClient();
+  when(() => resolvedClient.rooms).thenReturn(const []);
   final container = ProviderContainer(
     overrides: [
+      clientProvider.overrideWithValue(resolvedClient),
       isDesktopPlatformProvider.overrideWithValue(isDesktop),
       voiceCallStateProvider.overrideWithValue(
         const AsyncData(VoiceCallState()),
       ),
+      if (notificationOverrides != null)
+        roomNotificationProvider.overrideWith(
+          () => _FixedRoomNotificationNotifier(notificationOverrides),
+        ),
     ],
   );
   addTearDown(container.dispose);
@@ -571,6 +594,91 @@ void main() {
       verify(() => vc.leave()).called(1);
       verify(() => room.leave()).called(1);
       expect(container.read(navProvider).roomId, isNull);
+    });
+  });
+
+  group('ルーム通知設定', () {
+    testWidgets('ミュート中ルームはヘッダーにミュートアイコンとツールチップを表示する', (tester) async {
+      final room = _room();
+      await _pumpChatHeader(
+        tester,
+        room: room,
+        size: const Size(1200, 700),
+        notificationOverrides: const RoomNotificationOverrides(
+          roomLevels: {'!room:example.org': RoomNotificationLevel.muted},
+        ),
+      );
+
+      expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+      expect(find.byTooltip(l10n.roomNotificationMutedTooltip), findsOneWidget);
+    });
+
+    testWidgets('設定メニューに通知設定と右端の状態ラベルを表示し、ダイアログを開く', (tester) async {
+      final room = _room();
+      await _pumpChatHeader(
+        tester,
+        room: room,
+        size: const Size(1200, 700),
+        notificationOverrides: const RoomNotificationOverrides(
+          roomLevels: {'!room:example.org': RoomNotificationLevel.mentionsOnly},
+        ),
+      );
+
+      await tester.tap(find.byType(ChatSettingsButton));
+      await tester.pumpAndSettle();
+      final itemFinder = find.ancestor(
+        of: find.text(l10n.roomNotificationSettings),
+        matching: find.byType(SardryPopupMenuActionItem<String>),
+      );
+      expect(itemFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.text(l10n.roomNotificationMentionsShort),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.byIcon(Icons.alternate_email),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(l10n.roomNotificationSettings));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      for (final level in RoomNotificationLevel.values) {
+        expect(find.text(level.label(l10n)), findsOneWidget);
+      }
+    });
+
+    testWidgets('showDisplaySettings=false でも通知設定と退出の間に区切り線を表示する', (
+      tester,
+    ) async {
+      final room = _room();
+      final client = _MockClient();
+      when(() => client.rooms).thenReturn(const []);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [clientProvider.overrideWithValue(client)],
+          child: MaterialApp(
+            theme: buildAppTheme(AppBuiltinThemes.green.dark),
+            locale: const Locale('ja'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: ChatSettingsButton(room: room, showDisplaySettings: false),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(ChatSettingsButton));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.roomNotificationSettings), findsOneWidget);
+      expect(find.byType(PopupMenuDivider), findsOneWidget);
+      expect(find.text(l10n.roomLeave), findsOneWidget);
     });
   });
 }

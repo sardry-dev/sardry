@@ -256,7 +256,9 @@ class TimelineNotifier extends AsyncNotifier<TimelineData> {
     final t = _timeline;
     if (t == null) return;
     final room = t.room;
-    if (!room.isUnread && room.notificationCount == 0) return;
+    if (!room.isUnread && room.notificationCount == 0 && !room.hasNewMessages) {
+      return;
+    }
     try {
       await t.setReadMarker();
     } catch (e) {

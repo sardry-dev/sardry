@@ -23,8 +23,12 @@ import '../../app/theme.dart';
 import '../../app/ui_action.dart';
 import '../../app/widgets/mv_avatar.dart';
 import '../../app/widgets/mv_card.dart';
+import '../../app/widgets/sardry_popup_menu.dart';
 import '../../core/client_manager.dart';
 import '../chat/unread_badges.dart';
+import '../notifications/room_notification_dialog.dart';
+import '../notifications/room_notification_provider.dart';
+import '../notifications/room_notification_rules.dart';
 import '../settings/settings_page.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_order.dart';
@@ -45,8 +49,9 @@ class SpaceRail extends ConsumerWidget {
     final nav = ref.watch(navProvider);
     final l10n = context.l10n;
     final orderOverrides = ref.watch(spaceOrderProvider);
+    final notificationOverrides = ref.watch(roomNotificationProvider);
     final spaces = topLevelSpaces(client, orderOverrides: orderOverrides);
-    final home = unreadOfDirectChats(client);
+    final home = unreadOfDirectChats(client, overrides: notificationOverrides);
 
     void select(String? id) {
       ref.read(navProvider.notifier).selectSpace(id);
@@ -127,12 +132,21 @@ class SpaceRail extends ConsumerWidget {
                     enabled: spaces.length > 1,
                     child: _RailItem(
                       selected: nav.spaceId == s.id,
-                      unread: unreadOfSpace(s, client),
+                      unread: unreadOfSpace(
+                        s,
+                        client,
+                        overrides: notificationOverrides,
+                      ),
                       tooltip: s.getLocalizedDisplayname(),
                       onTap: () => select(s.id),
                       avatar: s.avatar,
                       name: s.getLocalizedDisplayname(),
                       seed: s.id,
+                      space: s,
+                      muted: readSpaceMuted(
+                        s,
+                        overrides: notificationOverrides.spaceMuted,
+                      ),
                       showMoveActions: spaces.length > 1,
                       canMoveUp: canMoveUp,
                       canMoveDown: canMoveDown,
@@ -184,7 +198,7 @@ class SpaceRail extends ConsumerWidget {
   }
 }
 
-class _RailItem extends StatefulWidget {
+class _RailItem extends ConsumerStatefulWidget {
   const _RailItem({
     required this.selected,
     required this.unread,
@@ -195,6 +209,8 @@ class _RailItem extends StatefulWidget {
     this.avatar,
     this.name,
     this.seed,
+    this.space,
+    this.muted = false,
     this.showMoveActions = false,
     this.canMoveUp = false,
     this.canMoveDown = false,
@@ -211,6 +227,8 @@ class _RailItem extends StatefulWidget {
   final Uri? avatar;
   final String? name;
   final String? seed;
+  final Room? space;
+  final bool muted;
   final bool showMoveActions;
   final bool canMoveUp;
   final bool canMoveDown;
@@ -218,10 +236,10 @@ class _RailItem extends StatefulWidget {
   final VoidCallback? onMoveDown;
 
   @override
-  State<_RailItem> createState() => _RailItemState();
+  ConsumerState<_RailItem> createState() => _RailItemState();
 }
 
-class _RailItemState extends State<_RailItem> {
+class _RailItemState extends ConsumerState<_RailItem> {
   bool _hover = false;
 
   @override
@@ -232,7 +250,8 @@ class _RailItemState extends State<_RailItem> {
     final selected = widget.selected;
     const size = 46.0;
     final isSpaceItem = widget.name != null;
-    final Widget face = isSpaceItem
+    final unread = widget.muted ? UnreadInfo.none : widget.unread;
+    final Widget faceContent = isSpaceItem
         ? MvAvatar(
             name: widget.name!,
             seed: widget.seed!,
@@ -254,6 +273,9 @@ class _RailItemState extends State<_RailItem> {
               child: widget.child!,
             ),
           );
+    final Widget face = widget.muted && !selected
+        ? Opacity(opacity: 0.65, child: faceContent)
+        : faceContent;
 
     final decorated = AnimatedContainer(
       duration: const Duration(milliseconds: 120),
@@ -282,8 +304,8 @@ class _RailItemState extends State<_RailItem> {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: widget.onTap,
-            onSecondaryTapDown: isSpaceItem && widget.showMoveActions
-                ? (details) => _showMoveMenu(details.globalPosition)
+            onSecondaryTapDown: isSpaceItem && widget.space != null
+                ? (details) => _showContextMenu(details.globalPosition)
                 : null,
             child: SizedBox(
               width: MvSize.spaceRail,
@@ -300,7 +322,7 @@ class _RailItemState extends State<_RailItem> {
                       width: 4,
                       height: selected
                           ? 36
-                          : (_hover ? 18 : (widget.unread.unread ? 8 : 0)),
+                          : (_hover ? 18 : (unread.unread ? 8 : 0)),
                       decoration: BoxDecoration(
                         color: colors.accentBright,
                         borderRadius: const BorderRadius.horizontal(
@@ -310,11 +332,31 @@ class _RailItemState extends State<_RailItem> {
                     ),
                   ),
                   decorated,
-                  if (widget.unread.mentions > 0)
+                  if (unread.mentions > 0)
                     Positioned(
                       right: 8,
                       bottom: 2,
-                      child: MvCountBadge(widget.unread.mentions),
+                      child: MvCountBadge(unread.mentions),
+                    ),
+                  if (widget.muted)
+                    Positioned(
+                      right: 6,
+                      bottom: 2,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: colors.cardRaised,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.border, width: 1.2),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.notifications_off_outlined,
+                          size: 11,
+                          color: colors.textMuted,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -339,13 +381,16 @@ class _RailItemState extends State<_RailItem> {
     return item;
   }
 
-  Future<void> _showMoveMenu(Offset globalPosition) async {
+  Future<void> _showContextMenu(Offset globalPosition) async {
+    final space = widget.space;
+    if (space == null) return;
     final l10n = context.l10n;
     final overlay = Overlay.maybeOf(context)?.context.findRenderObject();
     if (overlay is! RenderBox || !overlay.hasSize) return;
     final local = overlay.globalToLocal(globalPosition);
     final selected = await showMenu<String>(
       context: context,
+      constraints: SardryPopupMenu.constraints,
       position: RelativeRect.fromLTRB(
         local.dx,
         local.dy,
@@ -353,16 +398,28 @@ class _RailItemState extends State<_RailItem> {
         overlay.size.height - local.dy,
       ),
       items: [
-        PopupMenuItem(
-          value: 'up',
-          enabled: widget.canMoveUp,
-          child: Text(l10n.shellMoveSpaceUp),
+        buildSpaceMuteMenuEntry<String>(
+          context: context,
+          ref: ref,
+          space: space,
+          muted: widget.muted,
+          label: l10n.spaceMuteToggle,
         ),
-        PopupMenuItem(
-          value: 'down',
-          enabled: widget.canMoveDown,
-          child: Text(l10n.shellMoveSpaceDown),
-        ),
+        if (widget.showMoveActions) ...[
+          const PopupMenuDivider(height: SardryPopupMenu.dividerHeight),
+          SardryPopupMenuActionItem<String>(
+            value: 'up',
+            icon: Icons.arrow_upward,
+            label: l10n.shellMoveSpaceUp,
+            enabled: widget.canMoveUp,
+          ),
+          SardryPopupMenuActionItem<String>(
+            value: 'down',
+            icon: Icons.arrow_downward,
+            label: l10n.shellMoveSpaceDown,
+            enabled: widget.canMoveDown,
+          ),
+        ],
       ],
     );
     if (!mounted) return;

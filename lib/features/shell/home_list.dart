@@ -13,6 +13,8 @@ import '../../app/widgets/mv_avatar.dart';
 import '../../app/widgets/mv_card.dart';
 import '../../core/client_manager.dart';
 import '../chat/unread_badges.dart';
+import '../notifications/room_notification_provider.dart';
+import '../notifications/room_notification_rules.dart';
 import '../spaces/room_leave_action.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_tree.dart';
@@ -29,6 +31,7 @@ class HomeList extends ConsumerWidget {
 
     final client = ref.watch(clientProvider);
     ref.watch(syncTickProvider);
+    final overrides = ref.watch(roomNotificationProvider);
     final nav = ref.watch(navProvider);
     final l10n = context.l10n;
     final invites = client.rooms
@@ -50,7 +53,19 @@ class HomeList extends ConsumerWidget {
     }
 
     Widget roomTile(Room r, {bool dm = false}) {
-      final u = unreadOf(r);
+      final isJoined = r.membership == Membership.join;
+      final effective = isJoined
+          ? resolveRoomNotification(client, r, overrides: overrides)
+          : const EffectiveRoomNotification();
+      final muted = isJoined && effective.isMuted;
+      final u = muted
+          ? UnreadInfo.none
+          : unreadOf(
+              r,
+              level: isJoined
+                  ? effective.effectiveLevel
+                  : RoomNotificationLevel.all,
+            );
       final selected = nav.roomId == r.id;
       final name = r.getLocalizedDisplayname();
       return SidebarTile(
@@ -68,6 +83,7 @@ class HomeList extends ConsumerWidget {
                 seed: r.directChatMatrixID ?? r.id,
                 mxc: r.avatar,
                 size: 22,
+                dim: muted,
               )
             : isVoiceRoom(r)
             ? Icon(Icons.volume_up_outlined, size: 17, color: colors.textDim)
@@ -87,6 +103,8 @@ class HomeList extends ConsumerWidget {
                   color: colors.accentText,
                   fontWeight: FontWeight.w700,
                 )
+              : muted
+              ? text.room.copyWith(color: colors.textDim)
               : u.unread
               ? text.room.copyWith(
                   color: colors.textStrong,
@@ -94,7 +112,15 @@ class HomeList extends ConsumerWidget {
                 )
               : text.room,
         ),
-        trailing: [if (u.mentions > 0) MvCountBadge(u.mentions)],
+        trailing: [
+          if (u.mentions > 0) MvCountBadge(u.mentions),
+          if (muted)
+            Icon(
+              Icons.notifications_off_outlined,
+              size: 14,
+              color: colors.textDim,
+            ),
+        ],
       );
     }
 

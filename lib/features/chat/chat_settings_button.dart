@@ -9,6 +9,9 @@ import 'package:matrix/matrix.dart';
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/sardry_popup_menu.dart';
+import '../../core/client_manager.dart';
+import '../notifications/room_notification_dialog.dart';
+import '../notifications/room_notification_provider.dart';
 import '../spaces/room_leave_action.dart';
 import 'chat_settings.dart';
 
@@ -30,6 +33,8 @@ class ChatSettingsButton extends ConsumerWidget {
     if (!showDisplaySettings && !canLeave) return const SizedBox.shrink();
     final colors = context.appColors;
     final l10n = context.l10n;
+    final overrides = ref.watch(roomNotificationProvider);
+    final client = canLeave ? ref.watch(clientProvider) : null;
     final settings = showDisplaySettings
         ? ref.watch(chatSettingsProvider).value ?? const ChatSettings()
         : const ChatSettings();
@@ -38,12 +43,25 @@ class ChatSettingsButton extends ConsumerWidget {
       offset: const Offset(0, 40),
       constraints: SardryPopupMenu.constraints,
       onSelected: (value) {
+        if (value == 'notification-settings') {
+          if (!context.mounted) return;
+          unawaited(showRoomNotificationDialog(context, ref, room: room));
+          return;
+        }
         if (value == 'leave') {
           if (!context.mounted) return;
           unawaited(confirmAndLeaveRoom(context, ref, room));
         }
       },
       itemBuilder: (context) => [
+        if (canLeave)
+          buildRoomNotificationMenuItem<String>(
+            context: context,
+            room: room,
+            client: client!,
+            overrides: overrides,
+            value: 'notification-settings',
+          ),
         if (showDisplaySettings)
           SardryPopupMenuToggleItem<String>(
             icon: Icons.forum_outlined,
@@ -61,15 +79,15 @@ class ChatSettingsButton extends ConsumerWidget {
               return true;
             },
           ),
-        if (showDisplaySettings && canLeave)
+        if (canLeave) ...[
           const PopupMenuDivider(height: SardryPopupMenu.dividerHeight),
-        if (canLeave)
           SardryPopupMenuActionItem<String>(
             value: 'leave',
             icon: Icons.logout,
             label: l10n.roomLeave,
             danger: true,
           ),
+        ],
       ],
       child: Material(
         color: colors.input,

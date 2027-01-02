@@ -9,6 +9,10 @@ import '../../app/navigation.dart';
 import '../../app/responsive.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
+import '../../core/client_manager.dart';
+import '../notifications/room_notification_dialog.dart';
+import '../notifications/room_notification_provider.dart';
+import '../notifications/room_notification_rules.dart';
 import '../spaces/space_tree.dart';
 import 'chat_settings_button.dart';
 import 'members_toggle.dart';
@@ -29,11 +33,19 @@ class ChatHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final text = context.appText;
+    final l10n = context.l10n;
 
     final compact = isCompactLayout(context);
     final isDesktop = ref.watch(isDesktopPlatformProvider);
     final voice = isVoiceRoom(room);
     final title = room.getLocalizedDisplayname();
+    final client = ref.watch(clientProvider);
+    final overrides = ref.watch(roomNotificationProvider);
+    final effective = resolveRoomNotification(
+      client,
+      room,
+      overrides: overrides,
+    );
     return SizedBox(
       height: MvSize.headerHeight,
       child: Padding(
@@ -70,6 +82,10 @@ class ChatHeader extends ConsumerWidget {
                     const SizedBox(width: 8),
                     const MvTag('E2EE', icon: Icons.lock_outline),
                   ],
+                  if (effective.isMuted) ...[
+                    const SizedBox(width: 8),
+                    RoomMutedIndicator(effective: effective),
+                  ],
                   if (!compact && room.topic.isNotEmpty) ...[
                     const SizedBox(width: 12),
                     Flexible(
@@ -88,7 +104,7 @@ class ChatHeader extends ConsumerWidget {
             if (voice) ...[
               MvRoundButton(
                 icon: Icons.graphic_eq,
-                tooltip: context.l10n.chatCallView,
+                tooltip: l10n.chatCallView,
                 onPressed: () =>
                     ref.read(navProvider.notifier).setMainView(MainView.voice),
               ),

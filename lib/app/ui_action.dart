@@ -6,11 +6,12 @@ import '../core/logging.dart';
 
 /// [action] を実行し、失敗したらログに残して [errorMessage] をスナックバーで表示する。
 /// [formatError] が非空文字列を返した場合は、そちらを表示する。
-/// 例外は外へ投げないので、`unawaited(runUiAction(...))` のように呼んでよい。
+/// 成功したら true、失敗したら false を返す。例外は外へ投げないので、
+/// `unawaited(runUiAction(...))` のように呼んでよい。
 ///
 /// ボトムシートやダイアログを閉じた直後に呼ばれても表示できるよう、
 /// [ScaffoldMessenger] は呼び出し時点で取得しておき、失敗時にまだマウントされていれば表示する。
-Future<void> runUiAction(
+Future<bool> runUiAction(
   BuildContext context,
   Future<void> Function() action, {
   required String errorMessage,
@@ -19,6 +20,7 @@ Future<void> runUiAction(
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     await action();
+    return true;
   } catch (e, s) {
     log('ui').warning(errorMessage, e, s);
     if (messenger != null && messenger.mounted) {
@@ -33,5 +35,6 @@ Future<void> runUiAction(
       }
       messenger.showSnackBar(SnackBar(content: Text(message)));
     }
+    return false;
   }
 }

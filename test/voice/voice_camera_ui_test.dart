@@ -89,6 +89,7 @@ void main() {
     when(() => room.highlightCount).thenReturn(0);
 
     when(() => client.getRoomById(const RoomId(roomId))).thenReturn(room);
+    when(() => client.rooms).thenReturn(const []);
 
     when(() => controller.audioDevicesChanged)
         .thenAnswer((_) => const Stream<void>.empty());

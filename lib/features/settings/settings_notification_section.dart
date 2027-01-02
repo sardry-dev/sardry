@@ -9,6 +9,7 @@ import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
 import '../../platform/notification_settings.dart';
+import 'per_room_notification_list.dart';
 
 class SettingsNotificationSection extends ConsumerWidget {
   const SettingsNotificationSection({super.key});
@@ -17,12 +18,12 @@ class SettingsNotificationSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final text = context.appText;
-
     final l10n = context.l10n;
     final s =
         ref.watch(notificationSettingsProvider).value ??
         const NotificationSettings();
     final n = ref.read(notificationSettingsProvider.notifier);
+
     Widget toggle(
       String title,
       bool value,
@@ -62,6 +63,7 @@ class SettingsNotificationSection extends ConsumerWidget {
         ),
       ),
     );
+
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -85,6 +87,8 @@ class SettingsNotificationSection extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         Text(l10n.settingsNotificationsFocusedNote, style: text.dim),
+        const SizedBox(height: 20),
+        const PerRoomNotificationList(),
       ],
     );
   }

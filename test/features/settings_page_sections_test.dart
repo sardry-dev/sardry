@@ -53,6 +53,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     client = _MockClient();
     when(() => client.userID).thenReturn(const UserId('@me:example.org'));
+    when(() => client.rooms).thenReturn(const []);
     when(() => client.deviceName).thenReturn('device');
     when(() => client.deviceID).thenReturn(const DeviceId('DEV1'));
     when(() => client.fetchOwnProfile()).thenAnswer(
@@ -87,6 +88,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         clientProvider.overrideWithValue(client),
+        syncTickProvider.overrideWithValue(const AsyncData(0)),
         voiceControllerProvider.overrideWithValue(voiceController),
         audioSettingsProvider.overrideWith(_FixedAudioSettingsNotifier.new),
         broadcastSettingsProvider.overrideWith(

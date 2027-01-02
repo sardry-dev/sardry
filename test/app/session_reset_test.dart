@@ -20,6 +20,7 @@ import 'package:sardry/features/chat/composer_ui_state.dart';
 import 'package:sardry/features/chat/pending_file.dart';
 import 'package:sardry/features/e2ee/bootstrap_wizard.dart';
 import 'package:sardry/features/e2ee/key_backup.dart';
+import 'package:sardry/features/notifications/room_notification_provider.dart';
 import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
 import 'package:sardry/features/spaces/space_order.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
@@ -208,6 +209,34 @@ void main() {
     await resetSessionProviders(container);
 
     expect(container.read(spaceOrderProvider), isEmpty);
+  });
+
+  test('resetSessionProviders がルーム・スペース通知設定のオーバーライドをリセットする', () async {
+    SharedPreferences.setMockInitialValues({});
+    final sync = CachedStreamController<SyncUpdate>();
+    addTearDown(sync.close);
+    final client = MockClient();
+    when(() => client.onSync).thenReturn(sync);
+    when(() => client.userID).thenReturn(const UserId('@alice:example.org'));
+    when(() => client.setAccountDataPerRoom(any(), any(), any(), any()))
+        .thenAnswer((_) async {});
+    when(() => client.getRoomById(any())).thenReturn(null);
+
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    await container
+        .read(roomNotificationProvider.notifier)
+        .setSpaceMuted('!space-a:example.org', true);
+    expect(container.read(roomNotificationProvider).spaceMuted, isNotEmpty);
+
+    await resetSessionProviders(container);
+
+    expect(
+      container.read(roomNotificationProvider),
+      const RoomNotificationOverrides(),
+    );
   });
 
   test('resetSessionProviders がスペース階層キャッシュを消去する', () async {

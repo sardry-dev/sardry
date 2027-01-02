@@ -65,6 +65,7 @@ _MockRoom _mockSpaceRoom(String id, List<SpaceChild> children) {
   when(() => room.isSpace).thenReturn(true);
   when(() => room.getLocalizedDisplayname()).thenReturn('テストスペース');
   when(() => room.spaceChildren).thenReturn(children);
+  when(() => room.roomAccountData).thenReturn(const {});
   when(() => room.notificationCount).thenReturn(0);
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.encrypted).thenReturn(false);

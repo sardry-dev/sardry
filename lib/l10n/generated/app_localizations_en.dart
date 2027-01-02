@@ -259,7 +259,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsNotificationsMentionsOnlySub =>
-      'Group rooms notify only on @mentions';
+      'Groups notify only on @mentions (per-room mute and mention settings also apply)';
 
   @override
   String get settingsNotificationsSound => 'Enable notification sound';
@@ -267,6 +267,79 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsNotificationsFocusedNote =>
       'No notifications while the visible room has focus.';
+
+  @override
+  String get settingsNotificationsPerRoomTitle =>
+      'Per-room & space notifications';
+
+  @override
+  String get settingsNotificationsPerRoomEmpty =>
+      'No rooms or spaces have custom notification settings.';
+
+  @override
+  String get settingsNotificationsResetToDefault => 'Reset';
+
+  @override
+  String get settingsNotificationsSpaceMutedSub => 'Space · All rooms muted';
+
+  @override
+  String get settingsNotificationsTypeCategory => 'Category';
+
+  @override
+  String get settingsNotificationsTypeDm => 'Direct message';
+
+  @override
+  String get roomNotificationSettings => 'Notifications';
+
+  @override
+  String get roomNotificationAll => 'All (default)';
+
+  @override
+  String get roomNotificationMentionsOnly => 'Mentions only';
+
+  @override
+  String get roomNotificationMentionsShort => 'Mentions';
+
+  @override
+  String get roomNotificationMuted => 'Muted';
+
+  @override
+  String get roomNotificationAllDesc =>
+      'Show unread for all messages (OS alerts follow app settings)';
+
+  @override
+  String get roomNotificationMentionsOnlyDesc =>
+      'Suppress unread and alerts except @mentions';
+
+  @override
+  String get roomNotificationMutedDesc =>
+      'Hide unread indicators, badges, and OS notifications';
+
+  @override
+  String roomNotificationMutedBySpaceNote(String spaceName) {
+    return 'Muted by \"$spaceName\" — alerts and unread indicators are hidden';
+  }
+
+  @override
+  String get roomNotificationUpdateFailed =>
+      'Could not update notification settings';
+
+  @override
+  String get roomNotificationMutedTooltip => 'This room is muted';
+
+  @override
+  String roomNotificationMutedBySpaceTooltip(String spaceName) {
+    return '\"$spaceName\" is muted';
+  }
+
+  @override
+  String get spaceMuteToggle => 'Mute space';
+
+  @override
+  String get categoryMuteToggle => 'Mute category';
+
+  @override
+  String get spaceMuteUpdateFailed => 'Could not update mute setting';
 
   @override
   String get settingsAboutDescription =>

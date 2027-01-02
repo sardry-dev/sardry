@@ -150,6 +150,8 @@ void configureMockRoom(MockRoom room, MockClient client) {
   when(() => room.canSendDefaultMessages).thenReturn(true);
   when(() => room.encrypted).thenReturn(false);
   when(() => room.isDirectChat).thenReturn(false);
+  when(() => room.isSpace).thenReturn(false);
+  when(() => room.roomAccountData).thenReturn(const {});
   when(() => room.getLocalizedDisplayname()).thenReturn('general');
   when(() => room.getParticipants(any())).thenReturn([]);
   when(() => room.requestParticipants(any(), any()))
@@ -162,6 +164,7 @@ void configureMockRoom(MockRoom room, MockClient client) {
   ).thenReturn(false);
   when(() => client.userID).thenReturn(const UserId('@me:example.org'));
   when(() => client.encryptionEnabled).thenReturn(true);
+  when(() => client.rooms).thenReturn(const []);
 }
 
 MockRoom createMockRoom({

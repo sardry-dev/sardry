@@ -101,6 +101,7 @@ void main() {
     when(() => room.isDirectChat).thenReturn(false);
     when(() => room.highlightCount).thenReturn(0);
     when(() => client.getRoomById(const RoomId(roomId))).thenReturn(room);
+    when(() => client.rooms).thenReturn(const []);
     when(() => client.userID).thenReturn(const UserId(me));
     when(() => client.deviceName).thenReturn('device');
     when(() => client.deviceID).thenReturn(const DeviceId(myDevice));

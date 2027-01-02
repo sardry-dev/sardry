@@ -240,13 +240,83 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsNotificationsMentionsOnly => 'メンションと DM だけ通知する';
 
   @override
-  String get settingsNotificationsMentionsOnlySub => 'グループは @メンション時のみ通知';
+  String get settingsNotificationsMentionsOnlySub =>
+      'グループは @メンション時のみ通知（ルーム別のミュート・メンション設定が適用されます）';
 
   @override
   String get settingsNotificationsSound => '通知音を有効にする';
 
   @override
   String get settingsNotificationsFocusedNote => '表示中のルームにフォーカスがあるときは通知しません。';
+
+  @override
+  String get settingsNotificationsPerRoomTitle => 'ルーム・スペース別の通知設定';
+
+  @override
+  String get settingsNotificationsPerRoomEmpty =>
+      'ミュートや個別設定をしているルーム・スペースはありません。';
+
+  @override
+  String get settingsNotificationsResetToDefault => '既定に戻す';
+
+  @override
+  String get settingsNotificationsSpaceMutedSub => 'スペース ・ 配下の全ルームを抑止中';
+
+  @override
+  String get settingsNotificationsTypeCategory => 'カテゴリ';
+
+  @override
+  String get settingsNotificationsTypeDm => 'ダイレクトメッセージ';
+
+  @override
+  String get roomNotificationSettings => '通知設定';
+
+  @override
+  String get roomNotificationAll => 'すべて（既定）';
+
+  @override
+  String get roomNotificationMentionsOnly => 'メンションのみ';
+
+  @override
+  String get roomNotificationMentionsShort => 'メンション';
+
+  @override
+  String get roomNotificationMuted => 'ミュート';
+
+  @override
+  String get roomNotificationAllDesc => 'すべてのメッセージで未読表示（OS 通知はアプリ設定に従う）';
+
+  @override
+  String get roomNotificationMentionsOnlyDesc =>
+      '通常メッセージの未読・通知を抑止し、@メンション時のみ表示';
+
+  @override
+  String get roomNotificationMutedDesc => '未読ドット・赤バッジ・OS 通知をすべてオフ';
+
+  @override
+  String roomNotificationMutedBySpaceNote(String spaceName) {
+    return '「$spaceName」がミュート中のため、通知・未読表示は抑止されています';
+  }
+
+  @override
+  String get roomNotificationUpdateFailed => '通知設定を更新できませんでした';
+
+  @override
+  String get roomNotificationMutedTooltip => 'このルームはミュート中です';
+
+  @override
+  String roomNotificationMutedBySpaceTooltip(String spaceName) {
+    return '「$spaceName」がミュート中です';
+  }
+
+  @override
+  String get spaceMuteToggle => 'スペースをミュート';
+
+  @override
+  String get categoryMuteToggle => 'カテゴリをミュート';
+
+  @override
+  String get spaceMuteUpdateFailed => 'ミュート設定を更新できませんでした';
 
   @override
   String get settingsAboutDescription => 'Discord 風の Matrix クライアント（チャット・音声通話）。';

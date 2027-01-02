@@ -539,10 +539,10 @@ abstract class AppLocalizations {
   /// **'メンションと DM だけ通知する'**
   String get settingsNotificationsMentionsOnly;
 
-  /// No description provided for @settingsNotificationsMentionsOnlySub.
+  /// 設定画面の通知セクションで、メンションと DM だけ通知する設定の補足説明
   ///
   /// In ja, this message translates to:
-  /// **'グループは @メンション時のみ通知'**
+  /// **'グループは @メンション時のみ通知（ルーム別のミュート・メンション設定が適用されます）'**
   String get settingsNotificationsMentionsOnlySub;
 
   /// No description provided for @settingsNotificationsSound.
@@ -556,6 +556,132 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'表示中のルームにフォーカスがあるときは通知しません。'**
   String get settingsNotificationsFocusedNote;
+
+  /// No description provided for @settingsNotificationsPerRoomTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ルーム・スペース別の通知設定'**
+  String get settingsNotificationsPerRoomTitle;
+
+  /// No description provided for @settingsNotificationsPerRoomEmpty.
+  ///
+  /// In ja, this message translates to:
+  /// **'ミュートや個別設定をしているルーム・スペースはありません。'**
+  String get settingsNotificationsPerRoomEmpty;
+
+  /// No description provided for @settingsNotificationsResetToDefault.
+  ///
+  /// In ja, this message translates to:
+  /// **'既定に戻す'**
+  String get settingsNotificationsResetToDefault;
+
+  /// 設定画面の個別通知設定一覧で、ミュート中のスペース行に表示する補足説明
+  ///
+  /// In ja, this message translates to:
+  /// **'スペース ・ 配下の全ルームを抑止中'**
+  String get settingsNotificationsSpaceMutedSub;
+
+  /// No description provided for @settingsNotificationsTypeCategory.
+  ///
+  /// In ja, this message translates to:
+  /// **'カテゴリ'**
+  String get settingsNotificationsTypeCategory;
+
+  /// No description provided for @settingsNotificationsTypeDm.
+  ///
+  /// In ja, this message translates to:
+  /// **'ダイレクトメッセージ'**
+  String get settingsNotificationsTypeDm;
+
+  /// No description provided for @roomNotificationSettings.
+  ///
+  /// In ja, this message translates to:
+  /// **'通知設定'**
+  String get roomNotificationSettings;
+
+  /// No description provided for @roomNotificationAll.
+  ///
+  /// In ja, this message translates to:
+  /// **'すべて（既定）'**
+  String get roomNotificationAll;
+
+  /// No description provided for @roomNotificationMentionsOnly.
+  ///
+  /// In ja, this message translates to:
+  /// **'メンションのみ'**
+  String get roomNotificationMentionsOnly;
+
+  /// No description provided for @roomNotificationMentionsShort.
+  ///
+  /// In ja, this message translates to:
+  /// **'メンション'**
+  String get roomNotificationMentionsShort;
+
+  /// No description provided for @roomNotificationMuted.
+  ///
+  /// In ja, this message translates to:
+  /// **'ミュート'**
+  String get roomNotificationMuted;
+
+  /// No description provided for @roomNotificationAllDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'すべてのメッセージで未読表示（OS 通知はアプリ設定に従う）'**
+  String get roomNotificationAllDesc;
+
+  /// No description provided for @roomNotificationMentionsOnlyDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'通常メッセージの未読・通知を抑止し、@メンション時のみ表示'**
+  String get roomNotificationMentionsOnlyDesc;
+
+  /// No description provided for @roomNotificationMutedDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'未読ドット・赤バッジ・OS 通知をすべてオフ'**
+  String get roomNotificationMutedDesc;
+
+  /// ルームの通知設定ダイアログで、親スペースまたはカテゴリがミュート中であることを示す注記
+  ///
+  /// In ja, this message translates to:
+  /// **'「{spaceName}」がミュート中のため、通知・未読表示は抑止されています'**
+  String roomNotificationMutedBySpaceNote(String spaceName);
+
+  /// No description provided for @roomNotificationUpdateFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'通知設定を更新できませんでした'**
+  String get roomNotificationUpdateFailed;
+
+  /// No description provided for @roomNotificationMutedTooltip.
+  ///
+  /// In ja, this message translates to:
+  /// **'このルームはミュート中です'**
+  String get roomNotificationMutedTooltip;
+
+  /// ヘッダーやボイス画面で、親スペースまたはカテゴリのミュートにより抑止されていることを示すツールチップ
+  ///
+  /// In ja, this message translates to:
+  /// **'「{spaceName}」がミュート中です'**
+  String roomNotificationMutedBySpaceTooltip(String spaceName);
+
+  /// No description provided for @spaceMuteToggle.
+  ///
+  /// In ja, this message translates to:
+  /// **'スペースをミュート'**
+  String get spaceMuteToggle;
+
+  /// No description provided for @categoryMuteToggle.
+  ///
+  /// In ja, this message translates to:
+  /// **'カテゴリをミュート'**
+  String get categoryMuteToggle;
+
+  /// No description provided for @spaceMuteUpdateFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'ミュート設定を更新できませんでした'**
+  String get spaceMuteUpdateFailed;
 
   /// No description provided for @settingsAboutDescription.
   ///

@@ -8,6 +8,10 @@ import '../../app/l10n.dart';
 import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/ui_action.dart';
+import '../../app/widgets/sardry_popup_menu.dart';
+import '../../core/client_manager.dart';
+import '../notifications/room_notification_dialog.dart';
+import '../notifications/room_notification_provider.dart';
 import '../voice/voice_models.dart';
 import '../voice/voice_providers.dart';
 import 'invite_actions.dart';
@@ -81,13 +85,15 @@ Future<void> showRoomContextMenu(
   WidgetRef ref, {
   required Room room,
   required Offset position,
+  String? contextSpaceId,
+  String? contextCategoryId,
 }) async {
   final l10n = context.l10n;
-  final colors = context.appColors;
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final local = overlay.globalToLocal(position);
   final selected = await showMenu<String>(
     context: context,
+    constraints: SardryPopupMenu.constraints,
     position: RelativeRect.fromLTRB(
       local.dx,
       local.dy,
@@ -95,14 +101,41 @@ Future<void> showRoomContextMenu(
       overlay.size.height - local.dy,
     ),
     items: [
+      buildRoomNotificationMenuItem<String>(
+        context: context,
+        room: room,
+        client: ref.read(clientProvider),
+        overrides: ref.read(roomNotificationProvider),
+        value: 'notification-settings',
+        contextSpaceId: contextSpaceId,
+        contextCategoryId: contextCategoryId,
+      ),
       if (!room.isDirectChat && canInviteToRoom(room))
-        PopupMenuItem(value: 'invite-user', child: Text(l10n.inviteUserMenu)),
-      PopupMenuItem(
+        SardryPopupMenuActionItem<String>(
+          value: 'invite-user',
+          icon: Icons.person_add_outlined,
+          label: l10n.inviteUserMenu,
+        ),
+      const PopupMenuDivider(height: SardryPopupMenu.dividerHeight),
+      SardryPopupMenuActionItem<String>(
         value: 'leave',
-        child: Text(l10n.roomLeave, style: TextStyle(color: colors.danger)),
+        icon: Icons.logout,
+        label: l10n.roomLeave,
+        danger: true,
       ),
     ],
   );
+  if (selected == 'notification-settings') {
+    if (!context.mounted) return;
+    await showRoomNotificationDialog(
+      context,
+      ref,
+      room: room,
+      contextSpaceId: contextSpaceId,
+      contextCategoryId: contextCategoryId,
+    );
+    return;
+  }
   if (selected == 'invite-user') {
     if (!context.mounted) return;
     await showInviteUserDialog(context, room: room);

@@ -193,6 +193,7 @@ void main() {
 
     when(() => room.id).thenReturn(const RoomId(roomId));
     when(() => room.getLocalizedDisplayname()).thenReturn('旧ルーム');
+    when(() => client.rooms).thenReturn(const []);
     when(() => client.getRoomById(any())).thenAnswer((invocation) {
       final id = invocation.positionalArguments.first as RoomId;
       return id == const RoomId(roomId) ? room : null;

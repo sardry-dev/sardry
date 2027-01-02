@@ -5,13 +5,20 @@ import 'dart:async';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/utils/cached_stream_controller.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/notifications/room_notification_rules.dart';
 import 'package:sardry/platform/notification_settings.dart';
 import 'package:sardry/platform/notifications.dart';
 
 class _MockClient extends Mock implements Client {}
 
 class _MockRoom extends Mock implements Room {}
+
+class _MockEvent extends Mock implements Event {}
+
+class _MockPushruleEvaluator extends Mock implements PushruleEvaluator {}
 
 class _FakeDb extends Fake implements DatabaseApi {}
 
@@ -86,12 +93,14 @@ NotificationService _createService({
   bool? supportsLaunchDetails,
   bool? dedupeLaunchResponse,
   Duration? launchEchoTimeout,
+  RoomNotificationLevel Function(Room)? resolveRoomLevel,
 }) {
   final service = NotificationService(
     client: client,
     settings: () => const NotificationSettings(),
     isRoomVisible: (_) => false,
     onOpenRoom: opened.add,
+    resolveRoomLevel: resolveRoomLevel,
     plugin: plugin,
     supportsLaunchDetails: supportsLaunchDetails ?? true,
     dedupeLaunchResponse: dedupeLaunchResponse ?? false,
@@ -146,6 +155,55 @@ void main() {
       expect(
         check(const NotificationSettings(mentionsAndDmsOnly: false)),
         isTrue,
+      );
+    });
+
+    test('ルーム単位の通知レベルがアプリ設定より優先される', () {
+      bool check(
+        NotificationSettings s, {
+        RoomNotificationLevel level = RoomNotificationLevel.all,
+        bool dm = false,
+        bool highlight = false,
+      }) => shouldNotify(
+        settings: s,
+        fromSelf: false,
+        isDirect: dm,
+        isHighlight: highlight,
+        roomIsOpenAndFocused: false,
+        roomLevel: level,
+      );
+
+      const all = NotificationSettings(mentionsAndDmsOnly: false);
+      expect(
+        check(
+          all,
+          level: RoomNotificationLevel.muted,
+          dm: true,
+          highlight: true,
+        ),
+        isFalse,
+      );
+      expect(
+        check(
+          all,
+          level: RoomNotificationLevel.mentionsOnly,
+          dm: true,
+          highlight: false,
+        ),
+        isFalse,
+      );
+      expect(
+        check(all, level: RoomNotificationLevel.mentionsOnly, highlight: true),
+        isTrue,
+      );
+      expect(check(all, level: RoomNotificationLevel.all), isTrue);
+      expect(
+        check(
+          const NotificationSettings(enabled: false),
+          level: RoomNotificationLevel.all,
+          dm: true,
+        ),
+        isFalse,
       );
     });
 
@@ -362,6 +420,82 @@ void main() {
 
       expect(opened, ['!room:example.org']);
       expect(plugin.calls, ['initialize', 'getNotificationAppLaunchDetails']);
+    });
+  });
+
+  group('NotificationService のルーム通知レベル', () {
+    test('resolveRoomLevel が muted なら通知を表示しない', () async {
+      final client = _MockClient();
+      final notifications = CachedStreamController<Event>();
+      addTearDown(notifications.close);
+      when(() => client.onNotification).thenReturn(notifications);
+      when(() => client.userID).thenReturn(const UserId('@me:example.org'));
+      final evaluator = _MockPushruleEvaluator();
+      when(() => client.pushruleEvaluator).thenReturn(evaluator);
+
+      final room = _joinedRoom();
+      when(() => room.id).thenReturn(const RoomId('!room:example.org'));
+      when(() => room.isDirectChat).thenReturn(false);
+      final event = _MockEvent();
+      when(() => event.room).thenReturn(room);
+      when(() => event.senderId).thenReturn(const UserId('@alice:example.org'));
+      final action = EvaluatedPushRuleAction()
+        ..notify = true
+        ..highlight = true;
+      when(() => evaluator.match(event)).thenReturn(action);
+
+      final plugin = _fakePlugin();
+      when(
+        () => plugin.show(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+          notificationDetails: any(named: 'notificationDetails'),
+        ),
+      ).thenAnswer((_) async {});
+      final service = NotificationService(
+        client: client,
+        settings: () => const NotificationSettings(mentionsAndDmsOnly: false),
+        isRoomVisible: (_) => false,
+        onOpenRoom: (_) {},
+        resolveRoomLevel: (_) => RoomNotificationLevel.muted,
+        plugin: plugin,
+        supportsLaunchDetails: false,
+      );
+      addTearDown(service.dispose);
+
+      await service.start();
+      notifications.add(event);
+      await pumpEventQueue();
+
+      verifyNever(
+        () => plugin.show(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+          notificationDetails: any(named: 'notificationDetails'),
+        ),
+      );
+    });
+
+    test('cancelRooms は対象ルームの通知をまとめてキャンセルする', () async {
+      final plugin = _fakePlugin();
+      when(() => plugin.cancel(id: any(named: 'id'))).thenAnswer((_) async {});
+      final service = _createService(
+        client: _testClient(),
+        plugin: plugin,
+        opened: [],
+      );
+      await service.start();
+
+      await service.cancelRooms(['!a:example.org', '!b:example.org']);
+
+      final ids = verify(() => plugin.cancel(id: captureAny(named: 'id')))
+          .captured;
+      expect(ids, hasLength(2));
+      expect(ids.toSet(), hasLength(2));
     });
   });
 
