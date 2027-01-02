@@ -64,19 +64,25 @@ class ControlsState extends ConsumerState<Controls> {
       return;
     }
     // ダイアログ表示中にこの State が破棄されても事前取得済みトラックを確実に
-    // 解放できるよう、await より前に controller と WHIP ランタイムを取り出しておく。
+    // 解放できるよう、await より前に controller と (対応環境のみ) WHIP ランタイムを取り出しておく。
     final controller = ref.read(voiceControllerProvider);
-    final whipRuntime = ref.read(whipRuntimeProvider.notifier);
-    final result = await showScreenSharePickerDialog(context);
-    // キャンセル（null）は何も通知せず閉じる。
-    if (result == null) return;
-    if (!mounted) {
+    final whipRuntime = ref.read(whipInputSupportedProvider).value == true
+        ? ref.read(whipRuntimeProvider.notifier)
+        : null;
+    void discardPickerResult(ScreenSharePickerResult result) {
       if (result.prepared != null) {
         unawaited(controller.discardPreparedScreenShare(result.prepared!));
       }
       if (result.whip) {
-        whipRuntime.releaseHandoff();
+        whipRuntime?.releaseHandoff();
       }
+    }
+
+    final result = await showScreenSharePickerDialog(context);
+    // キャンセル（null）は何も通知せず閉じる。
+    if (result == null) return;
+    if (!mounted) {
+      discardPickerResult(result);
       return;
     }
     // ピッカーを開いている間に切断・再接続・別ルーム移動が起きていることがある。
@@ -85,12 +91,7 @@ class ControlsState extends ConsumerState<Controls> {
     final currentCall = controller.state;
     if (currentCall.status != VoiceConnectionStatus.connected ||
         currentCall.roomId != widget.room.id) {
-      if (result.prepared != null) {
-        unawaited(controller.discardPreparedScreenShare(result.prepared!));
-      }
-      if (result.whip) {
-        whipRuntime.releaseHandoff();
-      }
+      discardPickerResult(result);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.voiceScreenShareNotConnected)),
       );
@@ -118,15 +119,17 @@ class ControlsState extends ConsumerState<Controls> {
     final c = ref.read(voiceControllerProvider);
     final call = widget.call;
     // WHIP セッションが共有中に終わった (OBS の停止・切断など) とき、
-    // ピッカーが閉じていても理由を SnackBar で出す。
-    ref.listen(whipRuntimeProvider, (prev, next) {
-      if (next.endedSeq == (prev?.endedSeq ?? 0)) return;
-      final reason = next.endedReason;
-      if (reason == null) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(formatVoiceError(reason, context.l10n))),
-      );
-    });
+    // ピッカーが閉じていても理由を SnackBar で出す (WHIP 対応環境・通話中のみ購読)。
+    if (widget.joined && ref.watch(whipInputSupportedProvider).value == true) {
+      ref.listen(whipRuntimeProvider, (prev, next) {
+        if (next.endedSeq == (prev?.endedSeq ?? 0)) return;
+        final reason = next.endedReason;
+        if (reason == null) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(formatVoiceError(reason, context.l10n))),
+        );
+      });
+    }
     if (!widget.joined) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 18, top: 6),

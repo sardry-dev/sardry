@@ -1002,9 +1002,11 @@ void main() {
         kWhipPassthroughMaxBitrate,
       );
       // livekit_client は画面共有の x-google-start-bitrate に
-      // round(maxBitrate * 0.9) kbps を書く。スライダー上限と同じ 20,000 kbps。
-      expect(kWhipPassthroughMaxBitrate, 22222000);
-      expect(((kWhipPassthroughMaxBitrate ~/ 1000) * 0.9).round(), 20000);
+      // round(maxBitrate * 0.9) kbps を書く。スライダー上限と一致する不変条件。
+      expect(
+        ((kWhipPassthroughMaxBitrate ~/ 1000) * 0.9).round(),
+        kMaxScreenShareBitrateKbps,
+      );
       expect(
         options.screenShareEncoding!.maxFramerate,
         kWhipPassthroughMaxFramerate,

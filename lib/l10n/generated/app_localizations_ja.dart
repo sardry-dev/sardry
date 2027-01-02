@@ -2124,9 +2124,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceWhipEndedConnectionFailed => 'OBS との接続が切れました';
 
   @override
-  String get voiceWhipEndedAudioFailed => 'OBS の音声を中継できませんでした。音声なしで共有します';
-
-  @override
   String get voiceWhipEndedSetupFailed => 'OBS とのセッション確立に失敗しました';
 
   @override
@@ -2155,6 +2152,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceWhipTokenTitle => 'ベアラートークン';
+
+  @override
+  String get voiceWhipTokenCopyTooltip => 'トークンをコピー';
 
   @override
   String get voiceWhipTokenRegenerate => 'トークンを作り直す';

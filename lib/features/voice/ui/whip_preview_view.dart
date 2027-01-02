@@ -21,29 +21,24 @@ import '../whip/whip_session.dart';
 ///
 /// null のときは本番用の [RTCVideoRenderer] を使う。参照カウントの取得・解放は
 /// このウィジェット側で行い、ビルダーは描画だけを担当する。
+@visibleForTesting
 final whipPreviewBuilderProvider =
     Provider<Widget Function(WhipPreviewSource source)?>((_) => null);
 
 /// WHIP 受信トラックのプレビュー領域。
 class WhipPreviewView extends ConsumerStatefulWidget {
-  const WhipPreviewView({super.key, this.fit = BoxFit.contain});
-
-  final BoxFit fit;
+  const WhipPreviewView({super.key});
 
   @override
   ConsumerState<WhipPreviewView> createState() => _WhipPreviewViewState();
 }
 
 class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
-  /// 現在のセッションへ登録済みのオーナー。
   WhipRuntime? _runtime;
   bool _previewAcquired = false;
 
   /// 次に描画したいトラック。非同期の初期化完了後に現在の値と比べる。
   WhipPreviewSource? _desiredSource;
-
-  /// 実際にアタッチ済みのトラック。
-  WhipPreviewSource? _attachedSource;
 
   RTCVideoRenderer? _renderer;
   bool _rendererFailed = false;
@@ -53,6 +48,16 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
   void initState() {
     super.initState();
     _runtime = ref.read(whipRuntimeProvider.notifier);
+    ref.listenManual(
+      whipPreviewEnabledProvider,
+      (_, _) => _syncFromProviders(),
+    );
+    ref.listenManual(whipRuntimeProvider, (_, _) => _syncFromProviders());
+    ref.listenManual(
+      whipPreviewBuilderProvider,
+      (_, _) => _syncFromProviders(),
+    );
+    _syncFromProviders();
   }
 
   @override
@@ -70,16 +75,24 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final setting = ref.watch(whipPreviewEnabledProvider);
+  void _syncFromProviders() {
+    final setting = ref.read(whipPreviewEnabledProvider);
     final enabled = setting.value ?? kDefaultWhipPreviewEnabled;
     // 設定の読み込みが終わるまでデコードの取得・描画を始めない (既定値で
     // 先走って OFF 設定でも一瞬オーナー登録するのを防ぐ)。
     final settled = setting.hasValue;
+    final source = ref.read(whipRuntimeProvider).previewSource;
+    final builder = ref.read(whipPreviewBuilderProvider);
+    _updatePreview(source, enabled, settled, builder);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final setting = ref.watch(whipPreviewEnabledProvider);
+    final enabled = setting.value ?? kDefaultWhipPreviewEnabled;
+    final settled = setting.hasValue;
     final source = ref.watch(whipRuntimeProvider).previewSource;
     final builder = ref.watch(whipPreviewBuilderProvider);
-    _updatePreview(source, enabled, settled, builder);
 
     final inner = _buildBody(context, source, enabled, settled, builder);
     return DecoratedBox(
@@ -134,9 +147,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
         children: [
           RTCVideoView(
             renderer,
-            objectFit: widget.fit == BoxFit.cover
-                ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
-                : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
           ),
           // ストリームなし (trackId のみ) のアタッチでは srcObject が設定され
           // ないため、フレームが到着してサイズイベントが出ても renderVideo は
@@ -156,10 +167,9 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
   ) {
     if (!enabled || source == null) {
       _releasePreview();
-      if (_desiredSource != null || _attachedSource != null) {
+      if (_desiredSource != null) {
         _attachGeneration++;
         _desiredSource = null;
-        _attachedSource = null;
         _rendererFailed = false;
         unawaited(_stopRenderer());
       }
@@ -173,7 +183,6 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
       return;
     }
     _desiredSource = source;
-    _attachedSource = null;
     if (builder != null) {
       _rendererFailed = false;
       if (_renderer != null) {
@@ -201,8 +210,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
   Future<void> _attachRenderer(WhipPreviewSource source) async {
     final generation = ++_attachGeneration;
     _rendererFailed = false;
-    final old = _renderer;
-    if (old != null) {
+    if (_renderer != null) {
       await _stopRenderer();
       if (generation != _attachGeneration || !mounted) return;
     }
@@ -223,7 +231,6 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
         await _disposeRenderer(renderer);
         return;
       }
-      _attachedSource = source;
       if (mounted) setState(() {});
     } on Object {
       if (generation != _attachGeneration || !mounted) {
@@ -231,7 +238,6 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
         return;
       }
       _rendererFailed = true;
-      _attachedSource = null;
       if (mounted) setState(() {});
     }
   }
@@ -239,7 +245,6 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
   Future<void> _stopRenderer() async {
     final renderer = _renderer;
     _renderer = null;
-    _attachedSource = null;
     if (renderer == null) return;
     await _disposeRenderer(renderer);
   }

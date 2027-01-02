@@ -27,20 +27,20 @@ $WhipSendStatsCopyWith<WhipSendStats> get copyWith => _$WhipSendStatsCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as WhipSendStats;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipSendStats&&(identical(other.codecMime, _this.codecMime) || other.codecMime == _this.codecMime)&&(identical(other.encoderImplementation, _this.encoderImplementation) || other.encoderImplementation == _this.encoderImplementation)&&(identical(other.framesSent, _this.framesSent) || other.framesSent == _this.framesSent)&&(identical(other.framesPerSecond, _this.framesPerSecond) || other.framesPerSecond == _this.framesPerSecond)&&(identical(other.pliCount, _this.pliCount) || other.pliCount == _this.pliCount)&&(identical(other.firCount, _this.firCount) || other.firCount == _this.firCount)&&(identical(other.nackCount, _this.nackCount) || other.nackCount == _this.nackCount)&&(identical(other.retransmittedPacketsSent, _this.retransmittedPacketsSent) || other.retransmittedPacketsSent == _this.retransmittedPacketsSent)&&(identical(other.packetsSent, _this.packetsSent) || other.packetsSent == _this.packetsSent)&&(identical(other.bytesSent, _this.bytesSent) || other.bytesSent == _this.bytesSent)&&(identical(other.ssrc, _this.ssrc) || other.ssrc == _this.ssrc)&&(identical(other.active, _this.active) || other.active == _this.active)&&(identical(other.hugeFramesSent, _this.hugeFramesSent) || other.hugeFramesSent == _this.hugeFramesSent)&&(identical(other.targetBitrate, _this.targetBitrate) || other.targetBitrate == _this.targetBitrate));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipSendStats&&(identical(other.codecMime, _this.codecMime) || other.codecMime == _this.codecMime)&&(identical(other.encoderImplementation, _this.encoderImplementation) || other.encoderImplementation == _this.encoderImplementation)&&(identical(other.framesSent, _this.framesSent) || other.framesSent == _this.framesSent)&&(identical(other.framesPerSecond, _this.framesPerSecond) || other.framesPerSecond == _this.framesPerSecond)&&(identical(other.pliCount, _this.pliCount) || other.pliCount == _this.pliCount)&&(identical(other.firCount, _this.firCount) || other.firCount == _this.firCount)&&(identical(other.nackCount, _this.nackCount) || other.nackCount == _this.nackCount)&&(identical(other.retransmittedPacketsSent, _this.retransmittedPacketsSent) || other.retransmittedPacketsSent == _this.retransmittedPacketsSent)&&(identical(other.hugeFramesSent, _this.hugeFramesSent) || other.hugeFramesSent == _this.hugeFramesSent)&&(identical(other.targetBitrate, _this.targetBitrate) || other.targetBitrate == _this.targetBitrate));
 }
 
 
 @override
 int get hashCode {
   final _this = this as WhipSendStats;
-  return Object.hash(runtimeType,_this.codecMime,_this.encoderImplementation,_this.framesSent,_this.framesPerSecond,_this.pliCount,_this.firCount,_this.nackCount,_this.retransmittedPacketsSent,_this.packetsSent,_this.bytesSent,_this.ssrc,_this.active,_this.hugeFramesSent,_this.targetBitrate);
+  return Object.hash(runtimeType,_this.codecMime,_this.encoderImplementation,_this.framesSent,_this.framesPerSecond,_this.pliCount,_this.firCount,_this.nackCount,_this.retransmittedPacketsSent,_this.hugeFramesSent,_this.targetBitrate);
 }
 
 @override
 String toString() {
   final _this = this as WhipSendStats;
-  return 'WhipSendStats(codecMime: ${_this.codecMime}, encoderImplementation: ${_this.encoderImplementation}, framesSent: ${_this.framesSent}, framesPerSecond: ${_this.framesPerSecond}, pliCount: ${_this.pliCount}, firCount: ${_this.firCount}, nackCount: ${_this.nackCount}, retransmittedPacketsSent: ${_this.retransmittedPacketsSent}, packetsSent: ${_this.packetsSent}, bytesSent: ${_this.bytesSent}, ssrc: ${_this.ssrc}, active: ${_this.active}, hugeFramesSent: ${_this.hugeFramesSent}, targetBitrate: ${_this.targetBitrate})';
+  return 'WhipSendStats(codecMime: ${_this.codecMime}, encoderImplementation: ${_this.encoderImplementation}, framesSent: ${_this.framesSent}, framesPerSecond: ${_this.framesPerSecond}, pliCount: ${_this.pliCount}, firCount: ${_this.firCount}, nackCount: ${_this.nackCount}, retransmittedPacketsSent: ${_this.retransmittedPacketsSent}, hugeFramesSent: ${_this.hugeFramesSent}, targetBitrate: ${_this.targetBitrate})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $WhipSendStatsCopyWith<$Res>  {
   factory $WhipSendStatsCopyWith(WhipSendStats value, $Res Function(WhipSendStats) _then) = _$WhipSendStatsCopyWithImpl;
 @useResult
 $Res call({
- String? codecMime, String? encoderImplementation, int framesSent, double framesPerSecond, int pliCount, int firCount, int nackCount, int retransmittedPacketsSent, int hugeFramesSent, int packetsSent, int bytesSent, String? ssrc, bool? active, int? targetBitrate
+ String? codecMime, String? encoderImplementation, int framesSent, double framesPerSecond, int pliCount, int firCount, int nackCount, int retransmittedPacketsSent, int hugeFramesSent, int? targetBitrate
 });
 
 
@@ -68,7 +68,7 @@ class _$WhipSendStatsCopyWithImpl<$Res>
 
 /// Create a copy of WhipSendStats
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? codecMime = freezed,Object? encoderImplementation = freezed,Object? framesSent = null,Object? framesPerSecond = null,Object? pliCount = null,Object? firCount = null,Object? nackCount = null,Object? retransmittedPacketsSent = null,Object? hugeFramesSent = null,Object? packetsSent = null,Object? bytesSent = null,Object? ssrc = freezed,Object? active = freezed,Object? targetBitrate = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? codecMime = freezed,Object? encoderImplementation = freezed,Object? framesSent = null,Object? framesPerSecond = null,Object? pliCount = null,Object? firCount = null,Object? nackCount = null,Object? retransmittedPacketsSent = null,Object? hugeFramesSent = null,Object? targetBitrate = freezed,}) {
   return _then(WhipSendStats(
 codecMime: freezed == codecMime ? _self.codecMime : codecMime // ignore: cast_nullable_to_non_nullable
 as String?,encoderImplementation: freezed == encoderImplementation ? _self.encoderImplementation : encoderImplementation // ignore: cast_nullable_to_non_nullable
@@ -79,11 +79,7 @@ as int,firCount: null == firCount ? _self.firCount : firCount // ignore: cast_nu
 as int,nackCount: null == nackCount ? _self.nackCount : nackCount // ignore: cast_nullable_to_non_nullable
 as int,retransmittedPacketsSent: null == retransmittedPacketsSent ? _self.retransmittedPacketsSent : retransmittedPacketsSent // ignore: cast_nullable_to_non_nullable
 as int,hugeFramesSent: null == hugeFramesSent ? _self.hugeFramesSent : hugeFramesSent // ignore: cast_nullable_to_non_nullable
-as int,packetsSent: null == packetsSent ? _self.packetsSent : packetsSent // ignore: cast_nullable_to_non_nullable
-as int,bytesSent: null == bytesSent ? _self.bytesSent : bytesSent // ignore: cast_nullable_to_non_nullable
-as int,ssrc: freezed == ssrc ? _self.ssrc : ssrc // ignore: cast_nullable_to_non_nullable
-as String?,active: freezed == active ? _self.active : active // ignore: cast_nullable_to_non_nullable
-as bool?,targetBitrate: freezed == targetBitrate ? _self.targetBitrate : targetBitrate // ignore: cast_nullable_to_non_nullable
+as int,targetBitrate: freezed == targetBitrate ? _self.targetBitrate : targetBitrate // ignore: cast_nullable_to_non_nullable
 as int?,
   ));
 }

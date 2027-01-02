@@ -2228,10 +2228,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceWhipEndedConnectionFailed => 'Connection to OBS was lost';
 
   @override
-  String get voiceWhipEndedAudioFailed =>
-      'Could not relay OBS audio. Sharing without audio';
-
-  @override
   String get voiceWhipEndedSetupFailed =>
       'Failed to establish a session with OBS';
 
@@ -2261,6 +2257,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voiceWhipTokenTitle => 'Bearer token';
+
+  @override
+  String get voiceWhipTokenCopyTooltip => 'Copy token';
 
   @override
   String get voiceWhipTokenRegenerate => 'Regenerate token';

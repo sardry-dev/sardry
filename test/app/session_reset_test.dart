@@ -165,9 +165,21 @@ void main() {
     verify(() => firstVoice.dispose()).called(1);
   });
 
-  test('resetSessionProviders が WHIP トークンを作り直す', () async {
+  test('resetSessionProviders が WHIP トークンを作り直し、未使用時は新規作成しない', () async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
+    // WHIP 未使用 (保存済みトークンなし) ならキーストアへ新規作成しない。
+    final unused = ProviderContainer();
+    addTearDown(unused.dispose);
+    await resetSessionProviders(unused);
+    expect(
+      await const FlutterSecureStorage().read(
+        key: 'sardry.voice_whip.token.v1',
+      ),
+      isNull,
+    );
+
+    // 読み込み済み (または保存済み) トークンはログアウトで作り直す。
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final before = await container.read(whipConfigProvider.future);

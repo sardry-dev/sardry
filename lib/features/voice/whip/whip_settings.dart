@@ -91,22 +91,17 @@ class WhipSettingsStore {
 
   Future<String> _loadOrCreateToken() async {
     final cached = _memoryToken;
+    if (cached != null && cached.isNotEmpty) {
+      if (!_secureStore.isAvailable) _warnTokenMemoryOnly();
+      _rememberWhipToken(cached);
+      return cached;
+    }
     if (!_secureStore.isAvailable) {
       _warnTokenMemoryOnly();
-      if (cached != null && cached.isNotEmpty) {
-        _rememberWhipToken(cached);
-        return cached;
-      }
       final token = newWhipToken();
       _memoryToken = token;
       _rememberWhipToken(token);
       return token;
-    }
-    // 書き込みに失敗したトークンなど、このセッションでメモリに保持している
-    // トークンがあればキーストアより優先する (OBS に設定済みの値を変えない)。
-    if (cached != null && cached.isNotEmpty) {
-      _rememberWhipToken(cached);
-      return cached;
     }
     final read = await _secureStore.readChecked(_tokenKey);
     if (!read.ok) {
@@ -166,6 +161,23 @@ class WhipSettingsStore {
       final token = newWhipToken();
       await _storeToken(token);
       return WhipConfig(port: port, token: token);
+    });
+  }
+
+  /// 既存の保存済みトークンがある場合だけローテーションする (ログアウト用)。
+  ///
+  /// WHIP 非対応環境や未使用環境で不要なトークンを新規作成しないための口。
+  Future<bool> rotateTokenIfStored() {
+    return _serialized(() async {
+      if (_memoryToken != null && _memoryToken!.isNotEmpty) {
+        await _storeToken(newWhipToken());
+        return true;
+      }
+      if (!_secureStore.isAvailable) return false;
+      final read = await _secureStore.readChecked(_tokenKey);
+      if (!read.ok || read.value == null || read.value!.isEmpty) return false;
+      await _storeToken(newWhipToken());
+      return true;
     });
   }
 

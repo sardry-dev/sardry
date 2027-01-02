@@ -315,14 +315,14 @@ return ended(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  idle,TResult Function()?  connecting,TResult Function()?  connected,TResult Function( int width,  int height,  WhipVideoCodec codec,  bool hasAudio,  bool audioRelayEnabled)?  streaming,TResult Function( WhipEndReason reason,  Object? error)?  ended,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  idle,TResult Function()?  connecting,TResult Function()?  connected,TResult Function( int width,  int height,  WhipVideoCodec codec,  bool hasAudio)?  streaming,TResult Function( WhipEndReason reason)?  ended,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case WhipStateIdle() when idle != null:
 return idle();case WhipStateConnecting() when connecting != null:
 return connecting();case WhipStateConnected() when connected != null:
 return connected();case WhipStateStreaming() when streaming != null:
-return streaming(_that.width,_that.height,_that.codec,_that.hasAudio,_that.audioRelayEnabled);case WhipStateEnded() when ended != null:
-return ended(_that.reason,_that.error);case _:
+return streaming(_that.width,_that.height,_that.codec,_that.hasAudio);case WhipStateEnded() when ended != null:
+return ended(_that.reason);case _:
   return orElse();
 
 }
@@ -340,14 +340,14 @@ return ended(_that.reason,_that.error);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  idle,required TResult Function()  connecting,required TResult Function()  connected,required TResult Function( int width,  int height,  WhipVideoCodec codec,  bool hasAudio,  bool audioRelayEnabled)  streaming,required TResult Function( WhipEndReason reason,  Object? error)  ended,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  idle,required TResult Function()  connecting,required TResult Function()  connected,required TResult Function( int width,  int height,  WhipVideoCodec codec,  bool hasAudio)  streaming,required TResult Function( WhipEndReason reason)  ended,}) {final _that = this;
 switch (_that) {
 case WhipStateIdle():
 return idle();case WhipStateConnecting():
 return connecting();case WhipStateConnected():
 return connected();case WhipStateStreaming():
-return streaming(_that.width,_that.height,_that.codec,_that.hasAudio,_that.audioRelayEnabled);case WhipStateEnded():
-return ended(_that.reason,_that.error);}
+return streaming(_that.width,_that.height,_that.codec,_that.hasAudio);case WhipStateEnded():
+return ended(_that.reason);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -361,14 +361,14 @@ return ended(_that.reason,_that.error);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  idle,TResult? Function()?  connecting,TResult? Function()?  connected,TResult? Function( int width,  int height,  WhipVideoCodec codec,  bool hasAudio,  bool audioRelayEnabled)?  streaming,TResult? Function( WhipEndReason reason,  Object? error)?  ended,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  idle,TResult? Function()?  connecting,TResult? Function()?  connected,TResult? Function( int width,  int height,  WhipVideoCodec codec,  bool hasAudio)?  streaming,TResult? Function( WhipEndReason reason)?  ended,}) {final _that = this;
 switch (_that) {
 case WhipStateIdle() when idle != null:
 return idle();case WhipStateConnecting() when connecting != null:
 return connecting();case WhipStateConnected() when connected != null:
 return connected();case WhipStateStreaming() when streaming != null:
-return streaming(_that.width,_that.height,_that.codec,_that.hasAudio,_that.audioRelayEnabled);case WhipStateEnded() when ended != null:
-return ended(_that.reason,_that.error);case _:
+return streaming(_that.width,_that.height,_that.codec,_that.hasAudio);case WhipStateEnded() when ended != null:
+return ended(_that.reason);case _:
   return null;
 
 }
@@ -476,14 +476,13 @@ String toString() {
 
 
 class WhipStateStreaming implements WhipState {
-  const WhipStateStreaming({required this.width, required this.height, required this.codec, required this.hasAudio, this.audioRelayEnabled = true});
+  const WhipStateStreaming({required this.width, required this.height, required this.codec, required this.hasAudio});
   
 
  final  int width;
  final  int height;
  final  WhipVideoCodec codec;
  final  bool hasAudio;
-@JsonKey() final  bool audioRelayEnabled;
 
 /// Create a copy of WhipState
 /// with the given fields replaced by the non-null parameter values.
@@ -495,18 +494,18 @@ $WhipStateStreamingCopyWith<WhipStateStreaming> get copyWith => _$WhipStateStrea
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipStateStreaming&&(identical(other.width, width) || other.width == width)&&(identical(other.height, height) || other.height == height)&&(identical(other.codec, codec) || other.codec == codec)&&(identical(other.hasAudio, hasAudio) || other.hasAudio == hasAudio)&&(identical(other.audioRelayEnabled, audioRelayEnabled) || other.audioRelayEnabled == audioRelayEnabled));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipStateStreaming&&(identical(other.width, width) || other.width == width)&&(identical(other.height, height) || other.height == height)&&(identical(other.codec, codec) || other.codec == codec)&&(identical(other.hasAudio, hasAudio) || other.hasAudio == hasAudio));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,width,height,codec,hasAudio,audioRelayEnabled);
+    return Object.hash(runtimeType,width,height,codec,hasAudio);
 }
 
 @override
 String toString() {
-    return 'WhipState.streaming(width: $width, height: $height, codec: $codec, hasAudio: $hasAudio, audioRelayEnabled: $audioRelayEnabled)';
+    return 'WhipState.streaming(width: $width, height: $height, codec: $codec, hasAudio: $hasAudio)';
 }
 
 
@@ -517,7 +516,7 @@ abstract mixin class $WhipStateStreamingCopyWith<$Res> implements $WhipStateCopy
   factory $WhipStateStreamingCopyWith(WhipStateStreaming value, $Res Function(WhipStateStreaming) _then) = _$WhipStateStreamingCopyWithImpl;
 @useResult
 $Res call({
- int width, int height, WhipVideoCodec codec, bool hasAudio, bool audioRelayEnabled
+ int width, int height, WhipVideoCodec codec, bool hasAudio
 });
 
 
@@ -534,13 +533,12 @@ class _$WhipStateStreamingCopyWithImpl<$Res>
 
 /// Create a copy of WhipState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? width = null,Object? height = null,Object? codec = null,Object? hasAudio = null,Object? audioRelayEnabled = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? width = null,Object? height = null,Object? codec = null,Object? hasAudio = null,}) {
   return _then(WhipStateStreaming(
 width: null == width ? _self.width : width // ignore: cast_nullable_to_non_nullable
 as int,height: null == height ? _self.height : height // ignore: cast_nullable_to_non_nullable
 as int,codec: null == codec ? _self.codec : codec // ignore: cast_nullable_to_non_nullable
 as WhipVideoCodec,hasAudio: null == hasAudio ? _self.hasAudio : hasAudio // ignore: cast_nullable_to_non_nullable
-as bool,audioRelayEnabled: null == audioRelayEnabled ? _self.audioRelayEnabled : audioRelayEnabled // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }
@@ -552,11 +550,10 @@ as bool,
 
 
 class WhipStateEnded implements WhipState {
-  const WhipStateEnded(this.reason, {this.error});
+  const WhipStateEnded(this.reason);
   
 
  final  WhipEndReason reason;
- final  Object? error;
 
 /// Create a copy of WhipState
 /// with the given fields replaced by the non-null parameter values.
@@ -568,18 +565,18 @@ $WhipStateEndedCopyWith<WhipStateEnded> get copyWith => _$WhipStateEndedCopyWith
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipStateEnded&&(identical(other.reason, reason) || other.reason == reason)&&const DeepCollectionEquality().equals(other.error, error));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipStateEnded&&(identical(other.reason, reason) || other.reason == reason));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,reason,const DeepCollectionEquality().hash(error));
+    return Object.hash(runtimeType,reason);
 }
 
 @override
 String toString() {
-    return 'WhipState.ended(reason: $reason, error: $error)';
+    return 'WhipState.ended(reason: $reason)';
 }
 
 
@@ -590,7 +587,7 @@ abstract mixin class $WhipStateEndedCopyWith<$Res> implements $WhipStateCopyWith
   factory $WhipStateEndedCopyWith(WhipStateEnded value, $Res Function(WhipStateEnded) _then) = _$WhipStateEndedCopyWithImpl;
 @useResult
 $Res call({
- WhipEndReason reason, Object? error
+ WhipEndReason reason
 });
 
 
@@ -607,10 +604,10 @@ class _$WhipStateEndedCopyWithImpl<$Res>
 
 /// Create a copy of WhipState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? reason = null,Object? error = freezed,}) {
+@pragma('vm:prefer-inline') $Res call({Object? reason = null,}) {
   return _then(WhipStateEnded(
 null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
-as WhipEndReason,error: freezed == error ? _self.error : error ,
+as WhipEndReason,
   ));
 }
 
@@ -1305,20 +1302,20 @@ $WhipRelayStatsCopyWith<WhipRelayStats> get copyWith => _$WhipRelayStatsCopyWith
 @override
 bool operator ==(Object other) {
   final _this = this as WhipRelayStats;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipRelayStats&&(identical(other.frames, _this.frames) || other.frames == _this.frames)&&(identical(other.keyFrames, _this.keyFrames) || other.keyFrames == _this.keyFrames)&&(identical(other.dropped, _this.dropped) || other.dropped == _this.dropped)&&(identical(other.width, _this.width) || other.width == _this.width)&&(identical(other.height, _this.height) || other.height == _this.height)&&(identical(other.codec, _this.codec) || other.codec == _this.codec)&&(identical(other.audioPackets, _this.audioPackets) || other.audioPackets == _this.audioPackets)&&(identical(other.audioDropped, _this.audioDropped) || other.audioDropped == _this.audioDropped));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WhipRelayStats&&(identical(other.frames, _this.frames) || other.frames == _this.frames)&&(identical(other.keyFrames, _this.keyFrames) || other.keyFrames == _this.keyFrames)&&(identical(other.dropped, _this.dropped) || other.dropped == _this.dropped)&&(identical(other.audioPackets, _this.audioPackets) || other.audioPackets == _this.audioPackets));
 }
 
 
 @override
 int get hashCode {
   final _this = this as WhipRelayStats;
-  return Object.hash(runtimeType,_this.frames,_this.keyFrames,_this.dropped,_this.width,_this.height,_this.codec,_this.audioPackets,_this.audioDropped);
+  return Object.hash(runtimeType,_this.frames,_this.keyFrames,_this.dropped,_this.audioPackets);
 }
 
 @override
 String toString() {
   final _this = this as WhipRelayStats;
-  return 'WhipRelayStats(frames: ${_this.frames}, keyFrames: ${_this.keyFrames}, dropped: ${_this.dropped}, width: ${_this.width}, height: ${_this.height}, codec: ${_this.codec}, audioPackets: ${_this.audioPackets}, audioDropped: ${_this.audioDropped})';
+  return 'WhipRelayStats(frames: ${_this.frames}, keyFrames: ${_this.keyFrames}, dropped: ${_this.dropped}, audioPackets: ${_this.audioPackets})';
 }
 
 
@@ -1329,7 +1326,7 @@ abstract mixin class $WhipRelayStatsCopyWith<$Res>  {
   factory $WhipRelayStatsCopyWith(WhipRelayStats value, $Res Function(WhipRelayStats) _then) = _$WhipRelayStatsCopyWithImpl;
 @useResult
 $Res call({
- int frames, int keyFrames, int dropped, int width, int height, WhipVideoCodec? codec, int audioPackets, int audioDropped
+ int frames, int keyFrames, int dropped, int audioPackets
 });
 
 
@@ -1346,16 +1343,12 @@ class _$WhipRelayStatsCopyWithImpl<$Res>
 
 /// Create a copy of WhipRelayStats
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? frames = null,Object? keyFrames = null,Object? dropped = null,Object? width = null,Object? height = null,Object? codec = freezed,Object? audioPackets = null,Object? audioDropped = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? frames = null,Object? keyFrames = null,Object? dropped = null,Object? audioPackets = null,}) {
   return _then(WhipRelayStats(
 frames: null == frames ? _self.frames : frames // ignore: cast_nullable_to_non_nullable
 as int,keyFrames: null == keyFrames ? _self.keyFrames : keyFrames // ignore: cast_nullable_to_non_nullable
 as int,dropped: null == dropped ? _self.dropped : dropped // ignore: cast_nullable_to_non_nullable
-as int,width: null == width ? _self.width : width // ignore: cast_nullable_to_non_nullable
-as int,height: null == height ? _self.height : height // ignore: cast_nullable_to_non_nullable
-as int,codec: freezed == codec ? _self.codec : codec // ignore: cast_nullable_to_non_nullable
-as WhipVideoCodec?,audioPackets: null == audioPackets ? _self.audioPackets : audioPackets // ignore: cast_nullable_to_non_nullable
-as int,audioDropped: null == audioDropped ? _self.audioDropped : audioDropped // ignore: cast_nullable_to_non_nullable
+as int,audioPackets: null == audioPackets ? _self.audioPackets : audioPackets // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }

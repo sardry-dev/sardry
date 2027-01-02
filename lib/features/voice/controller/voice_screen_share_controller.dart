@@ -21,7 +21,7 @@ import '../whip/whip_send_stats.dart';
 import '../whip/whip_webrtc_init.dart' show setWhipPassthroughEnabled;
 import 'voice_track_utils.dart';
 
-export '../whip/whip_send_stats.dart';
+export '../whip/whip_send_stats.dart' show WhipSendStats;
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
 // 代入には initializing formal を使わない。
@@ -402,19 +402,10 @@ class VoiceScreenShareController {
   /// 開始は接続済みのときだけ行い、未接続・再接続中なら何もしない（例外にしない）。
   /// 既に共有中・開始処理中でも何もしない。開始に失敗しても通話は切断せず、
   /// [VoiceScreenShareException] を投げて呼び出し側が通知できるようにする。
-  Future<void> start({required String sourceId, String? sourceName}) async {
-    if (_room() == null || !_isConnected()) {
-      return;
-    }
-    // 共有中・開始処理中は連打とみなして無視する（停止は stop）。
-    if (_track != null || _busy) return;
-    _stopRequested = false;
-    _busy = true;
-    _onStateChanged(busy: true, clearSourceName: false);
-    await _runScreenShareOp(
-      () => _startScreenShare(sourceId: sourceId, sourceName: sourceName),
-    );
-  }
+  Future<void> start({required String sourceId, String? sourceName}) =>
+      _beginStartOp(
+        () => _startScreenShare(sourceId: sourceId, sourceName: sourceName),
+      );
 
   /// WHIP（OBS 入力）で画面共有を開始する。
   ///
@@ -425,17 +416,23 @@ class VoiceScreenShareController {
   Future<void> startWhip({
     required WhipScreenShareSource source,
     String? sourceName,
-  }) async {
-    if (_room() == null || !_isConnected()) {
-      return;
-    }
+  }) => _beginStartOp(
+    () => _startScreenShare(
+      sourceId: source.sourceId,
+      sourceName: sourceName,
+      whipCodec: source.codec,
+      whipAudio: source.hasAudio,
+    ),
+  );
+
+  Future<void> _beginStartOp(Future<void> Function() action) async {
+    if (_room() == null || !_isConnected()) return;
+    // 共有中・開始処理中は連打とみなして無視する（停止は stop）。
     if (_track != null || _busy) return;
     _stopRequested = false;
     _busy = true;
     _onStateChanged(busy: true, clearSourceName: false);
-    await _runScreenShareOp(
-      () => _startWhipScreenShare(source: source, sourceName: sourceName),
-    );
+    await _runScreenShareOp(action);
   }
 
   /// 画面共有を停止する。
@@ -486,9 +483,7 @@ class VoiceScreenShareController {
   void _warnWhipPassthroughFailureOnce(Object? error) {
     if (_warnedWhipPassthroughFailure) return;
     _warnedWhipPassthroughFailure = true;
-    const message =
-        'WHIP パススルーエンコーダーを切り替えられませんでした。'
-        'flutter-webrtc のピンが対応するまで通常の H.264 配信との分離は有効になりません';
+    const message = 'WHIP パススルーエンコーダーの切り替えに失敗しました';
     if (error == null) {
       log('voice').warning(message);
     } else {
@@ -526,18 +521,6 @@ class VoiceScreenShareController {
     } on Object catch (e) {
       _warnWhipPassthroughFailureOnce(e);
     }
-  }
-
-  Future<void> _startWhipScreenShare({
-    required WhipScreenShareSource source,
-    String? sourceName,
-  }) async {
-    await _startScreenShare(
-      sourceId: source.sourceId,
-      sourceName: sourceName,
-      whipCodec: source.codec,
-      whipAudio: source.hasAudio,
-    );
   }
 
   Future<void> _startScreenShare({
@@ -685,11 +668,7 @@ class VoiceScreenShareController {
       }
       // publish 待ちの間にも停止要求・退出・OS 側終了が来る可能性がある。
       if (shouldAbort()) {
-        try {
-          await local.removePublishedTrack(publication.sid);
-        } on Object {
-          // 既に外れている。
-        }
+        await _removePublishedTrackSafely(local, publication.sid);
         await discardTracks();
         return;
       }
@@ -715,17 +694,9 @@ class VoiceScreenShareController {
         }
       }
       if (shouldAbort()) {
-        try {
-          await local.removePublishedTrack(publication.sid);
-        } on Object {
-          // 既に外れている。
-        }
+        await _removePublishedTrackSafely(local, publication.sid);
         if (audioPublication != null) {
-          try {
-            await local.removePublishedTrack(audioPublication.sid);
-          } on Object {
-            // 既に外れている。
-          }
+          await _removePublishedTrackSafely(local, audioPublication.sid);
         }
         await discardTracks();
         return;
@@ -755,51 +726,70 @@ class VoiceScreenShareController {
 
   // ---------------------------------------------------------------- WHIP 配信側検査
 
-  /// 共有中の WHIP 配信の、配信側統計の最新スナップショット。
-  WhipSendStats? get whipSendStats => _whipMonitor.stats;
-
   /// 共有中の WHIP 配信の統計を現在値へ更新する。
   Future<WhipSendStats?> refreshSendStats() => _whipMonitor.refresh();
 
-  Future<void> _stopScreenShare() async {
-    final gen = _generation();
+  ({
+    lk.LocalVideoTrack? video,
+    lk.LocalAudioTrack? audio,
+    lk.LocalTrackPublication<lk.LocalVideoTrack>? videoPub,
+    lk.LocalTrackPublication<lk.LocalAudioTrack>? audioPub,
+    bool wasWhip,
+  })
+  _clearShareFields({required bool resolvePublications}) {
     final wasWhip = _whipCodec != null || _whipPassthroughOn;
     _whipMonitor.cancel();
-    // 先にフィールドを空にし、停止待ちの間に再開始・参照されないようにする。
     final track = _track;
     final audioTrack = _audioTrack;
-    final publication = track == null
-        ? _publication
-        : _resolveScreenSharePublication(track);
-    final audioPublication = audioTrack == null
-        ? _audioPublication
-        : _resolveScreenShareAudioPub(audioTrack);
+    final videoPub = resolvePublications && track != null
+        ? _resolveScreenSharePublication(track)
+        : _publication;
+    final audioPub = resolvePublications && audioTrack != null
+        ? _resolveScreenShareAudioPub(audioTrack)
+        : _audioPublication;
     _track = null;
     _publication = null;
     _audioTrack = null;
     _audioPublication = null;
     _sourceName = null;
     _whipCodec = null;
-    if (wasWhip) await _disableWhipPassthrough(force: _whipPassthroughOn);
+    return (
+      video: track,
+      audio: audioTrack,
+      videoPub: videoPub,
+      audioPub: audioPub,
+      wasWhip: wasWhip,
+    );
+  }
+
+  Future<void> _removePublishedTrackSafely(
+    lk.LocalParticipant local,
+    String sid,
+  ) async {
+    try {
+      await local.removePublishedTrack(sid);
+    } on Object {
+      // 既に外れている、または退出処理と競合した場合など。
+    }
+  }
+
+  Future<void> _stopScreenShare() async {
+    final gen = _generation();
+    final cleared = _clearShareFields(resolvePublications: true);
+    if (cleared.wasWhip) {
+      await _disableWhipPassthrough(force: _whipPassthroughOn);
+    }
     final local = _room()?.localParticipant;
     if (local != null) {
-      if (publication != null) {
-        try {
-          await local.removePublishedTrack(publication.sid);
-        } on Object {
-          // 退出処理と競合した場合など。
-        }
+      if (cleared.videoPub != null) {
+        await _removePublishedTrackSafely(local, cleared.videoPub!.sid);
       }
-      if (audioPublication != null) {
-        try {
-          await local.removePublishedTrack(audioPublication.sid);
-        } on Object {
-          // 退出処理と競合した場合など。
-        }
+      if (cleared.audioPub != null) {
+        await _removePublishedTrackSafely(local, cleared.audioPub!.sid);
       }
     }
-    await disposeLocalTrack(track);
-    await disposeLocalTrack(audioTrack);
+    await disposeLocalTrack(cleared.video);
+    await disposeLocalTrack(cleared.audio);
     // 退出→再参加→新しい共有の開始と競合した場合、古い停止処理で新しい共有の
     // 視聴・選択状態を消さない（トラックの解放は上で済ませてある）。
     if (gen != _generation()) return;
@@ -970,20 +960,11 @@ class VoiceScreenShareController {
   ({lk.LocalVideoTrack? video, lk.LocalAudioTrack? audio}) beginTeardown() {
     _stopRequested = true;
     _busy = false;
-    final wasWhip = _whipCodec != null || _whipPassthroughOn;
-    _whipMonitor.cancel();
-    final video = _track;
-    final audio = _audioTrack;
-    _track = null;
-    _publication = null;
-    _audioTrack = null;
-    _audioPublication = null;
-    _sourceName = null;
-    _whipCodec = null;
-    if (wasWhip) {
+    final cleared = _clearShareFields(resolvePublications: false);
+    if (cleared.wasWhip) {
       // 退出・破棄では await できないため、同期的にフラグを落として切り替える。
       unawaited(_disableWhipPassthrough(force: true));
     }
-    return (video: video, audio: audio);
+    return (video: cleared.video, audio: cleared.audio);
   }
 }

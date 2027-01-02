@@ -10,10 +10,10 @@ import '../../../app/l10n.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets/mv_card.dart';
 import '../../../l10n/generated/app_localizations.dart';
-import '../voice_error_format.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
 import 'whip_preview_view.dart';
+import 'whip_ui_widgets.dart';
 
 /// WHIP タブ本文。ピッカーから呼ばれる。
 class ScreenShareWhipTab extends ConsumerWidget {
@@ -22,9 +22,11 @@ class ScreenShareWhipTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final colors = context.appColors;
     final runtime = ref.watch(whipRuntimeProvider);
     final server = runtime.server;
     final session = runtime.session;
+    final config = ref.watch(whipConfigProvider).value;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -32,85 +34,47 @@ class ScreenShareWhipTab extends ConsumerWidget {
         MvCard(
           key: const Key('screenShareWhip.serverState'),
           shadow: false,
-          color: context.appColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    switch (server) {
-                      WhipServerListening() => Icons.lan_outlined,
-                      WhipServerStartFailed() => Icons.error_outline,
-                      WhipServerStopped() => Icons.lan_outlined,
-                    },
-                    size: 16,
-                    color: server is WhipServerStartFailed
-                        ? context.appColors.danger
-                        : context.appColors.accentBright,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      switch (server) {
-                        WhipServerListening(:final port) =>
-                          l10n.voiceWhipListening(port),
-                        WhipServerStartFailed(:final error) => formatVoiceError(
-                          error,
-                          l10n,
-                        ),
-                        WhipServerStopped() => l10n.voiceWhipNotListening,
-                      },
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: server is WhipServerStartFailed
-                            ? context.appColors.danger
-                            : context.appColors.textSoft,
-                      ),
-                    ),
-                  ),
-                ],
+              WhipStatusRow(
+                icon: server is WhipServerStartFailed
+                    ? Icons.error_outline
+                    : Icons.lan_outlined,
+                text: formatWhipServerState(server, l10n),
+                color: server is WhipServerStartFailed ? colors.danger : null,
               ),
               const SizedBox(height: 10),
               Text(l10n.voiceWhipUrlTitle, style: context.appText.dim),
               const SizedBox(height: 2),
               SelectableText(
-                whipUrl(
-                  server is WhipServerListening
-                      ? server.port
-                      : ref.watch(whipConfigProvider).value?.port ??
-                            kDefaultWhipPort,
-                ),
+                resolvedWhipUrl(server, config),
                 key: const Key('screenShareWhip.url'),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: context.appColors.textStrong,
-                ),
+                style: TextStyle(fontSize: 12, color: colors.textStrong),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
         if (session != null) ...[
-          _buildPreviewCard(context),
+          MvCard(
+            key: const Key('screenShareWhip.preview'),
+            shadow: false,
+            color: colors.cardRaised,
+            padding: const EdgeInsets.all(8),
+            child: const ClipRRect(
+              borderRadius: MvRadius.brLg,
+              child: AspectRatio(aspectRatio: 16 / 9, child: WhipPreviewView()),
+            ),
+          ),
           const SizedBox(height: 12),
         ],
         _buildSessionCard(context, l10n, session),
       ],
     );
   }
-
-  Widget _buildPreviewCard(BuildContext context) => MvCard(
-    key: const Key('screenShareWhip.preview'),
-    shadow: false,
-    color: context.appColors.cardRaised,
-    padding: const EdgeInsets.all(8),
-    child: const ClipRRect(
-      borderRadius: MvRadius.brLg,
-      child: AspectRatio(aspectRatio: 16 / 9, child: WhipPreviewView()),
-    ),
-  );
 
   Widget _buildSessionCard(
     BuildContext context,
@@ -122,117 +86,30 @@ class ScreenShareWhipTab extends ConsumerWidget {
       shadow: false,
       color: context.appColors.cardRaised,
       padding: const EdgeInsets.all(14),
-      child: switch (session) {
-        null || WhipStateIdle() => _statusRow(
-          context,
-          icon: Icons.wifi_tethering_off,
-          text: l10n.voiceWhipIdle,
-        ),
-        WhipStateConnecting() => _statusRow(
-          context,
-          icon: Icons.sync,
-          text: l10n.voiceWhipConnecting,
-        ),
-        WhipStateConnected() => _statusRow(
-          context,
-          icon: Icons.link,
-          text: l10n.voiceWhipConnected,
-        ),
-        final WhipStateStreaming streaming => _streamingBody(
-          context,
-          l10n,
-          streaming,
-        ),
-        WhipStateEnded(:final reason) => _statusRow(
-          context,
-          icon: Icons.error_outline,
-          text: formatVoiceError(reason, l10n),
-          color: context.appColors.danger,
-        ),
-      },
-    );
-  }
-
-  Widget _statusRow(
-    BuildContext context, {
-    required IconData icon,
-    required String text,
-    Color? color,
-  }) {
-    final colors = context.appColors;
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: color ?? colors.accentBright),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12, color: color ?? colors.textSoft),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _streamingBody(
-    BuildContext context,
-    AppLocalizations l10n,
-    WhipStateStreaming state,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _statusRow(
-          context,
-          icon: Icons.play_circle_outline,
-          text: l10n.voiceWhipStreaming,
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 16,
-          runSpacing: 6,
-          children: [
-            if (state.width > 0 && state.height > 0)
-              _statChip(
-                context,
-                l10n.voiceWhipStatResolution,
-                '${state.width}x${state.height}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          WhipSessionStatusRow(session: session, l10n: l10n),
+          if (session is WhipStateStreaming) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              children: buildWhipBasicStatChips(l10n, session),
+            ),
+            if (!session.hasAudio) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.voiceWhipNoAudioNote,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: context.appColors.textMuted,
+                ),
               ),
-            _statChip(
-              context,
-              l10n.voiceWhipStatCodec,
-              state.codec.name.toUpperCase(),
-            ),
-            _statChip(
-              context,
-              l10n.voiceWhipStatAudio,
-              state.hasAudio ? l10n.voiceWhipAudioYes : l10n.voiceWhipAudioNo,
-            ),
+            ],
           ],
-        ),
-        if (!state.hasAudio) ...[
-          const SizedBox(height: 8),
-          Text(
-            l10n.voiceWhipNoAudioNote,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: context.appColors.textMuted,
-            ),
-          ),
         ],
-      ],
+      ),
     );
   }
-
-  Widget _statChip(BuildContext context, String label, String value) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(label, style: context.appText.dim),
-      const SizedBox(width: 6),
-      Text(
-        value,
-        style: TextStyle(fontSize: 12, color: context.appColors.textStrong),
-      ),
-    ],
-  );
 }

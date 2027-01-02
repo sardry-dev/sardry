@@ -14,19 +14,17 @@ import '../../../app/widgets/mv_card.dart';
 import '../../../core/logging.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../controller/voice_screen_share_controller.dart' show WhipSendStats;
-import '../voice_error_format.dart';
 import '../voice_providers.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
+import 'whip_ui_widgets.dart';
 
 /// WHIP 統計カードのポーリング間隔。
-const Duration kWhipStatsInterval = Duration(seconds: 2);
+const Duration _kWhipStatsInterval = Duration(seconds: 2);
 
 /// 画面共有設定の WHIP 統計カテゴリ。
 class WhipStatsSection extends ConsumerStatefulWidget {
-  const WhipStatsSection({super.key, this.keyPrefix = 'screenShareSettings'});
-
-  final String keyPrefix;
+  const WhipStatsSection({super.key});
 
   @override
   ConsumerState<WhipStatsSection> createState() => _WhipStatsSectionState();
@@ -48,6 +46,20 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _appResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    _streaming = ref.read(whipRuntimeProvider).session is WhipStateStreaming;
+    ref.listenManual(whipRuntimeProvider, (_, next) {
+      final streaming = next.session is WhipStateStreaming;
+      if (_streaming == streaming) return;
+      _streaming = streaming;
+      _syncStatsTimer(_streaming, visible: _tickerEnabled && _appResumed);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _syncStatsTimer(_streaming, visible: _tickerEnabled && _appResumed);
   }
 
   @override
@@ -77,7 +89,7 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
         return;
       }
       if (_statsTimer != null) return;
-      _statsTimer = Timer.periodic(kWhipStatsInterval, (_) => _refreshStats());
+      _statsTimer = Timer.periodic(_kWhipStatsInterval, (_) => _refreshStats());
       unawaited(_refreshStats());
     } else {
       _statsTimer?.cancel();
@@ -113,16 +125,10 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final runtime = ref.watch(whipRuntimeProvider);
-    final session = runtime.session;
-    final keyPrefix = widget.keyPrefix;
-
-    _streaming = session is WhipStateStreaming;
-    _tickerEnabled = TickerMode.of(context);
-    _syncStatsTimer(_streaming, visible: _tickerEnabled && _appResumed);
+    final session = ref.watch(whipRuntimeProvider).session;
 
     return Column(
-      key: Key('$keyPrefix.whipStatsSection'),
+      key: const Key('screenShareSettings.whipStatsSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.voiceWhipStatsTitle, style: context.appText.section),
@@ -136,7 +142,7 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildStatus(context, l10n, session),
+              WhipSessionStatusRow(session: session, l10n: l10n),
               if (session is WhipStateStreaming) ...[
                 const SizedBox(height: 10),
                 _buildStats(context, l10n, session),
@@ -144,7 +150,7 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
                   const SizedBox(height: 6),
                   Text(
                     l10n.voiceWhipSendStatsMissing,
-                    key: Key('$keyPrefix.whipSendStatsMissing'),
+                    key: const Key('screenShareSettings.whipSendStatsMissing'),
                     style: context.appText.dim,
                   ),
                 ],
@@ -152,7 +158,9 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
-                    key: Key('$keyPrefix.whipRequestKeyFrameButton'),
+                    key: const Key(
+                      'screenShareSettings.whipRequestKeyFrameButton',
+                    ),
                     onPressed: () => unawaited(
                       ref.read(whipRuntimeProvider.notifier).requestKeyFrame(),
                     ),
@@ -164,19 +172,16 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
                   const SizedBox(height: 8),
                   Text(
                     l10n.voiceWhipDroppedWarning(_relayStats!.dropped),
-                    key: Key('$keyPrefix.whipDroppedWarning'),
+                    key: const Key('screenShareSettings.whipDroppedWarning'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: context.appColors.warning,
                     ),
                   ),
                 ],
-              ] else if (session != null) ...[
+              ] else if (session != null && session is! WhipStateIdle) ...[
                 const SizedBox(height: 10),
                 Text(l10n.voiceWhipNoStats, style: context.appText.dim),
-              ] else ...[
-                const SizedBox(height: 10),
-                Text(l10n.voiceWhipIdle, style: context.appText.dim),
               ],
             ],
           ),
@@ -185,179 +190,81 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection>
     );
   }
 
-  Widget _buildStatus(
-    BuildContext context,
-    AppLocalizations l10n,
-    WhipState? session,
-  ) {
-    return switch (session) {
-      null || WhipStateIdle() => _statusRow(
-        context,
-        icon: Icons.wifi_tethering_off,
-        text: l10n.voiceWhipIdle,
-      ),
-      WhipStateConnecting() => _statusRow(
-        context,
-        icon: Icons.sync,
-        text: l10n.voiceWhipConnecting,
-      ),
-      WhipStateConnected() => _statusRow(
-        context,
-        icon: Icons.link,
-        text: l10n.voiceWhipConnected,
-      ),
-      WhipStateStreaming() => _statusRow(
-        context,
-        icon: Icons.play_circle_outline,
-        text: l10n.voiceWhipStreaming,
-      ),
-      WhipStateEnded(:final reason) => _statusRow(
-        context,
-        icon: Icons.error_outline,
-        text: formatVoiceError(reason, l10n),
-        color: context.appColors.danger,
-      ),
-    };
-  }
-
   Widget _buildStats(
     BuildContext context,
     AppLocalizations l10n,
     WhipStateStreaming state,
   ) {
     final relayStats = _relayStats;
+    final sendStats = _sendStats;
     return Wrap(
       spacing: 16,
       runSpacing: 6,
       children: [
-        if (state.width > 0 && state.height > 0)
-          _statChip(
-            context,
-            l10n.voiceWhipStatResolution,
-            '${state.width}x${state.height}',
-          ),
+        ...buildWhipBasicStatChips(l10n, state),
         if (relayStats != null) ...[
-          _statChip(context, l10n.voiceWhipStatFrames, '${relayStats.frames}'),
-          _statChip(
-            context,
-            l10n.voiceWhipStatKeyFrames,
-            '${relayStats.keyFrames}',
+          WhipStatChip(
+            label: l10n.voiceWhipStatFrames,
+            value: '${relayStats.frames}',
+          ),
+          WhipStatChip(
+            label: l10n.voiceWhipStatKeyFrames,
+            value: '${relayStats.keyFrames}',
           ),
         ],
-        _statChip(
-          context,
-          l10n.voiceWhipStatCodec,
-          state.codec.name.toUpperCase(),
-        ),
-        _statChip(
-          context,
-          l10n.voiceWhipStatAudio,
-          state.hasAudio ? l10n.voiceWhipAudioYes : l10n.voiceWhipAudioNo,
-        ),
-        if (_sendStats != null) ...[
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendCodec,
-            (_sendStats!.codecName ?? '?').toUpperCase(),
+        if (sendStats != null) ...[
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendCodec,
+            value: (sendStats.codecName ?? '?').toUpperCase(),
           ),
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendEncoder,
-            _sendStats!.encoderImplementation ?? '?',
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendEncoder,
+            value: sendStats.encoderImplementation ?? '?',
           ),
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendFrames,
-            '${_sendStats!.framesSent}',
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendFrames,
+            value: '${sendStats.framesSent}',
           ),
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendFps,
-            _sendStats!.framesPerSecond.toStringAsFixed(1),
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendFps,
+            value: sendStats.framesPerSecond.toStringAsFixed(1),
           ),
           if (relayStats != null &&
-              relayStats.frames - _sendStats!.framesSent > 0)
-            _statChip(
-              context,
-              l10n.voiceWhipStatSendGap,
-              '${relayStats.frames - _sendStats!.framesSent}',
+              relayStats.frames - sendStats.framesSent > 0)
+            WhipStatChip(
+              label: l10n.voiceWhipStatSendGap,
+              value: '${relayStats.frames - sendStats.framesSent}',
               color: context.appColors.warning,
             ),
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendPli,
-            '${_sendStats!.pliCount}',
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendPli,
+            value: '${sendStats.pliCount}',
           ),
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendFir,
-            '${_sendStats!.firCount}',
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendFir,
+            value: '${sendStats.firCount}',
           ),
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendNack,
-            '${_sendStats!.nackCount}',
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendNack,
+            value: '${sendStats.nackCount}',
           ),
-          _statChip(
-            context,
-            l10n.voiceWhipStatSendRetx,
-            '${_sendStats!.retransmittedPacketsSent}',
+          WhipStatChip(
+            label: l10n.voiceWhipStatSendRetx,
+            value: '${sendStats.retransmittedPacketsSent}',
           ),
-          if (_sendStats!.hugeFramesSent > 0)
-            _statChip(
-              context,
-              l10n.voiceWhipStatSendHugeFrames,
-              '${_sendStats!.hugeFramesSent}',
+          if (sendStats.hugeFramesSent > 0)
+            WhipStatChip(
+              label: l10n.voiceWhipStatSendHugeFrames,
+              value: '${sendStats.hugeFramesSent}',
             ),
-          if (_sendStats!.targetBitrate != null)
-            _statChip(
-              context,
-              l10n.voiceWhipStatSendTargetBitrate,
-              '${(_sendStats!.targetBitrate! / 1000000).toStringAsFixed(1)} Mbps',
+          if (sendStats.targetBitrate != null)
+            WhipStatChip(
+              label: l10n.voiceWhipStatSendTargetBitrate,
+              value:
+                  '${(sendStats.targetBitrate! / 1000000).toStringAsFixed(1)} Mbps',
             ),
         ],
       ],
     );
   }
-
-  Widget _statusRow(
-    BuildContext context, {
-    required IconData icon,
-    required String text,
-    Color? color,
-  }) {
-    final colors = context.appColors;
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: color ?? colors.accentBright),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12, color: color ?? colors.textSoft),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _statChip(
-    BuildContext context,
-    String label,
-    String value, {
-    Color? color,
-  }) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(label, style: context.appText.dim),
-      const SizedBox(width: 6),
-      Text(
-        value,
-        style: TextStyle(
-          fontSize: 12,
-          color: color ?? context.appColors.textStrong,
-        ),
-      ),
-    ],
-  );
 }

@@ -1,25 +1,20 @@
 // WHIP セッション: OBS のオファーを受けて、エンコード済みリレーへ繋ぐ。
 //
-// ピア接続とエンコード済みリレー (flutter-webrtc) はこのファイルの
-// ラッパでのみ扱い、セッション本体は差し替え可能なインターフェースだけで
-// 組む。デコードも再エンコードもしない。
-//
-// トリクル ICE には対応しないので、ICE の候補が集まり終わるまで待ってから
-// SDP アンサーを返す (タイムアウト 2 秒)。
+// デコードも再エンコードも行わず、ピア接続とエンコード済みリレーは
+// `whip_webrtc_bridge.dart` の抽象経由で扱う。
 
 import 'dart:async';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:meta/meta.dart';
 
 import '../../../core/logging.dart';
 import 'whip_models.dart';
+import 'whip_sdp.dart';
 import 'whip_server.dart';
+import 'whip_webrtc_bridge.dart';
 
-/// ICE 候補集めのタイムアウト (トリクル ICE 非対応のため待ち切る)。
-const Duration kWhipIceGatheringTimeout = Duration(seconds: 2);
-
-/// 音声トラックが映像より遅れて届くことがあるため、リレーを作る前に
-/// 待つ時間 (音声リレーは作成時に受信側を固定する)。
+/// 音声トラックが映像より遅れて届くことがあるため、リレー作成前に待つ時間。
 const Duration kWhipAudioGrace = Duration(milliseconds: 300);
 
 /// ICE が disconnected のまま復旧しないときセッションを終了するまでの時間。
@@ -30,296 +25,6 @@ const Duration kWhipInactivityTimeout = Duration(seconds: 60);
 
 /// 配信中の非活動を確認するリレー統計のポーリング間隔。
 const Duration kWhipInactivityPollInterval = Duration(seconds: 10);
-
-/// flutter_webrtc のピア接続とエンコード済みリレーを使う構成。
-/// テストでは同じインターフェースの偽物に差し替える。
-
-/// 受信側のコーデック優先順位を作る。
-///
-/// 提示済みでないペイロードタイプは setCodecPreferences が拒否するため、
-/// オファーのペイロードタイプと受信側の能力の積だけを使う。
-/// 優先は `[preferred]` の順、次に rtx (H.264 の再送拡張)。
-/// red や ulpfec など映像本体でない符号は除く (libwebrtc が自分で扱う)。
-List<RTCRtpCodecCapability> whipCodecPreferences({
-  required List<RTCRtpCodecCapability> capabilities,
-  required List<WhipSdpMedia> media,
-  required List<String> preferred,
-}) {
-  final offered = <String>{};
-  for (final m in media) {
-    offered.addAll(m.codecs.values);
-  }
-  bool matches(String mimeType, String name) =>
-      mimeType.toLowerCase().endsWith('/$name');
-  bool allowed(String mimeType) {
-    for (final name in preferred) {
-      if (matches(mimeType, name)) return true;
-    }
-    return matches(mimeType, 'rtx') && offered.contains('rtx');
-  }
-
-  final filtered = capabilities
-      .where((codec) => allowed(codec.mimeType))
-      .toList();
-  int rank(String mimeType) {
-    final index = preferred.indexWhere((name) => matches(mimeType, name));
-    return index < 0 ? preferred.length : index;
-  }
-
-  filtered.sort((a, b) => rank(a.mimeType).compareTo(rank(b.mimeType)));
-  return filtered;
-}
-
-/// ICE サーバーなし、max-bundle のピア接続。
-abstract interface class WhipPeer {
-  /// OBS のオファーをリモートの description に設定する。
-  Future<void> setRemoteOffer(String sdp);
-
-  /// トラックの到着 (映像と音声の受信側を here で受け取る)。
-  set onTrack(void Function(RTCTrackEvent event)? handler);
-
-  /// 受信側のコーデック優先順位を適用する (H.264、Opus)。
-  ///
-  /// オファー側に対応符号が無い場合は設定せず、false を返す。
-  Future<void> applyReceiveCodecPreferences({
-    required List<WhipSdpMedia> offerMedia,
-    required WhipVideoCodec videoCodec,
-    required bool audioOpus,
-  });
-
-  /// SDP アンサーを作る (ICE 候補が集まり終わるまで待つ)。
-  Future<String> createAnswer();
-
-  /// 接続状態の変化。
-  Stream<WhipConnectionState> get connectionStates;
-
-  /// リレーを作る相手が使うピア接続 (ネイティブ実装でなければならない)。
-  RTCPeerConnection get relayPeerConnection;
-
-  /// ピア接続固有の ID (ログの識別子。SDP の ICE 名ではない)。
-  String get id;
-
-  /// 後片付け。二重に呼んでも例外は投げない。
-  Future<void> dispose();
-}
-
-/// 接続の設定。PoC では ICE サーバーを使わない (localhost のみ)。
-const Map<String, dynamic> kWhipPeerConfiguration = <String, dynamic>{
-  'iceServers': <dynamic>[],
-  'sdpSemantics': 'unified-plan',
-  'bundlePolicy': 'max-bundle',
-};
-
-/// flutter_webrtc のピア接続のラッパ。
-class WhipWebRtcPeer implements WhipPeer {
-  WhipWebRtcPeer(this._pc) : id = 'whip-peer-${_peerCounter++}';
-
-  static Future<WhipWebRtcPeer> create() async {
-    final pc = await createPeerConnection(
-      Map<String, dynamic>.from(kWhipPeerConfiguration),
-    );
-    return WhipWebRtcPeer(pc);
-  }
-
-  static int _peerCounter = 0;
-
-  final RTCPeerConnection _pc;
-
-  @override
-  final String id;
-
-  @override
-  RTCPeerConnection get relayPeerConnection => _pc;
-
-  @override
-  set onTrack(void Function(RTCTrackEvent event)? handler) {
-    _pc.onTrack = handler;
-  }
-
-  @override
-  Future<void> setRemoteOffer(String sdp) =>
-      _pc.setRemoteDescription(RTCSessionDescription(sdp, 'offer'));
-
-  @override
-  Future<void> applyReceiveCodecPreferences({
-    required List<WhipSdpMedia> offerMedia,
-    required WhipVideoCodec videoCodec,
-    required bool audioOpus,
-  }) async {
-    final videoMedia = offerMedia.where((m) => m.kind == 'video').toList();
-    final audioMedia = offerMedia.where((m) => m.kind == 'audio').toList();
-    final transceivers = await _pc.getTransceivers();
-    var videoApplied = false;
-    RTCRtpCapabilities? videoCaps;
-    RTCRtpCapabilities? audioCaps;
-    for (final transceiver in transceivers) {
-      final kind = _transceiverKind(transceiver);
-      if (kind == 'video') {
-        videoCaps ??= await getRtpReceiverCapabilities('video');
-        final codecs = whipCodecPreferences(
-          capabilities: videoCaps.codecs ?? const <RTCRtpCodecCapability>[],
-          media: videoMedia,
-          preferred: [videoCodec.name],
-        );
-        if (codecs.isEmpty) {
-          // オファーと能力の積に映像コーデックが無い (対応外のオファー)。
-          throw WhipUnsupportedVideoCodecException(
-            videoMedia.expand((m) => m.codecs.values).toSet().toList(),
-          );
-        }
-        await transceiver.setCodecPreferences(codecs);
-        videoApplied = true;
-      } else if (kind == 'audio') {
-        audioCaps ??= await getRtpReceiverCapabilities('audio');
-        final codecs = whipCodecPreferences(
-          capabilities: audioCaps.codecs ?? const <RTCRtpCodecCapability>[],
-          media: audioMedia,
-          preferred: const ['opus'],
-        );
-        if (codecs.isEmpty) {
-          // Opus が無いオファー。音声なしで続行するため設定しない。
-          log('voice').warning('WHIP: 音声の優先コーデックを設定できません');
-          continue;
-        }
-        await transceiver.setCodecPreferences(codecs);
-      }
-    }
-    if (!videoApplied) {
-      throw WhipSdpException('映像のトランシーバーがありません');
-    }
-    if (audioOpus && !transceivers.any((t) => _transceiverKind(t) == 'audio')) {
-      log('voice').fine('WHIP: 音声のトランシーバーがないため音声なしで続けます');
-    }
-  }
-
-  /// トランシーバーのメディア種別。
-  ///
-  /// 受信側のトラックはトラック到着前は付かないため、ピア接続固有の
-  /// mid (`-v-...` / `-a-...`) も手がかりにする。
-  String? _transceiverKind(RTCRtpTransceiver transceiver) {
-    final kind = transceiver.receiver.track?.kind;
-    if (kind != null) return kind;
-    final mid = transceiver.mid;
-    if (mid.contains('-v-')) return 'video';
-    if (mid.contains('-a-')) return 'audio';
-    return null;
-  }
-
-  @override
-  Future<String> createAnswer() async {
-    final answer = await _pc.createAnswer();
-    await _pc.setLocalDescription(answer);
-    await _waitForIceGathering();
-    final local = await _pc.getLocalDescription();
-    return local?.sdp ?? answer.sdp ?? '';
-  }
-
-  @override
-  Stream<WhipConnectionState> get connectionStates {
-    final controller = StreamController<WhipConnectionState>();
-    _pc.onIceConnectionState = (state) {
-      if (controller.isClosed) return;
-      final mapped = _mapState(state);
-      if (mapped != null) controller.add(mapped);
-    };
-    controller.onCancel = () {
-      _pc.onIceConnectionState = null;
-    };
-    return controller.stream;
-  }
-
-  WhipConnectionState? _mapState(RTCIceConnectionState state) =>
-      switch (state) {
-        RTCIceConnectionState.RTCIceConnectionStateNew ||
-        RTCIceConnectionState.RTCIceConnectionStateCount => null,
-        RTCIceConnectionState.RTCIceConnectionStateChecking =>
-          WhipConnectionState.connecting,
-        RTCIceConnectionState.RTCIceConnectionStateConnected =>
-          WhipConnectionState.connected,
-        RTCIceConnectionState.RTCIceConnectionStateCompleted =>
-          WhipConnectionState.completed,
-        RTCIceConnectionState.RTCIceConnectionStateDisconnected =>
-          WhipConnectionState.disconnected,
-        RTCIceConnectionState.RTCIceConnectionStateFailed =>
-          WhipConnectionState.failed,
-        RTCIceConnectionState.RTCIceConnectionStateClosed =>
-          WhipConnectionState.closed,
-      };
-
-  /// ICE の候補集め完了を待つ。タイムアウトしたらそのまま進む。
-  Future<void> _waitForIceGathering() async {
-    if (_pc.iceGatheringState ==
-        RTCIceGatheringState.RTCIceGatheringStateComplete) {
-      return;
-    }
-    final completer = Completer<void>();
-    void listener(RTCIceGatheringState state) {
-      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
-          !completer.isCompleted) {
-        completer.complete();
-      }
-    }
-
-    _pc.onIceGatheringState = listener;
-    final timer = Timer(kWhipIceGatheringTimeout, () {
-      if (!completer.isCompleted) {
-        log('voice').warning('WHIP の ICE 候補集めがタイムアウトしました');
-        completer.complete();
-      }
-    });
-    try {
-      await completer.future;
-    } finally {
-      timer.cancel();
-      _pc.onIceGatheringState = null;
-    }
-  }
-
-  @override
-  Future<void> dispose() async {
-    log('voice').fine('WHIP: ピア接続を close します');
-    try {
-      await _pc.close();
-    } on Object catch (e) {
-      log('voice').fine('WHIP ピア接続の close に失敗しました', e);
-    }
-    log('voice').fine('WHIP: ピア接続を dispose します');
-    try {
-      await _pc.dispose();
-    } on Object catch (e) {
-      log('voice').fine('WHIP ピア接続の dispose に失敗しました', e);
-    }
-  }
-}
-
-/// エンコード済みリレー。テストでは偽物に差し替える。
-abstract interface class WhipRelayHandle {
-  /// リレーをローカルトラックへ作るためのソース ID。
-  String get sourceId;
-
-  /// リレーのイベント。
-  Stream<WhipRelayEvent> get events;
-
-  /// 統計。
-  Future<WhipRelayStats> stats();
-
-  /// レシーバーのデコードによるプレビューを有効/無効にする。
-  Future<void> setPreviewEnabled(bool enabled);
-
-  /// 送信側にキーフレームを求める (OBS は PLI を無視するため参考程度)。
-  Future<void> requestKeyFrame();
-
-  /// リレーを破棄する。二重に呼んでも例外は投げない。
-  Future<void> dispose();
-}
-
-/// リレーを作る口。[video] は必須、[audio] はオファーに Opus があり
-/// 音声トラックが届いたときだけ入る。
-typedef WhipRelayFactory = Future<WhipRelayHandle> Function(
-  RTCPeerConnection pc,
-  RTCRtpReceiver video, {
-  RTCRtpReceiver? audio,
-});
 
 /// プレビュー描画に使う受信映像トラックの情報。
 ///
@@ -352,11 +57,7 @@ class WhipPreviewSource {
       'WhipPreviewSource(track: $trackId, stream: ${stream?.id ?? 'none'})';
 }
 
-/// ランタイム (UI 側) が観察できるセッションの形。
-///
-/// HTTP の口 (`WhipServerSession`) に加え、状態・統計・リレーのソース ID を
-/// 公開する。Riverpod のランタイムはこの形だけでセッションを扱い、
-/// テストでは偽物に差し替えられる。
+/// ランタイム (UI 側) が観察できるセッションのインターフェース。
 abstract interface class WhipObservableSession implements WhipServerSession {
   /// 状態の変化。
   Stream<WhipState> get states;
@@ -394,131 +95,34 @@ abstract interface class WhipObservableSession implements WhipServerSession {
   Future<void> requestKeyFrame();
 }
 
-/// flutter-webrtc の EncodedRelay のラッパ。
-class WhipWebRtcRelay implements WhipRelayHandle {
-  WhipWebRtcRelay(this._relay) {
-    _subscription = _relay.events.listen((event) {
-      if (_controller.isClosed) return;
-      final mapped = _mapEvent(event);
-      if (mapped != null) _controller.add(mapped);
-    });
-  }
-
-  static Future<WhipWebRtcRelay> create(
-    RTCPeerConnection pc,
-    RTCRtpReceiver video, {
-    RTCRtpReceiver? audio,
-  }) async {
-    final relay = await EncodedRelay.create(pc, video, audioReceiver: audio);
-    return WhipWebRtcRelay(relay);
-  }
-
-  /// リレーがこのビルドで使えるか (対応環境の判定に使う)。
-  static Future<bool> isSupported() => EncodedRelay.isSupported();
-
-  final EncodedRelay _relay;
-  final StreamController<WhipRelayEvent> _controller =
-      StreamController<WhipRelayEvent>.broadcast();
-  StreamSubscription<EncodedRelayEvent>? _subscription;
-  bool _disposed = false;
-
-  WhipRelayEvent? _mapEvent(EncodedRelayEvent event) => switch (event) {
-    EncodedRelayFirstKeyFrame() => WhipRelayFirstKeyFrame(
-      codec: whipCodecFromRelayName(event.codec),
-      reportedCodec: event.codec,
-    ),
-    EncodedRelayResolutionChanged() => WhipRelayResolutionChanged(
-      event.width,
-      event.height,
-    ),
-    EncodedRelayEnded() => const WhipRelayEnded(),
-  };
-
-  @override
-  String get sourceId => _relay.displaySourceId;
-
-  @override
-  Stream<WhipRelayEvent> get events => _controller.stream;
-
-  @override
-  Future<WhipRelayStats> stats() async {
-    final stats = await _relay.getStats();
-    return WhipRelayStats(
-      frames: stats.frames,
-      keyFrames: stats.keyFrames,
-      dropped: stats.dropped,
-      width: stats.width,
-      height: stats.height,
-      codec: whipCodecFromRelayName(stats.codec),
-      audioPackets: stats.audioPackets,
-      audioDropped: stats.audioDropped,
-    );
-  }
-
-  @override
-  Future<void> setPreviewEnabled(bool enabled) =>
-      _relay.setPreviewEnabled(enabled);
-
-  @override
-  Future<void> requestKeyFrame() => _relay.requestKeyFrame();
-
-  @override
-  Future<void> dispose() async {
-    if (_disposed) return;
-    _disposed = true;
-    try {
-      await _subscription?.cancel();
-      _subscription = null;
-      log('voice').fine('WHIP: エンコード済みリレーを dispose します');
-      await _relay.dispose();
-    } finally {
-      if (!_controller.isClosed) await _controller.close();
-    }
-  }
-}
-
 /// OBS 1 本分の WHIP セッション。
 ///
-/// SDP のネゴシエーション (映像 H.264、音声 Opus) を済ませた状態で
-/// 返す。トラックが届いたらエンコード済みリレーを作り、最初のキーフレーム
-/// で配信中になる。音声のリレーに失敗しても映像の共有は続ける。
+/// SDP のネゴシエーション (映像 H.264、音声 Opus) を済ませた状態で返す。
+/// トラックが届いたらエンコード済みリレーを作り、最初のキーフレームで
+/// 配信中になる。音声のリレーに失敗しても映像の共有は続ける。
 class WhipSession implements WhipObservableSession {
-  WhipSession._({
-    required this.peer,
-    required this.relayFactory,
-    required this.offerMedia,
-    required this.videoCodec,
-    required this.audioOpus,
-    this.audioGrace = kWhipAudioGrace,
-    this.disconnectTimeout = kWhipDisconnectedTimeout,
-    this.inactivityTimeout = kWhipInactivityTimeout,
-    this.inactivityPollInterval = kWhipInactivityPollInterval,
-  });
+  WhipSession._(this._peer, this._relayFactory, this._offer, this._audioGrace)
+    : _videoCodec = _offer.videoCodec;
 
   /// オファーからセッションを作る。
   ///
-  /// SDP が壊れている場合や、H.264 がネゴシエートできない場合は
-  /// [FormatException] を投げる (HTTP では 400 / 406 になる)。
+  /// SDP が壊れている場合や H.264 がネゴシエートできない場合は
+  /// [WhipSdpException] / [WhipUnsupportedVideoCodecException] を投げる。
   static Future<WhipSession> create({
     required WhipPeer peer,
     required WhipRelayFactory relayFactory,
     required String offerSdp,
+    WhipValidatedOffer? validatedOffer,
     Duration audioGrace = kWhipAudioGrace,
-    Duration disconnectTimeout = kWhipDisconnectedTimeout,
-    Duration inactivityTimeout = kWhipInactivityTimeout,
-    Duration inactivityPollInterval = kWhipInactivityPollInterval,
   }) async {
-    final session = WhipSession._(
-      peer: peer,
-      relayFactory: relayFactory,
-      offerMedia: parseWhipSdpMedia(offerSdp),
-      videoCodec: WhipVideoCodec.h264,
-      audioOpus: false,
-      audioGrace: audioGrace,
-      disconnectTimeout: disconnectTimeout,
-      inactivityTimeout: inactivityTimeout,
-      inactivityPollInterval: inactivityPollInterval,
-    );
+    final WhipValidatedOffer offer;
+    try {
+      offer = validatedOffer ?? validateWhipOffer(offerSdp);
+    } on Object {
+      await peer.dispose();
+      rethrow;
+    }
+    final session = WhipSession._(peer, relayFactory, offer, audioGrace);
     try {
       await session._negotiate(offerSdp);
       return session;
@@ -526,37 +130,17 @@ class WhipSession implements WhipObservableSession {
       // 失敗を先に確定させ、途中で始まったリレー作成が採用しないようにする。
       session._endedReason = WhipEndReason.setupFailed;
       session._closed = true;
-      session._state = const WhipStateEnded(WhipEndReason.setupFailed);
-      try {
-        await session._tearDown();
-      } finally {
-        if (!session._done.isCompleted) session._done.complete();
-        if (!session._stateController.isClosed) {
-          await session._stateController.close();
-        }
-      }
+      await session._tearDown();
       rethrow;
     }
   }
 
-  final WhipPeer peer;
-  final WhipRelayFactory relayFactory;
+  final WhipPeer _peer;
+  final WhipRelayFactory _relayFactory;
+  final WhipValidatedOffer _offer;
+  final Duration _audioGrace;
 
-  /// オファーから解析したメディア記述。
-  final List<WhipSdpMedia> offerMedia;
-
-  /// ネゴシエートした (リレーが報告した) 映像コーデック。
-  @override
-  WhipVideoCodec videoCodec;
-
-  /// オファーに Opus があったか。
-  bool audioOpus;
-
-  final Duration audioGrace;
-  final Duration disconnectTimeout;
-  final Duration inactivityTimeout;
-  final Duration inactivityPollInterval;
-
+  WhipVideoCodec _videoCodec;
   String _answerSdp = '';
   WhipState _state = const WhipStateIdle();
   WhipEndReason? _endedReason;
@@ -571,7 +155,6 @@ class WhipSession implements WhipObservableSession {
   int _width = 0;
   int _height = 0;
   bool _firstKeyFrame = false;
-  final List<String> _warnings = <String>[];
   final StreamController<WhipState> _stateController =
       StreamController<WhipState>.broadcast();
   final StreamController<WhipPreviewSource?> _previewSourceController =
@@ -588,28 +171,28 @@ class WhipSession implements WhipObservableSession {
   int? _lastInactivityAudioPackets;
   Duration _inactivityUnchanged = Duration.zero;
 
+  /// オファーに Opus が含まれていたか (テスト検証用)。
+  @visibleForTesting
+  bool get audioOpus => _offer.audioOpus;
+
+  @override
+  WhipVideoCodec get videoCodec => _videoCodec;
+
   @override
   String get answerSdp => _answerSdp;
 
-  /// 状態の変化。
   @override
   Stream<WhipState> get states => _stateController.stream;
 
   @override
   WhipState get currentState => _state;
 
-  /// 終了理由 (終了するまで null)。
   @override
   WhipEndReason? get endReason => _endedReason;
 
-  /// 音声リレーが動いているか。
   @override
   bool get audioRelayEnabled => _audioRelay;
 
-  /// 警告 (音声リレーの失敗や対応外コーデックなど)。ログと同じ文言。
-  List<String> get warnings => List.unmodifiable(_warnings);
-
-  /// リレーのローカルトラック用ソース ID (リレーができるまで null)。
   @override
   String? get relaySourceId => _relay?.sourceId;
 
@@ -623,66 +206,35 @@ class WhipSession implements WhipObservableSession {
   @override
   Future<void> get done => _done.future;
 
-  /// ネゴシエーション: オファー設定 -> 受信側の優先順位 -> アンサー。
   Future<void> _negotiate(String offerSdp) async {
-    if (offerMedia.isEmpty) {
-      throw WhipSdpException('SDP にメディア記述がありません');
-    }
-    final video = offerMedia
-        .where((m) => m.kind == 'video' && m.active)
-        .toList();
-    final audio = offerMedia
-        .where((m) => m.kind == 'audio' && m.active)
-        .toList();
-    if (video.isEmpty) {
-      throw WhipSdpException('SDP に映像のメディアがありません');
-    }
-    final codec = pickWhipVideoCodec(video);
-    if (codec == null) {
-      throw WhipUnsupportedVideoCodecException(_offeredCodecNames(video));
-    }
-    videoCodec = codec;
-    audioOpus = whipOfferHasOpus(audio);
-    if (audio.isNotEmpty && !audioOpus) {
-      _addWarning(
-        '音声コーデックが対応していません '
-        '(${_offeredCodecNames(audio).join(', ')})。音声なしで続けます',
+    if (_offer.unsupportedAudioCodecs.isNotEmpty) {
+      log('voice').warning(
+        'WHIP: 音声コーデックが対応していません '
+        '(${_offer.unsupportedAudioCodecs.join(', ')})。音声なしで続けます',
       );
     }
 
-    // setRemoteOffer を設定する前にトラックハンドラを登録する。
-    // setRemoteDescription の完了前に onTrack が届くことがあるため。
-    peer.onTrack = _handleTrack;
-    await peer.setRemoteOffer(offerSdp);
-    _connectionSubscription = peer.connectionStates.listen(
+    // setRemoteDescription の完了前に onTrack が届くことがあるため先に登録する。
+    _peer.onTrack = _handleTrack;
+    await _peer.setRemoteOffer(offerSdp);
+    _connectionSubscription = _peer.connectionStates.listen(
       _handleConnectionState,
       onError: (Object e) {
         log('voice').fine('WHIP 接続状態の受信でエラー', e);
       },
     );
 
-    await peer.applyReceiveCodecPreferences(
-      offerMedia: offerMedia,
-      videoCodec: codec,
-      audioOpus: audioOpus,
+    await _peer.applyReceiveCodecPreferences(
+      offerMedia: _offer.media,
+      videoCodec: _videoCodec,
+      audioOpus: _offer.audioOpus,
     );
-    _answerSdp = await peer.createAnswer();
+    _answerSdp = await _peer.createAnswer();
     _setState(const WhipStateConnecting());
     log('voice').info(
-      'WHIP セッション ${peer.id}: ${codec.name.toUpperCase()} を受理しました'
-      '${audioOpus ? ' (音声 Opus 付き)' : ' (音声なし)'}',
+      'WHIP セッション ${_peer.id}: ${_videoCodec.name.toUpperCase()} を受理しました'
+      '${_offer.audioOpus ? ' (音声 Opus 付き)' : ' (音声なし)'}',
     );
-  }
-
-  List<String> _offeredCodecNames(List<WhipSdpMedia> media) {
-    final names = <String>{};
-    for (final m in media) {
-      for (final pt in m.payloadTypes) {
-        final name = m.codecName(pt);
-        if (name.isNotEmpty) names.add(name);
-      }
-    }
-    return names.toList();
   }
 
   void _handleTrack(RTCTrackEvent event) {
@@ -698,7 +250,7 @@ class WhipSession implements WhipObservableSession {
         _previewSource = WhipPreviewSource(trackId: trackId, stream: stream);
         _previewSourceController.add(_previewSource);
       }
-      if (!_videoTrackSeen && !_closed && _endedReason == null) {
+      if (!_videoTrackSeen) {
         _videoTrackSeen = true;
         unawaited(_startRelay());
       }
@@ -713,7 +265,6 @@ class WhipSession implements WhipObservableSession {
       case WhipConnectionState.completed:
         _cancelDisconnectedTimer();
         if (_firstKeyFrame) {
-          // 接続完了。キーフレームが先に来ていればそのまま配信中へ進む。
           _applyStreaming(connectedNow: true);
         } else {
           _setState(const WhipStateConnected());
@@ -725,14 +276,14 @@ class WhipSession implements WhipObservableSession {
       case WhipConnectionState.connecting:
         break;
       case WhipConnectionState.disconnected:
-        // 再接続はしない (PoC)。復旧を待ち、一定時間戻らなければ終了する。
+        // 再接続は行わず、一定時間復旧しなければ終了する。
         _startDisconnectedTimer();
     }
   }
 
   void _startDisconnectedTimer() {
     if (_disconnectedTimer != null || _closed || _endedReason != null) return;
-    _disconnectedTimer = Timer(disconnectTimeout, () {
+    _disconnectedTimer = Timer(kWhipDisconnectedTimeout, () {
       _disconnectedTimer = null;
       if (_closed || _endedReason != null) return;
       _end(WhipEndReason.inactive);
@@ -755,7 +306,7 @@ class WhipSession implements WhipObservableSession {
     _inactivityUnchanged = Duration.zero;
     _lastInactivityFrames = null;
     _lastInactivityAudioPackets = null;
-    _inactivityTimer = Timer.periodic(inactivityPollInterval, (_) {
+    _inactivityTimer = Timer.periodic(kWhipInactivityPollInterval, (_) {
       unawaited(_pollInactivity());
     });
   }
@@ -780,7 +331,7 @@ class WhipSession implements WhipObservableSession {
           _lastInactivityAudioPackets == null) {
         _lastInactivityFrames = frames;
         _lastInactivityAudioPackets = audioPackets;
-        _inactivityUnchanged = inactivityPollInterval;
+        _inactivityUnchanged = kWhipInactivityPollInterval;
       } else if (frames != _lastInactivityFrames ||
           audioPackets != _lastInactivityAudioPackets) {
         _lastInactivityFrames = frames;
@@ -788,9 +339,9 @@ class WhipSession implements WhipObservableSession {
         _inactivityUnchanged = Duration.zero;
         return;
       } else {
-        _inactivityUnchanged += inactivityPollInterval;
+        _inactivityUnchanged += kWhipInactivityPollInterval;
       }
-      if (_inactivityUnchanged >= inactivityTimeout) {
+      if (_inactivityUnchanged >= kWhipInactivityTimeout) {
         _end(WhipEndReason.inactive);
       }
     } on Object catch (e) {
@@ -800,7 +351,6 @@ class WhipSession implements WhipObservableSession {
     }
   }
 
-  /// トラックが届いたのでリレーを作る。
   Future<void> _startRelay() async {
     if (_closed || _endedReason != null) return;
     try {
@@ -808,35 +358,34 @@ class WhipSession implements WhipObservableSession {
     } on Object catch (e, s) {
       if (_closed || _endedReason != null) return;
       log('voice').warning('WHIP リレーの作成に失敗しました', e, s);
-      _end(WhipEndReason.setupFailed, error: e);
+      _end(WhipEndReason.setupFailed);
     }
   }
 
   Future<void> _createRelay() async {
     final video = _videoReceiver;
     if (video == null) return;
-    if (_endedReason != null || _closed) return;
-    // 音声リレーは作成時に受信側を固定するため、音声トラックを少し待つ。
-    if (audioGrace > Duration.zero) {
-      await Future<void>.delayed(audioGrace);
+    if (_audioGrace > Duration.zero) {
+      await Future<void>.delayed(_audioGrace);
     }
     if (_endedReason != null || _closed || _relay != null) return;
-    final audio = audioOpus ? _audioReceiver : null;
+    final audio = _offer.audioOpus ? _audioReceiver : null;
     var hasAudio = audio != null;
     WhipRelayHandle relay;
     try {
-      relay = await relayFactory(peer.relayPeerConnection, video, audio: audio);
+      relay = await _relayFactory(
+        _peer.relayPeerConnection,
+        video,
+        audio: audio,
+      );
     } on Object catch (e) {
       if (audio == null) rethrow;
       if (_endedReason != null || _closed) return;
-      // 音声付きで作れない場合は音声なしで作り直す (映像は止めない)。
       log('voice').warning('音声リレーの作成に失敗しました。映像だけで続けます', e);
-      relay = await relayFactory(peer.relayPeerConnection, video);
+      relay = await _relayFactory(_peer.relayPeerConnection, video);
       hasAudio = false;
-      _addWarning('音声リレーを作れませんでした。音声なしで共有します');
     }
     if (_endedReason != null || _closed || _relay != null) {
-      // 作成中にセッションが終わった (または既に別リレーがある)。
       await relay.dispose();
       return;
     }
@@ -848,7 +397,6 @@ class WhipSession implements WhipObservableSession {
         await relay.setPreviewEnabled(true);
       } on Object catch (e) {
         _previewEnabled = false;
-        _addWarning('プレビューの有効化に失敗しました');
         log('voice').warning('WHIP プレビューの有効化に失敗しました', e);
       }
     }
@@ -867,20 +415,19 @@ class WhipSession implements WhipObservableSession {
         if (reported != null &&
             reported.isNotEmpty &&
             WhipVideoCodec.fromName(reported) != WhipVideoCodec.h264) {
-          _addWarning('対応していない映像コーデックがリレーから報告されました ($reported)');
+          log('voice').warning('WHIP: 対応していない映像コーデックが報告されました ($reported)');
           _end(WhipEndReason.unsupportedVideoCodec);
           return;
         }
         _firstKeyFrame = true;
         if (event.codec != null) {
-          videoCodec = event.codec!;
+          _videoCodec = event.codec!;
         }
         _applyStreaming();
       case WhipRelayResolutionChanged():
         _width = event.width;
         _height = event.height;
-        if (_state is WhipStateStreaming) {
-          final current = _state as WhipStateStreaming;
+        if (_state case final WhipStateStreaming current) {
           _setState(current.copyWith(width: event.width, height: event.height));
         }
       case WhipRelayEnded():
@@ -888,18 +435,15 @@ class WhipSession implements WhipObservableSession {
     }
   }
 
-  /// 配信中へ進む (接続前に届いたキーフレームは、接続完了まで状態に出さない)。
   void _applyStreaming({bool connectedNow = false}) {
-    if (_endedReason != null) return;
-    if (!_firstKeyFrame) return;
+    if (_endedReason != null || !_firstKeyFrame) return;
     if (connectedNow || _rank(_state) >= _rank(const WhipStateConnected())) {
       _setState(
         WhipStateStreaming(
           width: _width,
           height: _height,
-          codec: videoCodec,
+          codec: _videoCodec,
           hasAudio: _audioRelay,
-          audioRelayEnabled: _audioRelay,
         ),
       );
       return;
@@ -926,32 +470,24 @@ class WhipSession implements WhipObservableSession {
     if (_endedReason != null) return;
     if (_rank(next) < _rank(_state)) return;
     if (next is WhipStateStreaming && _state is WhipStateStreaming) {
-      // 配信中の更新 (解像度など) は常に流す。
       _state = next;
       _emitState(next);
       return;
     }
     if (next == _state) return;
-    final wasStreaming = _state is WhipStateStreaming;
     _state = next;
-    if (next is WhipStateStreaming && !wasStreaming) {
+    if (next is WhipStateStreaming) {
       _startInactivityWatch();
     }
     _emitState(next);
   }
 
-  void _addWarning(String message) {
-    _warnings.add(message);
-    log('voice').warning('WHIP: $message');
-  }
-
-  void _end(WhipEndReason reason, {Object? error}) {
+  void _end(WhipEndReason reason) {
     if (_endedReason != null) return;
     _cancelTimers();
     _endedReason = reason;
-    _state = WhipStateEnded(reason, error: error);
+    _state = WhipStateEnded(reason);
     _emitState(_state);
-    // 状態ストリームは終了時に閉じる (tearDown でも冪等に閉じる)。
     unawaited(_closeStateController());
     log('voice').info('WHIP セッションを終了しました: ${reason.name}');
     unawaited(_tearDown());
@@ -968,13 +504,7 @@ class WhipSession implements WhipObservableSession {
   }
 
   @override
-  Future<void> close() {
-    final task = _closeTask;
-    if (task != null) return task;
-    final closeTask = _close();
-    _closeTask = closeTask;
-    return closeTask;
-  }
+  Future<void> close() => _closeTask ??= _close();
 
   Future<void> _close() async {
     _cancelTimers();
@@ -988,11 +518,10 @@ class WhipSession implements WhipObservableSession {
       await _tearDown();
     } finally {
       if (!_done.isCompleted) _done.complete();
-      await _closeStateController();
     }
   }
 
-  /// 破棄処理は _end() と close() から呼ばれるため単一実行にまとめる。
+  /// 破棄処理は `_end()` と `close()` から呼ばれるため単一実行にまとめる。
   Future<void> _tearDown() => _tearDownTask ??= _tearDownNow();
 
   Future<void> _tearDownNow() async {
@@ -1015,9 +544,9 @@ class WhipSession implements WhipObservableSession {
           log('voice').fine('WHIP リレーの破棄に失敗しました', e);
         }
       }
-      peer.onTrack = null;
+      _peer.onTrack = null;
       try {
-        await peer.dispose();
+        await _peer.dispose();
       } on Object catch (e) {
         log('voice').fine('WHIP ピア接続の破棄に失敗しました', e);
       }
@@ -1051,7 +580,6 @@ class WhipSession implements WhipObservableSession {
     }
   }
 
-  /// リレーの統計 (リレーが出来るまで null)。
   @override
   Future<WhipRelayStats?> stats() async {
     final relay = _relay;
@@ -1059,7 +587,6 @@ class WhipSession implements WhipObservableSession {
     return relay.stats();
   }
 
-  /// 送信側 (OBS) にキーフレームを求める。
   @override
   Future<void> requestKeyFrame() async {
     final relay = _relay;
@@ -1070,41 +597,20 @@ class WhipSession implements WhipObservableSession {
 
 /// セッションの作成口。
 ///
-/// オファーの事前検査 (H.264 が有るか) も行うため、対応外コーデックの
-/// オファーはセッションを作らずに 406 で拒否できる。
+/// オファーの事前検査 (H.264 の有無) をネイティブピア生成前に 1 回だけ行い、
+/// 対応外オファーはピアを作らずに 406 で拒否する。
 class WhipSessionFactoryImpl implements WhipSessionFactory {
-  WhipSessionFactoryImpl({WhipRelayFactory? relayFactory})
-    : _relayFactory = relayFactory ?? _defaultRelayFactory;
-
-  final WhipRelayFactory _relayFactory;
-
-  static Future<WhipRelayHandle> _defaultRelayFactory(
-    RTCPeerConnection pc,
-    RTCRtpReceiver video, {
-    RTCRtpReceiver? audio,
-  }) => WhipWebRtcRelay.create(pc, video, audio: audio);
+  const WhipSessionFactoryImpl();
 
   @override
   Future<WhipSession> create(String offerSdp) async {
-    // 事前検査: ここでの判断は HTTP のステータス (406) にできる。
-    final media = parseWhipSdpMedia(offerSdp);
-    if (media.isEmpty) {
-      throw WhipSdpException('SDP にメディア記述がありません');
-    }
-    final video = media.where((m) => m.kind == 'video' && m.active).toList();
-    if (video.isEmpty) {
-      throw WhipSdpException('SDP に映像のメディアがありません');
-    }
-    if (pickWhipVideoCodec(video) == null) {
-      throw WhipUnsupportedVideoCodecException(
-        video.expand((m) => m.codecs.values).toSet().toList(),
-      );
-    }
+    final validated = validateWhipOffer(offerSdp);
     final peer = await WhipWebRtcPeer.create();
     return WhipSession.create(
       peer: peer,
-      relayFactory: _relayFactory,
+      relayFactory: WhipWebRtcRelay.create,
       offerSdp: offerSdp,
+      validatedOffer: validated,
     );
   }
 }

@@ -5,6 +5,7 @@ import 'audio_backend.dart';
 import 'rtc/livekit_token.dart';
 import 'rtc/transport_discovery.dart';
 import 'whip/whip_models.dart';
+import 'whip/whip_sdp.dart';
 import 'whip/whip_server.dart';
 
 /// ログイン情報（userID / deviceID / homeserver）が揃っておらず通話を開始できない。
@@ -67,12 +68,6 @@ enum VoiceScreenShareErrorCode {
 
   /// 映像トラックの publish に失敗した。
   publishFailed,
-
-  /// サーバーが H.264 の配信を許可しておらず、パススルーできなかった。
-  codecUnsupported,
-
-  /// OBS（WHIP 送信側）の配信が終わった。
-  peerDisconnected,
 }
 
 /// 画面共有まわりの例外（通話自体は切断しない）。
@@ -141,10 +136,6 @@ String formatVoiceError(Object error, AppLocalizations l10n) {
         l10n.voiceErrorScreenShareUnavailable,
       VoiceScreenShareErrorCode.publishFailed =>
         l10n.voiceErrorScreenSharePublishFailed,
-      VoiceScreenShareErrorCode.codecUnsupported =>
-        l10n.voiceErrorScreenShareCodecUnsupported,
-      VoiceScreenShareErrorCode.peerDisconnected =>
-        l10n.voiceErrorScreenSharePeerDisconnected,
     };
   }
   if (error is WhipEndReason) {
@@ -154,8 +145,6 @@ String formatVoiceError(Object error, AppLocalizations l10n) {
       WhipEndReason.connectionFailed => l10n.voiceWhipEndedConnectionFailed,
       WhipEndReason.unsupportedVideoCodec =>
         l10n.voiceErrorScreenShareCodecUnsupported,
-      WhipEndReason.unsupportedAudioCodec ||
-      WhipEndReason.audioRelayFailed => l10n.voiceWhipEndedAudioFailed,
       WhipEndReason.inactive => l10n.voiceWhipEndedInactive,
       WhipEndReason.setupFailed => l10n.voiceWhipEndedSetupFailed,
     };

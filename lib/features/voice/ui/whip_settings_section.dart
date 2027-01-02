@@ -9,12 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/l10n.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets/mv_card.dart';
-import '../voice_error_format.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
 import 'voice_settings_widgets.dart';
+import 'whip_ui_widgets.dart';
 
 /// コピーした WHIP トークンをクリップボードから自動で消すまでの時間。
+@visibleForTesting
 const Duration kWhipTokenClipboardClearDelay = Duration(seconds: 30);
 
 /// OBS (WHIP) 入力の設定節。
@@ -46,9 +47,6 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
   String? _copiedToken;
 
   /// 保存済み設定の到着・変更に合わせてポート欄を同期する。
-  ///
-  /// 未編集の入力欄が既定値のまま残り、保存済みの非既定ポートを
-  /// 上書きしてしまわないようにする。
   TextEditingController _portControllerFor(int port) {
     final controller = _portController ??= TextEditingController(text: '$port');
     if (_syncedPort != port) {
@@ -72,35 +70,28 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
     super.dispose();
   }
 
-  Future<void> _copyText(String text, String copiedMessage) async {
+  Future<void> _copyToClipboard(
+    String value,
+    String copiedMessage, {
+    bool autoClearToken = false,
+  }) async {
     try {
-      await Clipboard.setData(ClipboardData(text: text));
+      await Clipboard.setData(ClipboardData(text: value));
     } on Object {
       // クリップボードが使えない環境では何もしない。
       return;
+    }
+    if (autoClearToken) {
+      _clipboardClearTimer?.cancel();
+      _copiedToken = value;
+      _clipboardClearTimer = Timer(kWhipTokenClipboardClearDelay, () {
+        _clipboardClearTimer = null;
+        unawaited(_clearCopiedToken());
+      });
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(copiedMessage)));
-  }
-
-  Future<void> _copyToken(String token) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: token));
-    } on Object {
-      // クリップボードが使えない環境では何もしない。
-      return;
-    }
-    _clipboardClearTimer?.cancel();
-    _copiedToken = token;
-    _clipboardClearTimer = Timer(kWhipTokenClipboardClearDelay, () {
-      _clipboardClearTimer = null;
-      unawaited(_clearCopiedToken());
-    });
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.voiceWhipTokenCopied)));
   }
 
   Future<void> _clearCopiedToken() async {
@@ -128,10 +119,9 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
     final colors = context.appColors;
     final text = context.appText;
     final config = ref.watch(whipConfigProvider).value;
-    final runtime = ref.watch(whipRuntimeProvider);
-    final server = runtime.server;
+    final server = ref.watch(whipRuntimeProvider).server;
     final port = config?.port ?? kDefaultWhipPort;
-    final url = whipUrl(server is WhipServerListening ? server.port : port);
+    final url = resolvedWhipUrl(server, config);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,8 +169,9 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
                   IconButton(
                     icon: const Icon(Icons.copy, size: 16),
                     tooltip: l10n.voiceWhipUrlCopyTooltip,
-                    onPressed: () =>
-                        unawaited(_copyText(url, l10n.voiceWhipUrlCopied)),
+                    onPressed: () => unawaited(
+                      _copyToClipboard(url, l10n.voiceWhipUrlCopied),
+                    ),
                   ),
                 ],
               ),
@@ -222,10 +213,16 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
                   IconButton(
                     key: const Key('screenShareSettings.whipCopyToken'),
                     icon: const Icon(Icons.copy, size: 16),
-                    tooltip: l10n.e2eeRecoveryKeyCopy,
+                    tooltip: l10n.voiceWhipTokenCopyTooltip,
                     onPressed: config == null
                         ? null
-                        : () => unawaited(_copyToken(config.token)),
+                        : () => unawaited(
+                            _copyToClipboard(
+                              config.token,
+                              l10n.voiceWhipTokenCopied,
+                              autoClearToken: true,
+                            ),
+                          ),
                   ),
                   IconButton(
                     key: const Key('screenShareSettings.whipRegenerateToken'),
@@ -240,10 +237,7 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
                   ),
                 ],
               ),
-              Text(
-                l10n.voiceWhipTokenRegenerateNote,
-                style: TextStyle(fontSize: 11, color: colors.textMuted),
-              ),
+              Text(l10n.voiceWhipTokenRegenerateNote, style: text.dim),
               const SizedBox(height: 10),
               Text(l10n.voiceWhipPortTitle, style: text.dim),
               const SizedBox(height: 4),
@@ -268,14 +262,7 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
               ),
               const SizedBox(height: 8),
               Text(
-                switch (server) {
-                  WhipServerListening() => l10n.voiceWhipListening(server.port),
-                  WhipServerStartFailed(:final error) => formatVoiceError(
-                    error,
-                    l10n,
-                  ),
-                  WhipServerStopped() => l10n.voiceWhipNotListening,
-                },
+                formatWhipServerState(server, l10n),
                 key: const Key('screenShareSettings.whipServerState'),
                 style: TextStyle(
                   fontSize: 11.5,
@@ -297,10 +284,7 @@ class _WhipSettingsSectionState extends ConsumerState<WhipSettingsSection> {
             children: [
               Text(l10n.voiceWhipRecommendedTitle, style: text.dim),
               const SizedBox(height: 4),
-              Text(
-                l10n.voiceWhipRecommendedBody,
-                style: TextStyle(fontSize: 11, color: colors.textMuted),
-              ),
+              Text(l10n.voiceWhipRecommendedBody, style: text.dim),
             ],
           ),
         ),

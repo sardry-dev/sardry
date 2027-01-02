@@ -28,7 +28,7 @@ lk.VideoViewMirrorMode resolveVideoMirrorMode(VoiceVideoStream stream) =>
 ///
 /// [loadingColor] は購読完了前に表示するローディングスピナーの色。
 /// null の場合はテーマの `context.appColors.textSoft` を使う。
-Widget buildLivekitVideo(
+Widget _buildLivekitVideo(
   BuildContext context,
   VoiceController controller,
   VoiceVideoStream stream, {
@@ -70,10 +70,11 @@ Widget buildStreamVideo(
 }) {
   if (stream.isLocal &&
       stream.source == VoiceVideoSource.screenShare &&
+      ref.watch(whipInputSupportedProvider).value == true &&
       ref.watch(whipRuntimeProvider).shareActive) {
     return WhipPreviewView(key: ValueKey('whipPreview:${stream.streamId}'));
   }
-  return buildLivekitVideo(
+  return _buildLivekitVideo(
     context,
     controller,
     stream,

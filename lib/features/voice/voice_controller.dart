@@ -1403,11 +1403,6 @@ class VoiceController {
     String? sourceName,
   }) => _screenShare.startWhip(source: source, sourceName: sourceName);
 
-  /// 共有中の WHIP 配信の、配信側 (LiveKit 送信) 統計の最新スナップショット。
-  ///
-  /// WHIP 共有中・検査完了前は null。
-  WhipSendStats? get whipSendStats => _screenShare.whipSendStats;
-
   /// 共有中の WHIP 配信の統計を現在値へ更新し、その結果を返す。
   Future<WhipSendStats?> refreshWhipSendStats() =>
       _screenShare.refreshSendStats();

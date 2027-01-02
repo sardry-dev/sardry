@@ -8,6 +8,7 @@ import 'package:sardry/features/voice/rtc/livekit_token.dart';
 import 'package:sardry/features/voice/rtc/transport_discovery.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
 import 'package:sardry/features/voice/whip/whip_models.dart';
+import 'package:sardry/features/voice/whip/whip_sdp.dart';
 import 'package:sardry/features/voice/whip/whip_server.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 
@@ -109,14 +110,6 @@ void main() {
       format(VoiceScreenShareErrorCode.publishFailed),
       l10n.voiceErrorScreenSharePublishFailed,
     );
-    expect(
-      format(VoiceScreenShareErrorCode.codecUnsupported),
-      l10n.voiceErrorScreenShareCodecUnsupported,
-    );
-    expect(
-      format(VoiceScreenShareErrorCode.peerDisconnected),
-      l10n.voiceErrorScreenSharePeerDisconnected,
-    );
   });
 
   test('WHIP の終了理由とポート競合を文言へ変換する', () {
@@ -137,14 +130,6 @@ void main() {
       l10n.voiceErrorScreenShareCodecUnsupported,
     );
     expect(
-      formatVoiceError(WhipEndReason.unsupportedAudioCodec, l10n),
-      l10n.voiceWhipEndedAudioFailed,
-    );
-    expect(
-      formatVoiceError(WhipEndReason.audioRelayFailed, l10n),
-      l10n.voiceWhipEndedAudioFailed,
-    );
-    expect(
       formatVoiceError(WhipEndReason.inactive, l10n),
       l10n.voiceWhipEndedInactive,
     );
@@ -153,7 +138,7 @@ void main() {
       l10n.voiceWhipEndedSetupFailed,
     );
     expect(
-      formatVoiceError(WhipUnsupportedVideoCodecException(const ['av1']), l10n),
+      formatVoiceError(WhipUnsupportedVideoCodecException(), l10n),
       l10n.voiceErrorScreenShareCodecUnsupported,
     );
     expect(

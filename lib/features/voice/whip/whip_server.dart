@@ -10,25 +10,17 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show PlatformException;
-
 import '../../../core/logging.dart';
 import 'whip_models.dart';
+import 'whip_sdp.dart';
 
 /// リクエストボディの上限 (64 KiB)。SDP オファーはこれを越えない。
 const int kWhipMaxBodyBytes = 64 * 1024;
 
-/// ボディを読み切るまでのタイムアウト。
-const Duration kWhipBodyTimeout = Duration(seconds: 5);
-
-/// セッション作成 (SDP ネゴシエーション) のタイムアウト。
-const Duration kWhipSessionCreateTimeout = Duration(seconds: 10);
-
-/// 接続のアイドル (リクエスト待ち) タイムアウト。
-const Duration kWhipRequestTimeout = Duration(seconds: 15);
-
-/// 同時に処理する HTTP リクエストの上限。
-const int kWhipMaxConcurrentRequests = 16;
+const Duration _kWhipBodyTimeout = Duration(seconds: 5);
+const Duration _kWhipSessionCreateTimeout = Duration(seconds: 10);
+const Duration _kWhipRequestTimeout = Duration(seconds: 15);
+const int _kWhipMaxConcurrentRequests = 16;
 
 /// セッションの作成を担う口。実装は flutter-webrtc のピア接続と
 /// エンコード済みリレーを使う。
@@ -68,10 +60,9 @@ class WhipServer {
   WhipServer({
     required this.config,
     required this.sessionFactory,
-    this.bodyTimeout = kWhipBodyTimeout,
-    this.sessionCreateTimeout = kWhipSessionCreateTimeout,
-    this.requestTimeout = kWhipRequestTimeout,
-    this.maxConcurrentRequests = kWhipMaxConcurrentRequests,
+    this.bodyTimeout = _kWhipBodyTimeout,
+    this.sessionCreateTimeout = _kWhipSessionCreateTimeout,
+    this.maxConcurrentRequests = _kWhipMaxConcurrentRequests,
     this.onSessionAccepted,
   });
 
@@ -86,9 +77,6 @@ class WhipServer {
 
   /// セッション作成のタイムアウト。
   final Duration sessionCreateTimeout;
-
-  /// 接続のアイドル (リクエスト待ち) タイムアウト。
-  final Duration requestTimeout;
 
   /// 同時に処理するリクエスト数の上限。
   final int maxConcurrentRequests;
@@ -175,7 +163,7 @@ class WhipServer {
       }
       return;
     }
-    server.idleTimeout = requestTimeout;
+    server.idleTimeout = _kWhipRequestTimeout;
     _server = server;
     log('voice').info('WHIP サーバーを 127.0.0.1:${server.port} で開始しました');
     unawaited(_accept(server));
@@ -301,9 +289,7 @@ class WhipServer {
           return;
         }
         status = HttpStatus.ok;
-        response.headers
-          ..set(HttpHeaders.allowHeader, _allowedMethods(false))
-          ..set('Accept-Post', 'application/sdp');
+        response.headers.set(HttpHeaders.allowHeader, _allowedMethods(false));
         return;
       }
       switch (method) {
@@ -414,12 +400,6 @@ class WhipServer {
       } on WhipUnsupportedVideoCodecException {
         // H.264 が無いオファー (OBS のエンコーダー設定ミス)。
         return const _WhipPostResult(HttpStatus.notAcceptable);
-      } on WhipUnsupportedAudioCodecException {
-        return const _WhipPostResult(HttpStatus.notAcceptable);
-      } on FormatException {
-        return const _WhipPostResult(HttpStatus.badRequest);
-      } on PlatformException {
-        return const _WhipPostResult(HttpStatus.badRequest);
       } on TimeoutException {
         // timeout は Future をキャンセルしない。遅れて解決したセッションは
         // 受理せず、確実に閉じる (ランタイムへも採用しない)。
@@ -431,7 +411,7 @@ class WhipServer {
         );
         return const _WhipPostResult(HttpStatus.gatewayTimeout);
       } on Object catch (e) {
-        // ネゴシエーション失敗 (プラグインの例外など) は 500 にしない。
+        // 不正 SDP やプラグインのネゴシエーション失敗は 400 にまとめる。
         // 例外文字列には SDP が含まれ得るため型だけを記録する。
         log('voice').fine('WHIP セッション作成に失敗しました (${e.runtimeType})');
         return const _WhipPostResult(HttpStatus.badRequest);
@@ -652,8 +632,8 @@ class WhipServer {
   /// エラーコードと文言の両方を見る。
   bool _isAddressInUse(SocketException e) {
     final code = e.osError?.errorCode ?? 0;
-    // Linux の EADDRINUSE と Windows の WSAEADDRINUSE。
-    if (code == 98 || code == 10048) return true;
+    // Linux の EADDRINUSE (WHIP は Linux x64 専用)。
+    if (code == 98) return true;
     final message = e.osError?.message ?? '';
     return message.contains('Address already in use') ||
         message.contains('shared flag');

@@ -22,6 +22,7 @@ import 'whip_models.dart';
 import 'whip_server.dart';
 import 'whip_session.dart';
 import 'whip_settings.dart';
+import 'whip_webrtc_bridge.dart' show WhipWebRtcRelay;
 import 'whip_webrtc_init.dart' show enableWhipNativeLogs;
 
 part 'whip_providers.freezed.dart';
@@ -40,14 +41,9 @@ final whipInputSupportedProvider = FutureProvider<bool>((ref) async {
   }
 });
 
-/// WHIP 設定の保存先 (テストでは override できる)。
-final whipSettingsStoreProvider = Provider<WhipSettingsStore>(
-  (_) => WhipSettingsStore(),
-);
-
 /// WHIP の設定 (ポートとトークン)。
 class WhipConfigNotifier extends AsyncNotifier<WhipConfig> {
-  WhipSettingsStore get _store => ref.read(whipSettingsStoreProvider);
+  final WhipSettingsStore _store = WhipSettingsStore();
 
   @override
   Future<WhipConfig> build() => _store.load();
@@ -72,7 +68,7 @@ final whipConfigProvider =
 
 /// OBS 入力のプレビューを表示するか (設定画面で切り替え、保存する)。
 class WhipPreviewSettingsNotifier extends AsyncNotifier<bool> {
-  WhipSettingsStore get _store => ref.read(whipSettingsStoreProvider);
+  final WhipSettingsStore _store = WhipSettingsStore();
 
   @override
   Future<bool> build() => _store.loadPreviewEnabled();
@@ -90,7 +86,7 @@ final whipPreviewEnabledProvider =
 
 /// セッションの作成口。テストではネイティブ不要の偽物に override する。
 final whipSessionFactoryProvider = Provider<WhipSessionFactory>(
-  (_) => WhipSessionFactoryImpl(),
+  (_) => const WhipSessionFactoryImpl(),
 );
 
 /// WHIP の URL (`http://127.0.0.1:<port>/whip`)。
@@ -135,7 +131,10 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   WhipServer? _server;
   WhipConfig? _serverConfig;
   WhipObservableSession? _session;
+  // `_tearDownSessionNow` / `_adoptSessionNow` でローカル変数へ退避してから確実に cancel する。
+  // ignore: cancel_subscriptions
   StreamSubscription<WhipState>? _sessionStateSub;
+  // ignore: cancel_subscriptions
   StreamSubscription<WhipPreviewSource?>? _previewSourceSub;
 
   /// WHIP タブが開かれているか。
@@ -297,7 +296,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   }
 
   /// 現在共有できるソース (リレーができていて配信中のセッション)。
-  WhipScreenShareSource? get shareSource {
+  WhipScreenShareSource? get _shareSource {
     final session = _session;
     if (session == null || session.relaySourceId == null) return null;
     return _WhipShareHandle(session);
@@ -339,7 +338,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
       _enqueue(() async {
         if (!_alive) return;
         _handoff = false;
-        final handle = shareSource;
+        final handle = _shareSource;
         if (handle == null || _shareActive) {
           await _syncNow();
           return;
@@ -420,9 +419,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     if (config == null) return;
     final server = WhipServer(
       config: config,
-      sessionFactory: _RuntimeSessionFactory(
-        ref.read(whipSessionFactoryProvider),
-      ),
+      sessionFactory: ref.read(whipSessionFactoryProvider),
       onSessionAccepted: (session) async {
         if (session is WhipObservableSession) {
           return _adoptSession(session);
@@ -502,10 +499,6 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
         await _closeSessionQuietly(session);
         return false;
       }
-    }
-    if (!_alive) {
-      await _closeSessionQuietly(session);
-      return false;
     }
     // 明示設定時のみネイティブログを有効にする。LiveKit が WebRTC を
     // 初期化した後のセッション採用時に呼ぶので、初期化オプションを壊さない。
@@ -631,16 +624,6 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
       await _closeSessionQuietly(session);
     }
   }
-}
-
-/// 作られたセッションをランタイムへ引き渡すセッションファクトリ。
-class _RuntimeSessionFactory implements WhipSessionFactory {
-  _RuntimeSessionFactory(this._impl);
-
-  final WhipSessionFactory _impl;
-
-  @override
-  Future<WhipServerSession> create(String offerSdp) => _impl.create(offerSdp);
 }
 
 /// セッションを共有ソースとして公開する薄いアダプタ。

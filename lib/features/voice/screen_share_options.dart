@@ -217,27 +217,22 @@ lk.VideoPublishOptions buildScreenSharePublishOptions(
   BroadcastSettings settings, {
   WhipVideoCodec? codec,
 }) {
-  if (codec != null) {
-    return lk.VideoPublishOptions(
-      simulcast: false,
-      videoCodec: codec.name,
-      backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
-      screenShareEncoding: const lk.VideoEncoding(
-        maxBitrate: kWhipPassthroughMaxBitrate,
-        maxFramerate: kWhipPassthroughMaxFramerate,
-      ),
-      degradationPreference: lk.DegradationPreference.maintainResolution,
-    );
-  }
+  final isWhip = codec != null;
   return lk.VideoPublishOptions(
     simulcast: false,
-    videoCodec: settings.screenShareCodec.name,
+    videoCodec: isWhip ? codec.name : settings.screenShareCodec.name,
     backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
-    screenShareEncoding: lk.VideoEncoding(
-      maxBitrate:
-          clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) * 1000,
-      maxFramerate: clampScreenShareFps(settings.screenShareFps),
-    ),
+    screenShareEncoding: isWhip
+        ? const lk.VideoEncoding(
+            maxBitrate: kWhipPassthroughMaxBitrate,
+            maxFramerate: kWhipPassthroughMaxFramerate,
+          )
+        : lk.VideoEncoding(
+            maxBitrate:
+                clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) *
+                1000,
+            maxFramerate: clampScreenShareFps(settings.screenShareFps),
+          ),
     degradationPreference: lk.DegradationPreference.maintainResolution,
   );
 }

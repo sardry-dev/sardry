@@ -3923,12 +3923,6 @@ abstract class AppLocalizations {
   /// **'OBS との接続が切れました'**
   String get voiceWhipEndedConnectionFailed;
 
-  /// No description provided for @voiceWhipEndedAudioFailed.
-  ///
-  /// In ja, this message translates to:
-  /// **'OBS の音声を中継できませんでした。音声なしで共有します'**
-  String get voiceWhipEndedAudioFailed;
-
   /// No description provided for @voiceWhipEndedSetupFailed.
   ///
   /// In ja, this message translates to:
@@ -3982,6 +3976,12 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'ベアラートークン'**
   String get voiceWhipTokenTitle;
+
+  /// No description provided for @voiceWhipTokenCopyTooltip.
+  ///
+  /// In ja, this message translates to:
+  /// **'トークンをコピー'**
+  String get voiceWhipTokenCopyTooltip;
 
   /// No description provided for @voiceWhipTokenRegenerate.
   ///
