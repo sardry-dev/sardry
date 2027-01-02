@@ -51,6 +51,7 @@ class VoiceSubscriberSfuManager {
       String identity,
       lk.RemoteAudioTrack track, {
       required lk.TrackSource source,
+      required String trackName,
     })
     applyRemoteAudio,
     required void Function(lk.RemoteTrackPublication pub) forgetPendingSid,
@@ -103,6 +104,7 @@ class VoiceSubscriberSfuManager {
     String identity,
     lk.RemoteAudioTrack track, {
     required lk.TrackSource source,
+    required String trackName,
   })
   _applyRemoteAudio;
   final void Function(lk.RemoteTrackPublication pub) _forgetPendingSid;
@@ -367,7 +369,12 @@ class VoiceSubscriberSfuManager {
           if (gen != _generation() || sub.disposed) return;
           final t = pub.track;
           if (t != null) {
-            await _applyRemoteAudio(p.identity, t, source: pub.source);
+            await _applyRemoteAudio(
+              p.identity,
+              t,
+              source: pub.source,
+              trackName: pub.name,
+            );
           }
         }
       }
@@ -493,6 +500,7 @@ class VoiceSubscriberSfuManager {
               participant.identity,
               track,
               source: publication.source,
+              trackName: publication.name,
             ),
           );
         } else if (track is lk.RemoteVideoTrack) {

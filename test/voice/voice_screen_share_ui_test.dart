@@ -204,6 +204,7 @@ void main() {
           () => _FixedBroadcastSettingsNotifier(const BroadcastSettings()),
         ),
         voiceCameraUiSupportedProvider.overrideWithValue(cameraUiSupported),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(
           screenShareUiSupported,
         ),
@@ -313,6 +314,7 @@ void main() {
         ),
         // このファイルは画面共有のテストなので、カメラ節は明示的に無効にする。
         voiceCameraUiSupportedProvider.overrideWithValue(false),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(
           screenShareUiSupported,
         ),

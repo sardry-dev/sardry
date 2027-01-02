@@ -1429,9 +1429,59 @@
   "voiceCameraQualityApplyNote": "回線に応じて自動切替されます。解像度の変更は次回のカメラ開始時から反映されます。",
   "voiceCameraQualityApplyNoteWifiOnly": "解像度の変更は次回のカメラ開始時から反映されます。",
   "voiceCameraBackgroundNote": "バックグラウンド時はカメラを自動停止します。",
+  "voiceCameraResolution1440": "1440p",
+  "voiceCameraFpsTitle": "フレームレート",
+  "voiceCameraFpsValue": "{value} fps",
+  "@voiceCameraFpsValue": {
+    "description": "デスクトップカメラのフレームレートの現在値",
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceCameraVideoBitrateTitle": "映像ビットレート",
+  "voiceCameraBitrateAutoAction": "おまかせ",
+  "voiceCameraBitrateAutoTooltip": "解像度・フレームレート・コーデックに合わせた推奨値（{value} kbps）に設定します",
+  "@voiceCameraBitrateAutoTooltip": {
+    "description": "デスクトップカメラのビットレートおまかせボタンのツールチップ",
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceCameraCodecTitle": "映像コーデック",
+  "voiceCameraCodecNote": "CPU エンコード（VP9: 高画質 / H.264: 互換性重視）",
+  "voiceCameraAudioBitrateTitle": "配信音声ビットレート（ステレオ / kbps）",
+  "voiceCameraDefaultAudioBitrateTitle": "配信音声ビットレート（ステレオ・既定 256 kbps）",
+  "voiceCameraAudioBitrateNote": "通話マイクとは別の音声トラックとして送信（配信中もビットレート変更を即時反映）",
+  "voiceCameraAudioBitratePickerNote": "既定 256 kbps（音声「なし」選択時は無効化）",
+  "voiceCameraDeviceTitle": "映像デバイス",
+  "voiceCameraDefaultDeviceTitle": "既定の映像デバイス",
+  "voiceCameraAudioDeviceTitle": "配信音声デバイス（任意）",
+  "voiceCameraDefaultAudioDeviceTitle": "既定の配信音声デバイス",
+  "voiceCameraAudioDeviceNone": "なし（映像のみ）",
+  "voiceCameraAudioDeviceNote": "通話マイクとは別に、カメラ配信専用のステレオ音声として送信します",
+  "voiceCameraDeviceReload": "デバイスを再読み込み",
+  "voiceCameraPickerTitle": "カメラ配信を開始",
+  "voiceCameraPickerEmpty": "利用可能な映像デバイスが見つかりません",
+  "voiceCameraPickerRetry": "再試行",
+  "voiceCameraPickerStartAction": "配信を開始",
+  "voiceCameraApplyNote": "映像／音声ビットレート・引き下げ FPS は配信中も即時反映されます。デバイス・解像度・音声デバイス・コーデックは次回の配信開始時に反映されます。",
+  "voiceCameraStopWithDevice": "カメラをオフ（{device}）",
+  "@voiceCameraStopWithDevice": {
+    "description": "配信中のデバイス名を含むカメラ停止ボタンのツールチップ",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "voiceErrorCameraDisabled": "設定でカメラが無効になっています",
   "voiceErrorCameraPermissionDenied": "カメラの権限が許可されていません",
   "voiceErrorCameraUnavailable": "利用可能なカメラが見つかりません",
+  "voiceErrorCameraAudioUnavailable": "配信音声デバイスを開けません",
   "voiceErrorCameraPublishFailed": "カメラ配信の開始に失敗しました",
   "voiceErrorCameraSwitchFailed": "カメラの切り替えに失敗しました",
   "voiceErrorScreenShareCancelled": "画面共有がキャンセルされました",

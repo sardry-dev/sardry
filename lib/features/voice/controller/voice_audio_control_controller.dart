@@ -12,6 +12,7 @@ import '../voice_models.dart';
 import 'voice_audio_preferences.dart';
 import 'voice_identity.dart' as voice_identity;
 import 'voice_mic_meter_controller.dart';
+import 'voice_track_utils.dart';
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
 // 代入には initializing formal を使わない。
@@ -133,7 +134,12 @@ class VoiceAudioControlController {
         for (final pub in p.audioTrackPublications) {
           final t = pub.track;
           if (t != null) {
-            await applyRemoteAudio(p.identity, t, source: pub.source);
+            await applyRemoteAudio(
+              p.identity,
+              t,
+              source: pub.source,
+              trackName: pub.name,
+            );
           }
         }
       }
@@ -181,7 +187,13 @@ class VoiceAudioControlController {
         for (final p in r.remoteParticipants.values) {
           if (_keyForIdentity(p.identity) != key) continue;
           for (final pub in p.audioTrackPublications) {
-            if (pub.source == lk.TrackSource.screenShareAudio) continue;
+            if (streamSourceForAudioPublication(
+                  source: pub.source,
+                  name: pub.name,
+                ) !=
+                null) {
+              continue;
+            }
             final t = pub.track;
             if (t == null) continue;
             try {
@@ -232,7 +244,13 @@ class VoiceAudioControlController {
         }
         final v = _audioPreferences.participantVolume(participantKey);
         for (final pub in p.audioTrackPublications) {
-          if (pub.source == lk.TrackSource.screenShareAudio) continue;
+          if (streamSourceForAudioPublication(
+                source: pub.source,
+                name: pub.name,
+              ) !=
+              null) {
+            continue;
+          }
           final t = pub.track;
           if (t == null) continue;
           await applyRemoteMicAudioProcessing(
@@ -254,7 +272,13 @@ class VoiceAudioControlController {
         final v = _audioPreferences.participantVolume(participantKey);
         final nsEnabled = effectiveParticipantNoiseSuppression(userId);
         for (final pub in p.audioTrackPublications) {
-          if (pub.source == lk.TrackSource.screenShareAudio) continue;
+          if (streamSourceForAudioPublication(
+                source: pub.source,
+                name: pub.name,
+              ) !=
+              null) {
+            continue;
+          }
           final t = pub.track;
           if (t == null) continue;
           await applyRemoteMicAudioProcessing(
@@ -268,7 +292,7 @@ class VoiceAudioControlController {
   }
 
   /// メンバーシップより先にハッシュ化 ID の音声トラックを受信していた場合に
-  /// 個別音量・ノイズ除去（マイク）および配信音声ミュート（画面共有）を再適用する。
+  /// 個別音量・ノイズ除去（マイク）および配信音声ミュート（画面共有・カメラ）を再適用する。
   Future<void> reapplyRemoteAudioStates(
     int gen,
     List<RtcCallMembership> memberships,
@@ -288,8 +312,17 @@ class VoiceAudioControlController {
         for (final pub in p.audioTrackPublications) {
           final t = pub.track;
           if (t == null) continue;
-          if (pub.source == lk.TrackSource.screenShareAudio) {
-            await applyRemoteAudio(p.identity, t, source: pub.source);
+          if (streamSourceForAudioPublication(
+                source: pub.source,
+                name: pub.name,
+              ) !=
+              null) {
+            await applyRemoteAudio(
+              p.identity,
+              t,
+              source: pub.source,
+              trackName: pub.name,
+            );
             continue;
           }
           await applyRemoteMicAudioProcessing(
@@ -306,11 +339,16 @@ class VoiceAudioControlController {
     String identity,
     lk.RemoteAudioTrack track, {
     required lk.TrackSource source,
+    String trackName = '',
   }) async {
     try {
       final participantKey = _keyForIdentity(identity);
-      if (source == lk.TrackSource.screenShareAudio) {
-        final streamId = '$participantKey|${VoiceVideoSource.screenShare.name}';
+      final streamSource = streamSourceForAudioPublication(
+        source: source,
+        name: trackName,
+      );
+      if (streamSource != null) {
+        final streamId = '$participantKey|${streamSource.name}';
         if (_deafened ||
             !_watchedStreamIds().contains(streamId) ||
             _audioPreferences.isStreamAudioMuted(streamId)) {
@@ -389,7 +427,7 @@ class VoiceAudioControlController {
     }
   }
 
-  /// 配信（画面共有）の独立音声トラックのみをローカルミュート／解除する。
+  /// 配信（画面共有・カメラ）の独立音声トラックのみをローカルミュート／解除する。
   ///
   /// 配信者のマイク音声（`TrackSource.microphone`）には影響しない。
   Future<void> setStreamAudioMuted(String streamId, bool muted) async {
@@ -399,7 +437,7 @@ class VoiceAudioControlController {
     _rebuildParticipants();
   }
 
-  /// 配信（画面共有）の独立音声トラックの再生音量（0.0〜2.0、1.0 = 100%）を設定する。
+  /// 配信（画面共有・カメラ）の独立音声トラックの再生音量（0.0〜2.0、1.0 = 100%）を設定する。
   ///
   /// 配信者のマイク音声（`TrackSource.microphone`）には影響しない。
   Future<void> setStreamAudioVolume(String streamId, double volume) async {
@@ -419,20 +457,29 @@ class VoiceAudioControlController {
       _audioPreferences.restoreStreamAudioPreferences();
 
   Future<void> applyStreamAudioToRooms(String streamId) async {
-    final suffix = '|${VoiceVideoSource.screenShare.name}';
-    if (!streamId.endsWith(suffix)) return;
-    final participantKey = streamId.substring(
-      0,
-      streamId.length - suffix.length,
-    );
+    final parsed = parseStreamId(streamId);
+    if (parsed == null) return;
+    final participantKey = parsed.participantKey;
+    final targetSource = parsed.source;
     for (final r in _allLkRooms()) {
       for (final p in r.remoteParticipants.values) {
         if (_keyForIdentity(p.identity) != participantKey) continue;
         for (final pub in p.audioTrackPublications) {
-          if (pub.source != lk.TrackSource.screenShareAudio) continue;
+          if (streamSourceForAudioPublication(
+                source: pub.source,
+                name: pub.name,
+              ) !=
+              targetSource) {
+            continue;
+          }
           final t = pub.track;
           if (t != null) {
-            await applyRemoteAudio(p.identity, t, source: pub.source);
+            await applyRemoteAudio(
+              p.identity,
+              t,
+              source: pub.source,
+              trackName: pub.name,
+            );
           }
         }
       }

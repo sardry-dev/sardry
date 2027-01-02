@@ -57,10 +57,17 @@ class _FakeRemoteAudioTrack extends Fake implements lk.RemoteAudioTrack {
 
 class _FakeRemoteAudioPublication extends Fake
     implements lk.RemoteTrackPublication<lk.RemoteAudioTrack> {
-  _FakeRemoteAudioPublication({required this.source, required this.track});
+  _FakeRemoteAudioPublication({
+    required this.source,
+    required this.track,
+    this.name = '',
+  });
 
   @override
   final lk.TrackSource source;
+
+  @override
+  final String name;
 
   @override
   final lk.RemoteAudioTrack? track;
@@ -313,6 +320,7 @@ void main() {
       final directVolumes = <({String? trackId, double volume})>[];
       final directNs = <({String? trackId, bool enabled, double volume})>[];
       const streamId = '@bob:example.org|BBB|screenShare';
+      const cameraStreamId = '@bob:example.org|BBB|camera';
       final streamStore = _InMemoryStreamAudioSettingsStore();
       final nsStore = _InMemoryParticipantNoiseSuppressionStore();
       final roomMicTrack = _FakeRemoteAudioTrack(
@@ -321,17 +329,27 @@ void main() {
       final roomScreenTrack = _FakeRemoteAudioTrack(
         _FakeMediaStreamTrack('room-screen'),
       );
+      final roomCameraTrack = _FakeRemoteAudioTrack(
+        _FakeMediaStreamTrack('room-camera'),
+      );
       final fakeRoom = _FakeRoom({
         '@bob:example.org:BBB': _FakeRemoteParticipant(
           identity: '@bob:example.org:BBB',
           audioTrackPublications: [
             _FakeRemoteAudioPublication(
               source: lk.TrackSource.microphone,
+              name: 'microphone',
               track: roomMicTrack,
             ),
             _FakeRemoteAudioPublication(
               source: lk.TrackSource.screenShareAudio,
+              name: 'screen_share_audio',
               track: roomScreenTrack,
+            ),
+            _FakeRemoteAudioPublication(
+              source: lk.TrackSource.unknown,
+              name: 'camera_audio',
+              track: roomCameraTrack,
             ),
           ],
         ),
@@ -357,7 +375,7 @@ void main() {
         lkRoom: () => fakeRoom,
         micTrack: () => null,
         keyForIdentity: (id) => id.replaceFirst(':BBB', '|BBB'),
-        watchedStreamIds: () => const {streamId},
+        watchedStreamIds: () => const {streamId, cameraStreamId},
         generation: () => 0,
         applyOwnKeyIndex: () async {},
         syncTrackSubscriptions: () {},
@@ -375,7 +393,8 @@ void main() {
             },
       );
 
-      // setParticipantVolume はマイクのみにリニアゲインを適用し、配信音声へは影響しない。
+      // setParticipantVolume はマイクのみにリニアゲインを適用し、
+      // 画面共有音声・カメラ配信音声（camera_audio）へは影響しない。
       await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 0.5);
       await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 1.5);
       await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 0.0);
@@ -385,7 +404,7 @@ void main() {
         (trackId: 'room-mic', volume: 0.0),
       ]);
 
-      // ノイズ除去切替時も変換済みリニアゲインで再適用される。
+      // ノイズ除去切替時も変換済みリニアゲインで再適用され、camera_audio には掛からない。
       directVolumes.clear();
       directNs.clear();
       await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 0.5);
@@ -410,6 +429,29 @@ void main() {
       await prefs.flushStreamAudioSave();
       expect(directVolumes, [(trackId: 'room-screen', volume: 1.5)]);
       expect(streamStore.saved[streamId]?.volume, 1.5);
+
+      // setStreamAudioVolume / setStreamAudioMuted は $key|camera のみに効き、
+      // 画面共有音声・マイク音声には影響しない。
+      directVolumes.clear();
+      await audioControl.setStreamAudioVolume(cameraStreamId, 0.5);
+      await prefs.flushStreamAudioSave();
+      expect(directVolumes, [(trackId: 'room-camera', volume: 0.125)]);
+      expect(streamStore.saved[cameraStreamId]?.volume, 0.5);
+      expect(streamStore.saved[streamId]?.volume, 1.5);
+      expect(roomMicTrack.mediaStreamTrack.enabled, isTrue);
+      expect(roomScreenTrack.mediaStreamTrack.enabled, isTrue);
+
+      directVolumes.clear();
+      await audioControl.setStreamAudioMuted(cameraStreamId, true);
+      expect(directVolumes, [(trackId: 'room-camera', volume: 0.0)]);
+      expect(roomCameraTrack.mediaStreamTrack.enabled, isFalse);
+      expect(roomMicTrack.mediaStreamTrack.enabled, isTrue);
+      expect(roomScreenTrack.mediaStreamTrack.enabled, isTrue);
+
+      directVolumes.clear();
+      await audioControl.setStreamAudioMuted(cameraStreamId, false);
+      expect(directVolumes, [(trackId: 'room-camera', volume: 0.125)]);
+      expect(roomCameraTrack.mediaStreamTrack.enabled, isTrue);
       await prefs.flushParticipantNoiseSuppressionSave();
     });
   });

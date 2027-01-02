@@ -115,6 +115,9 @@ Future<void> _pumpShellPair(
           .overrideWithValue(const AsyncData([])),
       spaceHierarchyProvider.overrideWith((ref, id) async => const {}),
       spaceHierarchyCacheProvider.overrideWith(SpaceHierarchyCacheNotifier.new),
+      voiceCameraUiSupportedProvider.overrideWithValue(false),
+      voiceDesktopCameraUiProvider.overrideWithValue(false),
+      voiceScreenShareUiSupportedProvider.overrideWithValue(false),
     ],
   );
   addTearDown(container.dispose);

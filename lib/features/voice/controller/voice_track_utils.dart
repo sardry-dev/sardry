@@ -1,6 +1,58 @@
 // ローカルトラックと LiveKit ルームの解放ユーティリティ。
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:livekit_client/livekit_client.dart' as lk;
+
+import '../voice_models.dart';
+
+/// デスクトップカメラ配信の指定オーディオ入力トラックの LiveKit 上の名前。
+///
+/// `TrackSource.unknown` と組み合わせて、参加者マイク（`microphone`）・
+/// 画面共有音声（`screenShareAudio`）と衝突しない専用音声として識別する。
+const String kCameraAudioTrackName = 'camera_audio';
+
+/// 音声 publication が配信専用音声（画面共有音声・カメラ配信音声）なら
+/// 対応する [VoiceVideoSource] を返す。参加者マイク音声なら null。
+VoiceVideoSource? streamSourceForAudioPublication({
+  required lk.TrackSource source,
+  required String name,
+}) {
+  if (source == lk.TrackSource.screenShareAudio) {
+    return VoiceVideoSource.screenShare;
+  }
+  if (source == lk.TrackSource.unknown && name == kCameraAudioTrackName) {
+    return VoiceVideoSource.camera;
+  }
+  return null;
+}
+
+/// 配信 ID（`'$participantKey|${source.name}'`）から参加者キーと配信種別を取り出す。
+///
+/// 画面共有（`|screenShare`）とカメラ（`|camera`）の両方に対応する。
+/// 該当しない形式なら null。
+({String participantKey, VoiceVideoSource source})? parseStreamId(
+  String streamId,
+) {
+  final index = streamId.lastIndexOf('|');
+  if (index <= 0) return null;
+  final sourceName = streamId.substring(index + 1);
+  final source = switch (sourceName) {
+    'screenShare' => VoiceVideoSource.screenShare,
+    'camera' => VoiceVideoSource.camera,
+    _ => null,
+  };
+  if (source == null) return null;
+  return (participantKey: streamId.substring(0, index), source: source);
+}
+
+/// カメラ権限拒否とみなせる例外か。
+///
+/// flutter_webrtc の `getUserMedia` は `PlatformException` を握りつぶして
+/// `"Unable to getUserMedia: DOMException, NotAllowedError"` のような **String** を
+/// throw することがあるため、文字列表現も併せて判定する。
+bool isCameraPermissionDeniedError(Object error) => error is PlatformException
+    ? (error.message ?? '').contains('NotAllowedError')
+    : '$error'.contains('NotAllowedError');
 
 /// [track] を止めて解放する（ローカルカメラ・画面共有の共通処理）。
 Future<void> disposeLocalTrack(lk.LocalTrack? track) async {

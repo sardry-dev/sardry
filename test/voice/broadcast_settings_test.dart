@@ -5,6 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/controller/voice_capture.dart';
 import 'package:sardry/features/voice/screen_share_options.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 
@@ -947,5 +948,291 @@ void main() {
       expect(mobilePublish.videoCodec, 'vp8');
       expect(mobilePublish.backupVideoCodec.enabled, isTrue);
     });
+  });
+
+  group('BroadcastSettings デスクトップカメラ既定値とクランプ', () {
+    test('既定値とクランプ境界が一致する', () {
+      const s = BroadcastSettings();
+      expect(s.desktopCameraDeviceId, isNull);
+      expect(s.desktopCameraAudioDeviceId, isNull);
+      expect(s.desktopCameraResolution, CameraResolution.p1080);
+      expect(s.desktopCameraFps, kDefaultDesktopCameraFps);
+      expect(s.desktopCameraBitrateKbps, kDefaultDesktopCameraBitrateKbps);
+      expect(s.desktopCameraCodec, ScreenShareCodec.vp9);
+      expect(
+        s.desktopCameraAudioBitrateKbps,
+        kDefaultDesktopCameraAudioBitrateKbps,
+      );
+
+      expect(
+        clampMobileCameraResolution(CameraResolution.p1440),
+        CameraResolution.p1080,
+      );
+
+      expect(clampDesktopCameraFps(-1), 5);
+      expect(clampDesktopCameraFps(17), 5);
+      expect(clampDesktopCameraFps(18), 30);
+      expect(clampDesktopCameraFps(45), 30);
+      expect(clampDesktopCameraFps(46), 60);
+      expect(clampDesktopCameraFps(999), 60);
+
+      expect(clampDesktopCameraBitrateKbps(0), kMinDesktopCameraBitrateKbps);
+      expect(clampDesktopCameraBitrateKbps(3500), 3500);
+      expect(
+        clampDesktopCameraBitrateKbps(999999),
+        kMaxDesktopCameraBitrateKbps,
+      );
+
+      expect(clampDesktopCameraAudioBitrateKbps(0), 64);
+      expect(clampDesktopCameraAudioBitrateKbps(96), 64);
+      expect(clampDesktopCameraAudioBitrateKbps(97), 128);
+      expect(clampDesktopCameraAudioBitrateKbps(224), 192);
+      expect(clampDesktopCameraAudioBitrateKbps(225), 256);
+      expect(clampDesktopCameraAudioBitrateKbps(400), 320);
+    });
+
+    test('recommendedDesktopCameraBitrateKbps は係数・刻み丸め・クランプを適用する', () {
+      int recommended(
+        CameraResolution resolution,
+        int fps,
+        ScreenShareCodec codec,
+      ) => recommendedDesktopCameraBitrateKbps(
+        resolution: resolution,
+        fps: fps,
+        codec: codec,
+      );
+
+      expect(
+        recommended(CameraResolution.p1080, 30, ScreenShareCodec.h264),
+        5000,
+      );
+      expect(
+        recommended(CameraResolution.p1080, 30, ScreenShareCodec.vp9),
+        3500,
+      );
+      expect(
+        recommended(CameraResolution.p1440, 60, ScreenShareCodec.vp9),
+        8400,
+      );
+      expect(
+        recommended(CameraResolution.p1440, 60, ScreenShareCodec.h264),
+        12000,
+      );
+      expect(
+        recommended(CameraResolution.p720, 60, ScreenShareCodec.vp9),
+        2600,
+      );
+      expect(
+        recommended(CameraResolution.p480, 5, ScreenShareCodec.vp9),
+        kMinDesktopCameraBitrateKbps,
+      );
+      expect(
+        recommended(CameraResolution.p1440, 60, ScreenShareCodec.h264),
+        inInclusiveRange(
+          kMinDesktopCameraBitrateKbps,
+          kMaxDesktopCameraBitrateKbps,
+        ),
+      );
+      for (final r in kDesktopCameraResolutions) {
+        for (final fps in kDesktopCameraFpsOptions) {
+          for (final codec in ScreenShareCodec.values) {
+            final v = recommended(r, fps, codec);
+            expect(v % kDesktopCameraBitrateStepKbps, 0);
+            expect(
+              v,
+              inInclusiveRange(
+                kMinDesktopCameraBitrateKbps,
+                kMaxDesktopCameraBitrateKbps,
+              ),
+            );
+          }
+        }
+      }
+    });
+
+    test('デスクトップカメラ設定の JSON 往復・旧 JSON・型不正・null クリア', () {
+      const original = BroadcastSettings(
+        desktopCameraDeviceId: 'cam-obs',
+        desktopCameraAudioDeviceId: 'audio-cable',
+        desktopCameraResolution: CameraResolution.p1440,
+        desktopCameraFps: 60,
+        desktopCameraBitrateKbps: 8000,
+        desktopCameraCodec: ScreenShareCodec.h264,
+        desktopCameraAudioBitrateKbps: 320,
+      );
+      final json = original.toJson();
+      expect(json['desktopCameraDeviceId'], 'cam-obs');
+      expect(json['desktopCameraAudioDeviceId'], 'audio-cable');
+      expect(json['desktopCameraResolution'], 'p1440');
+      expect(json['desktopCameraFps'], 60);
+      expect(json['desktopCameraBitrateKbps'], 8000);
+      expect(json['desktopCameraCodec'], 'h264');
+      expect(json['desktopCameraAudioBitrateKbps'], 320);
+      expect(BroadcastSettings.fromJson(json), original);
+
+      // 旧 JSON（デスクトップカメラキーなし）は既定値で補完する。
+      final legacy = BroadcastSettings.fromJson(const {
+        'backCameraEnabled': true,
+      });
+      expect(legacy.desktopCameraDeviceId, isNull);
+      expect(legacy.desktopCameraAudioDeviceId, isNull);
+      expect(legacy.desktopCameraResolution, CameraResolution.p1080);
+      expect(legacy.desktopCameraFps, 30);
+      expect(legacy.desktopCameraBitrateKbps, 3000);
+      expect(legacy.desktopCameraCodec, ScreenShareCodec.vp9);
+      expect(legacy.desktopCameraAudioBitrateKbps, 256);
+
+      // 型不正・範囲外・未知の enum はフォールバック／クランプする。
+      final broken = BroadcastSettings.fromJson(const {
+        'desktopCameraDeviceId': 123,
+        'desktopCameraAudioDeviceId': '',
+        'desktopCameraResolution': 'unknown',
+        'desktopCameraFps': 999,
+        'desktopCameraBitrateKbps': 1,
+        'desktopCameraCodec': 'av1',
+        'desktopCameraAudioBitrateKbps': 999,
+      });
+      expect(broken.desktopCameraDeviceId, isNull);
+      expect(broken.desktopCameraAudioDeviceId, isNull);
+      expect(broken.desktopCameraResolution, CameraResolution.p1080);
+      expect(broken.desktopCameraFps, kMaxDesktopCameraFps);
+      expect(broken.desktopCameraBitrateKbps, kMinDesktopCameraBitrateKbps);
+      expect(broken.desktopCameraCodec, ScreenShareCodec.vp9);
+      expect(broken.desktopCameraAudioBitrateKbps, 320);
+
+      // copyWith で null クリア・空文字の null 正規化・範囲クランプができる。
+      final cleared = original.copyWith(
+        desktopCameraDeviceId: null,
+        desktopCameraAudioDeviceId: '',
+        desktopCameraFps: 1,
+        desktopCameraBitrateKbps: 999999,
+        desktopCameraAudioBitrateKbps: 1,
+      );
+      expect(cleared.desktopCameraDeviceId, isNull);
+      expect(cleared.desktopCameraAudioDeviceId, isNull);
+      expect(cleared.desktopCameraFps, kMinDesktopCameraFps);
+      expect(cleared.desktopCameraBitrateKbps, kMaxDesktopCameraBitrateKbps);
+      expect(cleared.desktopCameraAudioBitrateKbps, 64);
+
+      // 未指定のフィールドは保持される。
+      final kept = original.copyWith(desktopCameraFps: 30);
+      expect(kept.desktopCameraDeviceId, 'cam-obs');
+      expect(kept.desktopCameraAudioDeviceId, 'audio-cable');
+
+      // コンストラクタでも空文字は null に正規化する。
+      const normalized = BroadcastSettings(
+        desktopCameraDeviceId: '',
+        desktopCameraAudioDeviceId: '',
+      );
+      expect(normalized.desktopCameraDeviceId, isNull);
+      expect(normalized.desktopCameraAudioDeviceId, isNull);
+    });
+  });
+
+  group('デスクトップカメラのキャプチャ／配信オプション', () {
+    test('buildDesktopCameraCaptureOptions はデバイス・解像度・FPS・ビットレートを反映する', () {
+      const settings = BroadcastSettings(
+        desktopCameraDeviceId: 'cam-1',
+        desktopCameraResolution: CameraResolution.p1440,
+        desktopCameraFps: 60,
+        desktopCameraBitrateKbps: 8000,
+      );
+      final options = buildDesktopCameraCaptureOptions(settings);
+      expect(options.deviceId, 'cam-1');
+      expect(options.params.dimensions, const lk.VideoDimensions(2560, 1440));
+      expect(options.params.encoding?.maxBitrate, 8000000);
+      expect(options.params.encoding?.maxFramerate, 60);
+
+      // deviceId 引数が設定より優先され、null なら OS 既定を使う。
+      final override = buildDesktopCameraCaptureOptions(
+        settings,
+        deviceId: 'cam-2',
+      );
+      expect(override.deviceId, 'cam-2');
+      final fallback = buildDesktopCameraCaptureOptions(
+        const BroadcastSettings(),
+      );
+      expect(fallback.deviceId, isNull);
+
+      final clamped = buildDesktopCameraCaptureOptions(
+        const BroadcastSettings(
+          desktopCameraFps: 999,
+          desktopCameraBitrateKbps: 999999,
+        ),
+      );
+      expect(clamped.params.encoding?.maxFramerate, kMaxDesktopCameraFps);
+      expect(
+        clamped.params.encoding?.maxBitrate,
+        kMaxDesktopCameraBitrateKbps * 1000,
+      );
+    });
+
+    test('buildDesktopCameraPublishOptions はコーデック・backup 無効・エンコーディングを設定する', () {
+      final options = buildDesktopCameraPublishOptions(
+        const BroadcastSettings(
+          desktopCameraCodec: ScreenShareCodec.h264,
+          desktopCameraFps: 60,
+          desktopCameraBitrateKbps: 4500,
+        ),
+      );
+      expect(options.simulcast, isFalse);
+      expect(options.videoCodec, 'h264');
+      expect(options.backupVideoCodec.enabled, isFalse);
+      expect(options.degradationPreference, lk.DegradationPreference.balanced);
+      expect(options.videoEncoding?.maxBitrate, 4500000);
+      expect(options.videoEncoding?.maxFramerate, 60);
+
+      final defaultOptions = buildDesktopCameraPublishOptions(
+        const BroadcastSettings(),
+      );
+      expect(defaultOptions.videoCodec, 'vp9');
+      expect(defaultOptions.backupVideoCodec.enabled, isFalse);
+
+      final clamped = buildDesktopCameraPublishOptions(
+        const BroadcastSettings(
+          desktopCameraFps: 0,
+          desktopCameraBitrateKbps: 1,
+        ),
+      );
+      expect(clamped.videoEncoding?.maxFramerate, kMinDesktopCameraFps);
+      expect(
+        clamped.videoEncoding?.maxBitrate,
+        kMinDesktopCameraBitrateKbps * 1000,
+      );
+    });
+
+    test('buildCameraAudioCaptureOptions は customCapture 用オプションを返す', () {
+      final options = buildCameraAudioCaptureOptions('audio-1');
+      expect(options, isA<MvCameraAudioCaptureOptions>());
+      expect(options.deviceId, 'audio-1');
+      expect(options.channelCount, 2);
+      expect(options.noiseSuppression, isFalse);
+      expect(options.echoCancellation, isFalse);
+      expect(options.autoGainControl, isFalse);
+      expect(options.voiceIsolation, isFalse);
+      expect(options.typingNoiseDetection, isFalse);
+    });
+
+    test(
+      'buildCameraAudioPublishOptions は camera_audio・dtx 無効・既定 256 kbps を設定する',
+      () {
+        final options = buildCameraAudioPublishOptions(
+          const BroadcastSettings(),
+        );
+        expect(options.name, 'camera_audio');
+        expect(options.dtx, isFalse);
+        expect(options.encoding?.maxBitrate, 256000);
+
+        final clamped = buildCameraAudioPublishOptions(
+          const BroadcastSettings(desktopCameraAudioBitrateKbps: 999999),
+        );
+        expect(clamped.encoding?.maxBitrate, 320000);
+
+        final low = buildCameraAudioPublishOptions(
+          const BroadcastSettings(desktopCameraAudioBitrateKbps: 1),
+        );
+        expect(low.encoding?.maxBitrate, 64000);
+      },
+    );
   });
 }

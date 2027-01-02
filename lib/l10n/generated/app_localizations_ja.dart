@@ -1871,6 +1871,90 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceCameraBackgroundNote => 'バックグラウンド時はカメラを自動停止します。';
 
   @override
+  String get voiceCameraResolution1440 => '1440p';
+
+  @override
+  String get voiceCameraFpsTitle => 'フレームレート';
+
+  @override
+  String voiceCameraFpsValue(int value) {
+    return '$value fps';
+  }
+
+  @override
+  String get voiceCameraVideoBitrateTitle => '映像ビットレート';
+
+  @override
+  String get voiceCameraBitrateAutoAction => 'おまかせ';
+
+  @override
+  String voiceCameraBitrateAutoTooltip(int value) {
+    return '解像度・フレームレート・コーデックに合わせた推奨値（$value kbps）に設定します';
+  }
+
+  @override
+  String get voiceCameraCodecTitle => '映像コーデック';
+
+  @override
+  String get voiceCameraCodecNote => 'CPU エンコード（VP9: 高画質 / H.264: 互換性重視）';
+
+  @override
+  String get voiceCameraAudioBitrateTitle => '配信音声ビットレート（ステレオ / kbps）';
+
+  @override
+  String get voiceCameraDefaultAudioBitrateTitle =>
+      '配信音声ビットレート（ステレオ・既定 256 kbps）';
+
+  @override
+  String get voiceCameraAudioBitrateNote =>
+      '通話マイクとは別の音声トラックとして送信（配信中もビットレート変更を即時反映）';
+
+  @override
+  String get voiceCameraAudioBitratePickerNote => '既定 256 kbps（音声「なし」選択時は無効化）';
+
+  @override
+  String get voiceCameraDeviceTitle => '映像デバイス';
+
+  @override
+  String get voiceCameraDefaultDeviceTitle => '既定の映像デバイス';
+
+  @override
+  String get voiceCameraAudioDeviceTitle => '配信音声デバイス（任意）';
+
+  @override
+  String get voiceCameraDefaultAudioDeviceTitle => '既定の配信音声デバイス';
+
+  @override
+  String get voiceCameraAudioDeviceNone => 'なし（映像のみ）';
+
+  @override
+  String get voiceCameraAudioDeviceNote => '通話マイクとは別に、カメラ配信専用のステレオ音声として送信します';
+
+  @override
+  String get voiceCameraDeviceReload => 'デバイスを再読み込み';
+
+  @override
+  String get voiceCameraPickerTitle => 'カメラ配信を開始';
+
+  @override
+  String get voiceCameraPickerEmpty => '利用可能な映像デバイスが見つかりません';
+
+  @override
+  String get voiceCameraPickerRetry => '再試行';
+
+  @override
+  String get voiceCameraPickerStartAction => '配信を開始';
+
+  @override
+  String get voiceCameraApplyNote =>
+      '映像／音声ビットレート・引き下げ FPS は配信中も即時反映されます。デバイス・解像度・音声デバイス・コーデックは次回の配信開始時に反映されます。';
+
+  @override
+  String voiceCameraStopWithDevice(String device) {
+    return 'カメラをオフ（$device）';
+  }
+
+  @override
   String get voiceErrorCameraDisabled => '設定でカメラが無効になっています';
 
   @override
@@ -1878,6 +1962,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceErrorCameraUnavailable => '利用可能なカメラが見つかりません';
+
+  @override
+  String get voiceErrorCameraAudioUnavailable => '配信音声デバイスを開けません';
 
   @override
   String get voiceErrorCameraPublishFailed => 'カメラ配信の開始に失敗しました';

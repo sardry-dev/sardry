@@ -581,6 +581,53 @@ void main() {
     });
   });
 
+  group('MvCameraAudioCaptureOptions', () {
+    test('customCapture・channelCount・sourceId・全 DSP オフの制約を出力する', () {
+      const opts = MvCameraAudioCaptureOptions(deviceId: 'audio-1');
+      expect(opts.deviceId, 'audio-1');
+      expect(opts.channelCount, 2);
+      expect(opts.noiseSuppression, isFalse);
+      expect(opts.echoCancellation, isFalse);
+      expect(opts.autoGainControl, isFalse);
+      expect(opts.highPassFilter, isFalse);
+      expect(opts.voiceIsolation, isFalse);
+      expect(opts.typingNoiseDetection, isFalse);
+
+      final constraints = opts.toMediaConstraintsMap();
+      expect(constraints['customCapture'], isTrue);
+      expect(constraints['channelCount'], 2);
+      final optional = (constraints['optional'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(optional.any((entry) => entry['sourceId'] == 'audio-1'), isTrue);
+      for (final key in [
+        'echoCancellation',
+        'noiseSuppression',
+        'autoGainControl',
+        'voiceIsolation',
+        'googEchoCancellation',
+        'googNoiseSuppression',
+        'googAutoGainControl',
+        'googTypingNoiseDetection',
+      ]) {
+        expect(
+          _findOptionalFlag(constraints, key),
+          isFalse,
+          reason: '$key should be false',
+        );
+      }
+    });
+
+    test('channelCount は 1ch も指定でき、deviceId なしでは sourceId を載せない', () {
+      const opts = MvCameraAudioCaptureOptions(channelCount: 1);
+      final constraints = opts.toMediaConstraintsMap();
+      expect(constraints['channelCount'], 1);
+      expect(constraints['customCapture'], isTrue);
+      final optional = (constraints['optional'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(optional.any((entry) => entry.containsKey('sourceId')), isFalse);
+    });
+  });
+
   group('VoiceController.resolveIdentityKey', () {
     test('レガシー ID と MSC4195 ハッシュ化 ID の両方を userId|deviceId に解決できる', () {
       final m = parseRtcMembershipsStrict(

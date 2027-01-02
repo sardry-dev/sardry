@@ -7,6 +7,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import '../../../core/logging.dart';
 import '../voice_models.dart';
 import 'voice_identity.dart';
+import 'voice_track_utils.dart';
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
 // 代入には initializing formal を使わない。
@@ -131,8 +132,12 @@ class VoiceTrackSubscriptionController {
         watchedStreamIds: _watchedStreamIds,
       );
     } else if (pub.kind == lk.TrackType.AUDIO) {
-      if (pub.source == lk.TrackSource.screenShareAudio) {
-        final streamId = '$key|${VoiceVideoSource.screenShare.name}';
+      final streamSource = streamSourceForAudioPublication(
+        source: pub.source,
+        name: pub.name,
+      );
+      if (streamSource != null) {
+        final streamId = '$key|${streamSource.name}';
         want = shouldSubscribeStreamAudio(
           streamId: streamId,
           watchedStreamIds: _watchedStreamIds,

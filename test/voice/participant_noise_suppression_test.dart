@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
@@ -23,6 +25,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _MockVoiceController extends Mock implements VoiceController {}
+
+class _FakeMediaStreamTrack extends Fake implements rtc.MediaStreamTrack {
+  _FakeMediaStreamTrack(this.id);
+
+  @override
+  final String id;
+
+  @override
+  bool enabled = true;
+}
+
+class _FakeRemoteAudioTrack extends Fake implements lk.RemoteAudioTrack {
+  _FakeRemoteAudioTrack(this.mediaStreamTrack);
+
+  @override
+  final rtc.MediaStreamTrack mediaStreamTrack;
+
+  @override
+  Future<void> disable() async {}
+
+  @override
+  Future<void> enable() async {}
+}
 
 const _roomId = '!voice:example.org';
 
@@ -250,6 +275,43 @@ void main() {
         vc2.effectiveParticipantNoiseSuppression('@bob:example.org'),
         isFalse,
       );
+    });
+
+    test('カメラ配信音声（camera_audio）にはリモート RNNoise を適用しない', () async {
+      final nsCalls = <String>[];
+      final volumeCalls = <double>[];
+      final vc = VoiceController(
+        client,
+        applyRemoteVolume: (volume, _) async => volumeCalls.add(volume),
+        applyRemoteNoiseSuppression:
+            (enabled, track, {double volume = 1.0}) async {
+              nsCalls.add(track.id ?? '');
+              return enabled;
+            },
+      );
+      addTearDown(vc.dispose);
+
+      final cameraAudio = _FakeRemoteAudioTrack(
+        _FakeMediaStreamTrack('camera-audio'),
+      );
+      await vc.applyRemoteAudioForTest(
+        '@bob:example.org:BBB',
+        cameraAudio,
+        source: lk.TrackSource.unknown,
+        trackName: 'camera_audio',
+      );
+      expect(nsCalls, isEmpty);
+      expect(volumeCalls, [0.0]);
+      expect(cameraAudio.mediaStreamTrack.enabled, isFalse);
+
+      // 通常のマイク音声には従来どおり適用される。
+      final mic = _FakeRemoteAudioTrack(_FakeMediaStreamTrack('mic'));
+      await vc.applyRemoteAudioForTest(
+        '@bob:example.org:BBB',
+        mic,
+        source: lk.TrackSource.microphone,
+      );
+      expect(nsCalls, ['mic']);
     });
   });
 

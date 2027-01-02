@@ -1,6 +1,6 @@
 // ローカルカメラ配信（開始・停止・向き切替）の制御。
 
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import '../../../core/logging.dart';
@@ -8,7 +8,9 @@ import '../broadcast_settings.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
 import 'camera_encoding_applier.dart';
+import 'desktop_camera_publisher.dart';
 import 'voice_camera_network_monitor.dart';
+import 'voice_capture.dart';
 import 'voice_track_utils.dart';
 
 export 'voice_camera_network_monitor.dart' show CameraNetworkMonitor;
@@ -22,15 +24,51 @@ typedef CameraTrackFactory = Future<lk.LocalVideoTrack> Function(
   lk.CameraCaptureOptions? options,
 );
 
+/// デスクトップカメラ配信音声トラックの生成関数（テスト差し替え用）。
+typedef CameraAudioTrackFactory = Future<lk.LocalAudioTrack> Function(
+  MvCameraAudioCaptureOptions options,
+);
+
 /// カメラ操作中の状態変化を通知するコールバック。
 ///
 /// [enabled]・[facing] が null のときは現在値を維持する
-/// （`VoiceCallState.copyWith` と同じ扱い）。
+/// （`VoiceCallState.copyWith` と同じ扱い）。[clearDeviceName] が true のときは
+/// 配信中のデバイス名をクリアし、false のときは [deviceName]（null なら現在値）を使う。
 typedef CameraStateChangedCallback = void Function({
   required bool busy,
   bool? enabled,
   VoiceCameraFacing? facing,
+  String? deviceName,
+  required bool clearDeviceName,
 });
+
+/// 既定のデスクトップカメラ配信音声トラック生成。
+Future<lk.LocalAudioTrack> _defaultCameraAudioTrackFactory(
+  MvCameraAudioCaptureOptions options,
+) async {
+  final stream = await rtc.navigator.mediaDevices.getUserMedia({
+    'audio': options.toMediaConstraintsMap(),
+    'video': false,
+  });
+  final tracks = stream.getAudioTracks();
+  if (tracks.isEmpty) {
+    try {
+      await stream.dispose();
+    } on Object {
+      // 既に破棄済み。
+    }
+    throw const VoiceCameraException(VoiceCameraErrorCode.audioUnavailable);
+  }
+  // livekit_client では TrackSource.unknown の LocalAudioTrack 公開ファクトリが
+  // 存在しないため、この 1 箇所のみ @internal コンストラクタを利用する。
+  // ignore: invalid_use_of_internal_member
+  return lk.LocalAudioTrack(
+    lk.TrackSource.unknown,
+    stream,
+    tracks.first,
+    options,
+  );
+}
 
 /// ローカルカメラ配信の開始・停止・向き切替を直列に処理する。
 ///
@@ -40,6 +78,7 @@ typedef CameraStateChangedCallback = void Function({
 class VoiceCameraController {
   VoiceCameraController({
     required CameraTrackFactory trackFactory,
+    CameraAudioTrackFactory? audioTrackFactory,
     CameraNetworkMonitor? networkMonitor,
     required lk.Room? Function() room,
     required bool Function() isConnected,
@@ -53,6 +92,8 @@ class VoiceCameraController {
     required void Function(String streamId) onStreamStopped,
     required void Function() onRebuildParticipants,
   }) : _trackFactory = trackFactory,
+       _audioTrackFactory =
+           audioTrackFactory ?? _defaultCameraAudioTrackFactory,
        _networkMonitor = networkMonitor ?? DefaultCameraNetworkMonitor(),
        _room = room,
        _isConnected = isConnected,
@@ -67,6 +108,7 @@ class VoiceCameraController {
        _onRebuildParticipants = onRebuildParticipants;
 
   final CameraTrackFactory _trackFactory;
+  final CameraAudioTrackFactory _audioTrackFactory;
   final CameraNetworkMonitor _networkMonitor;
   final lk.Room? Function() _room;
   final bool Function() _isConnected;
@@ -82,6 +124,14 @@ class VoiceCameraController {
 
   lk.LocalVideoTrack? _track;
   lk.LocalTrackPublication<lk.LocalVideoTrack>? _publication;
+  lk.LocalAudioTrack? _audioTrack;
+  lk.LocalTrackPublication<lk.LocalAudioTrack>? _audioPublication;
+
+  /// デスクトップ向けカメラ配信（デバイス指定・音声デバイス指定）のセッションか。
+  bool _isDesktopSession = false;
+
+  /// デスクトップカメラ配信で使用中の映像デバイス名。
+  String? _deviceName;
 
   /// 最後に配信したカメラ向き（停止後も保持する）。
   ///
@@ -105,11 +155,21 @@ class VoiceCameraController {
     networkMonitor: _networkMonitor,
     broadcastSettings: _broadcastSettings,
     track: () => _track,
+    audioTrack: () => _audioTrack,
     generation: _generation,
   );
 
   /// ローカルカメラを配信しているか。
   bool get isActive => _track != null;
+
+  /// デスクトップ向けカメラ配信のセッション中か。
+  bool get isDesktopSession => _isDesktopSession;
+
+  /// デスクトップカメラ配信で使用中の映像デバイス名（停止中は null）。
+  String? get deviceName => _deviceName;
+
+  /// 配信中のカメラ音声トラック（音声なしなら null）。
+  lk.LocalAudioTrack? get audioTrack => _audioTrack;
 
   /// カメラ配信に適用中の回線種別。
   CameraNetworkType get networkType => _encodingApplier.networkType;
@@ -124,12 +184,19 @@ class VoiceCameraController {
   lk.LocalVideoTrack? get track => _track;
 
   /// 配信中・開始処理中のカメラ向き（どちらでもなければ null）。
+  ///
+  /// デスクトップ配信は向きを持たないため null を返す（モバイル向き設定の
+  /// 無効化で誤って自動停止しない）。
   VoiceCameraFacing? get activeOrStartingFacing =>
-      _track != null ? _facing : _startingFacing;
+      _isDesktopSession ? null : (_track != null ? _facing : _startingFacing);
 
   /// [track] に対応する現在のローカル publication の sid を返す。
   String? publicationSidFor(lk.LocalVideoTrack track) =>
       _resolvePublication(track)?.sid;
+
+  /// [track] に対応する現在のローカル音声 publication の sid を返す。
+  String? audioPublicationSidFor(lk.LocalAudioTrack track) =>
+      _resolveAudioPublication(track)?.sid;
 
   /// カメラ配信を開始（true）／停止（false）する。
   ///
@@ -146,21 +213,80 @@ class VoiceCameraController {
     }
     _stopRequested = !enabled;
     _busy = true;
-    _onStateChanged(busy: true);
+    _onStateChanged(busy: true, clearDeviceName: false);
     await _runOp(enabled ? _startLocalCamera : _stopLocalCamera);
+  }
+
+  /// デスクトップカメラのプレビュー用トラックを事前取得する。
+  ///
+  /// まだ LiveKit へ publish せず、呼び出し側（ピッカー）がプレビュー確認後に
+  /// [startDesktopCamera] へ渡すか [discardPreparedPreview] で破棄する。
+  Future<lk.LocalVideoTrack> prepareDesktopPreview({String? deviceId}) async {
+    try {
+      return await _trackFactory(
+        buildDesktopCameraCaptureOptions(
+          _broadcastSettings(),
+          deviceId: deviceId,
+        ),
+      );
+    } on Object catch (e) {
+      throw VoiceCameraException(
+        isCameraPermissionDenied(e)
+            ? VoiceCameraErrorCode.permissionDenied
+            : VoiceCameraErrorCode.unavailable,
+        e,
+      );
+    }
+  }
+
+  /// [prepareDesktopPreview] で取得した未公開トラックを破棄する。
+  Future<void> discardPreparedPreview(lk.LocalVideoTrack track) =>
+      disposeLocalTrack(track);
+
+  /// デスクトップ向けカメラ配信を開始する。
+  ///
+  /// [preparedVideoTrack] が指定されていればトラックを再オープンせずに publish する。
+  /// [audioDeviceId] が指定されていれば通話マイクとは独立した指定オーディオ入力を
+  /// カメラ配信音声として同時に publish する。
+  Future<void> startDesktopCamera({
+    String? deviceId,
+    String? deviceName,
+    String? audioDeviceId,
+    lk.LocalVideoTrack? preparedVideoTrack,
+  }) async {
+    if (_room() == null || !_isConnected() || _track != null || _busy) {
+      await disposeLocalTrack(preparedVideoTrack);
+      return;
+    }
+    _stopRequested = false;
+    _busy = true;
+    _onStateChanged(busy: true, clearDeviceName: false);
+    await _runOp(
+      () => _startDesktopCamera(
+        deviceId: deviceId,
+        deviceName: deviceName,
+        audioDeviceId: audioDeviceId,
+        preparedVideoTrack: preparedVideoTrack,
+      ),
+    );
   }
 
   /// 配信中カメラを前面／背面へ切り替える。
   ///
   /// カメラ未起動・未接続・切替先が設定で無効なら何もしない。
   Future<void> switchCamera() async {
-    if (_track == null || _room() == null || !_isConnected()) return;
+    if (_track == null ||
+        _isDesktopSession ||
+        _room() == null ||
+        !_isConnected()) {
+      return;
+    }
     final next = _facing == VoiceCameraFacing.back
         ? VoiceCameraFacing.front
         : VoiceCameraFacing.back;
     if (!_broadcastSettings().isCameraFacingEnabled(next)) return;
     _busy = true;
-    _onStateChanged(busy: true);
+    _onStateChanged(busy: true, clearDeviceName: false);
     await _runOp(() => _switchLocalCamera(next));
   }
 
@@ -178,7 +304,13 @@ class VoiceCameraController {
       if (identical(_op, run)) {
         _op = null;
         _busy = false;
-        _onStateChanged(busy: false, enabled: _track != null, facing: _facing);
+        _onStateChanged(
+          busy: false,
+          enabled: _track != null,
+          facing: _facing,
+          deviceName: _deviceName,
+          clearDeviceName: _deviceName == null,
+        );
         _onRebuildParticipants();
       }
     }
@@ -195,16 +327,65 @@ class VoiceCameraController {
   ///
   /// 進行中の生成・publish は `generation` と [_stopRequested] で中断させる。
   /// [_facing] は保持し、[_stopRequested] はここで false に戻さない（元の挙動）。
-  lk.LocalVideoTrack? beginTeardown() {
+  ({lk.LocalVideoTrack? video, lk.LocalAudioTrack? audio}) beginTeardown() {
     _stopRequested = true;
     _busy = false;
     _startingFacing = null;
     _encodingApplier.cancel();
     final track = _track;
+    final audioTrack = _audioTrack;
     _track = null;
+    _audioTrack = null;
+    _isDesktopSession = false;
+    _deviceName = null;
     // 退出時は removePublishedTrack が room の切断と競合するため呼ばず、端末だけ解放する。
     _publication = null;
-    return track;
+    _audioPublication = null;
+    return (video: track, audio: audioTrack);
+  }
+
+  Future<void> _startDesktopCamera({
+    required String? deviceId,
+    required String? deviceName,
+    required String? audioDeviceId,
+    required lk.LocalVideoTrack? preparedVideoTrack,
+  }) async {
+    final room = _room();
+    if (room == null || !_isConnected() || _track != null) {
+      await disposeLocalTrack(preparedVideoTrack);
+      return;
+    }
+    final gen = _generation();
+    // publish 待ちの間に設定が変わっても映像と音声で異なるスナップショットを
+    // 使わないよう、開始時点の設定でキャプチャ・publish オプションを揃える。
+    // その後 startDesktop で最新設定を送信エンコーディングへ再適用する。
+    final result = await publishDesktopCameraTracks(
+      room: room,
+      gen: gen,
+      generation: _generation,
+      stopRequested: () => _stopRequested,
+      settings: _broadcastSettings(),
+      deviceId: deviceId,
+      audioDeviceId: audioDeviceId,
+      preparedVideoTrack: preparedVideoTrack,
+      trackFactory: _trackFactory,
+      audioTrackFactory: _audioTrackFactory,
+    );
+    if (result == null) return;
+    _track = result.videoTrack;
+    _publication = result.publication;
+    _audioTrack = result.audioTrack;
+    _audioPublication = result.audioPublication;
+    _isDesktopSession = true;
+    _deviceName = deviceName;
+    _encodingApplier.startDesktop(
+      gen,
+      result.videoTrack,
+      audioTrack: result.audioTrack,
+    );
+    final localId = _localStreamId();
+    if (localId != null) _onStreamStarted(localId);
+    if (_isE2ee()) await _applyOwnKeyIndex();
   }
 
   Future<void> _startLocalCamera() async {
@@ -317,20 +498,38 @@ class VoiceCameraController {
     _encodingApplier.cancel();
     // 先にフィールドを空にし、停止待ちの間に再開始・参照されないようにする。
     final track = _track;
+    final audioTrack = _audioTrack;
     final publication = track == null
         ? _publication
         : _resolvePublication(track);
+    final audioPublication = audioTrack == null
+        ? _audioPublication
+        : _resolveAudioPublication(audioTrack);
     _track = null;
     _publication = null;
+    _audioTrack = null;
+    _audioPublication = null;
+    _isDesktopSession = false;
+    _deviceName = null;
     final local = _room()?.localParticipant;
-    if (publication != null && local != null) {
-      try {
-        await local.removePublishedTrack(publication.sid);
-      } on Object {
-        // 退出処理と競合した場合など。
+    if (local != null) {
+      if (publication != null) {
+        try {
+          await local.removePublishedTrack(publication.sid);
+        } on Object {
+          // 退出処理と競合した場合など。
+        }
+      }
+      if (audioPublication != null) {
+        try {
+          await local.removePublishedTrack(audioPublication.sid);
+        } on Object {
+          // 退出処理と競合した場合など。
+        }
       }
     }
     await disposeLocalTrack(track);
+    await disposeLocalTrack(audioTrack);
     final localId = _localStreamId();
     if (localId != null) _onStreamStopped(localId);
     _stopRequested = false;
@@ -352,6 +551,21 @@ class VoiceCameraController {
       }
     }
     return _publication;
+  }
+
+  /// [track] に対応する現在のローカル音声 publication を解決する。
+  ///
+  /// full reconnect で sid が変わっても現在の publication を優先して unpublish する。
+  lk.LocalTrackPublication<lk.LocalAudioTrack>? _resolveAudioPublication(
+    lk.LocalAudioTrack track,
+  ) {
+    final local = _room()?.localParticipant;
+    if (local != null) {
+      for (final pub in local.audioTrackPublications) {
+        if (identical(pub.track, track)) return pub;
+      }
+    }
+    return _audioPublication;
   }
 
   Future<void> _switchLocalCamera(VoiceCameraFacing next) async {
@@ -413,7 +627,5 @@ class VoiceCameraController {
   /// `"Unable to getUserMedia: DOMException, NotAllowedError"` のような **String** を
   /// throw することがあるため、文字列表現も併せて判定する。
   static bool isCameraPermissionDenied(Object error) =>
-      error is PlatformException
-      ? (error.message ?? '').contains('NotAllowedError')
-      : '$error'.contains('NotAllowedError');
+      isCameraPermissionDeniedError(error);
 }

@@ -16,6 +16,7 @@ import '../../../app/widgets/mv_card.dart';
 import '../broadcast_settings.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import 'camera_settings_desktop.dart';
 import 'voice_settings_widgets.dart';
 
 class CameraSettingsPage extends ConsumerStatefulWidget {
@@ -48,6 +49,9 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(voiceDesktopCameraUiProvider)) {
+      return CameraDesktopSettingsPage(embedded: widget.embedded);
+    }
     final colors = context.appColors;
     final text = context.appText;
 

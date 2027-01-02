@@ -49,6 +49,36 @@ class MvAudioCaptureOptions extends lk.AudioCaptureOptions {
   }
 }
 
+/// デスクトップカメラ配信の指定オーディオデバイス入力用キャプチャ制約。
+///
+/// 通話マイクとは完全に独立した `miniaudio` カスタムキャプチャ
+/// （`customCapture: true`）として扱い、WebRTC の音声処理（AEC / NS / AGC 等）は
+/// すべて無効にする。`deviceId` は親の `AudioCaptureOptions` が
+/// `optional: [{'sourceId': deviceId}]` へ載せる。
+class MvCameraAudioCaptureOptions extends lk.AudioCaptureOptions {
+  const MvCameraAudioCaptureOptions({
+    super.deviceId,
+    this.channelCount = 2,
+    super.noiseSuppression = false,
+    super.echoCancellation = false,
+    super.autoGainControl = false,
+    super.highPassFilter = false,
+    super.voiceIsolation = false,
+    super.typingNoiseDetection = false,
+  });
+
+  /// 取得チャンネル数（1 または 2。既定はステレオ 2ch）。
+  final int channelCount;
+
+  @override
+  Map<String, dynamic> toMediaConstraintsMap() {
+    final map = super.toMediaConstraintsMap();
+    map['customCapture'] = true;
+    map['channelCount'] = channelCount;
+    return map;
+  }
+}
+
 /// [AudioSettings] から LiveKit の音声キャプチャオプションを組み立てる。
 ///
 /// - Linux / Windows: `rnnoise` 時は `rnnoise: true` を付け WebRTC NS を無効にする。
@@ -132,6 +162,24 @@ bool resolveLocalSpeaking({
   required double lastLevelDb,
   required double vadThresholdDb,
 }) => transmitting && (livekitSpeaking || lastLevelDb >= vadThresholdDb);
+
+/// 映像入力デバイス（Web カメラ・仮想カメラ・キャプチャボードなど）。
+class VoiceVideoDevice {
+  const VoiceVideoDevice({required this.id, required this.label});
+
+  final String id;
+  final String label;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VoiceVideoDevice && other.id == id && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(id, label);
+
+  @override
+  String toString() => 'VoiceVideoDevice($id $label)';
+}
 
 /// 入出力デバイス。
 class VoiceAudioDevice {

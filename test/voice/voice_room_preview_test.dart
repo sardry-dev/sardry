@@ -106,7 +106,9 @@ void main() {
         roomVoiceParticipantsProvider(roomId)
             .overrideWith((ref) => Stream.value(participants)),
         audioSettingsProvider.overrideWith(_FixedAudioSettingsNotifier.new),
-        // ホスト OS によって通話バーに画面共有ボタンが増えないよう明示的に無効にする。
+        // ホスト OS によって通話バーにカメラ・画面共有ボタンが増えないよう明示的に無効にする。
+        voiceCameraUiSupportedProvider.overrideWithValue(false),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );

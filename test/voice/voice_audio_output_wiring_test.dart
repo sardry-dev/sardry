@@ -286,7 +286,12 @@ void main() {
       encryption: () => null,
       outputDeviceId: () => hdmi.deviceId,
       audioOutput: audioOutput,
-      applyRemoteAudio: (identity, track, {required source}) async {},
+      applyRemoteAudio: (
+        identity,
+        track, {
+        required source,
+        required trackName,
+      }) async {},
       forgetPendingSid: (_) {},
       clearPendingForRoom: (_) {},
       syncParticipant: (_, _) {},

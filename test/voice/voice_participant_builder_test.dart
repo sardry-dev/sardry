@@ -105,6 +105,27 @@ class _FakeRemoteVideoTrack extends Fake implements lk.RemoteVideoTrack {
   final String? sid;
 }
 
+class _FakeRemoteAudioPublication extends Fake
+    implements lk.RemoteTrackPublication<lk.RemoteAudioTrack> {
+  _FakeRemoteAudioPublication({
+    this.source = lk.TrackSource.microphone,
+    this.name = 'microphone',
+    this.muted = false,
+  });
+
+  @override
+  final lk.TrackSource source;
+
+  @override
+  final String name;
+
+  @override
+  final bool muted;
+
+  @override
+  lk.RemoteAudioTrack? get track => null;
+}
+
 class _FakeLocalVideoTrack extends Fake implements lk.LocalVideoTrack {
   _FakeLocalVideoTrack(this.sid);
 
@@ -156,6 +177,9 @@ VoiceParticipantBuildInput _input({
   String? localScreenShareStreamId,
   bool selfMuted = false,
   bool deafened = false,
+  VoiceCameraFacing? cameraFacing = VoiceCameraFacing.front,
+  bool Function(String streamId)? isStreamAudioMuted,
+  double Function(String streamId)? streamAudioVolumeOrDefault,
 }) => VoiceParticipantBuildInput(
   room: _FakeMatrixRoom(),
   lkRooms: lkRooms,
@@ -168,7 +192,7 @@ VoiceParticipantBuildInput _input({
   transmitting: false,
   lastLevelDb: -100,
   vadThresholdDb: -40,
-  cameraFacing: VoiceCameraFacing.front,
+  cameraFacing: cameraFacing,
   localCameraTrack: localCameraTrack,
   localCameraPublicationSid: localCameraPublicationSid,
   localCameraStreamId: localCameraStreamId,
@@ -177,8 +201,9 @@ VoiceParticipantBuildInput _input({
   localScreenShareStreamId: localScreenShareStreamId,
   participantVolume: (_) => null,
   effectiveNoiseSuppression: (_) => false,
-  isStreamAudioMuted: (_) => false,
-  streamAudioVolumeOrDefault: (_) => kDefaultParticipantVolume,
+  isStreamAudioMuted: isStreamAudioMuted ?? (_) => false,
+  streamAudioVolumeOrDefault:
+      streamAudioVolumeOrDefault ?? (_) => kDefaultParticipantVolume,
   deafenedAttributeValue: _deafenedAttribute,
 );
 
@@ -213,6 +238,7 @@ void main() {
       final remote = _FakeRemoteParticipant(
         identity: '$_alice:$_aliceDevice',
         isMuted: false,
+        audioTrackPublications: [_FakeRemoteAudioPublication(muted: false)],
       );
       final lkRoom = _FakeLkRoom(remoteParticipants: {remote.identity: remote});
       final output = builder.build(
@@ -231,6 +257,7 @@ void main() {
       final remote = _FakeRemoteParticipant(
         identity: '$_alice:$_aliceDevice',
         isMuted: true,
+        audioTrackPublications: [_FakeRemoteAudioPublication(muted: true)],
       );
       final lkRoom = _FakeLkRoom(remoteParticipants: {remote.identity: remote});
       final output = builder.build(
@@ -370,6 +397,187 @@ void main() {
 
       final local = _participant(output, _me, _myDevice);
       expect(local.isStreaming, isFalse);
+    });
+
+    test('ローカルデスクトップカメラは cameraFacing が null になる', () {
+      final output = builder.build(
+        _input(
+          primaryLkRoom: _FakeLkRoom(localParticipant: _FakeLocalParticipant()),
+          localCameraTrack: _FakeLocalVideoTrack('TR_cam'),
+          localCameraPublicationSid: 'TR_cam',
+          localCameraStreamId: '$_me|$_myDevice|camera',
+          cameraFacing: null,
+        ),
+      );
+
+      final stream = output.videoStreams.singleWhere(
+        (s) => s.source == VoiceVideoSource.camera && s.isLocal,
+      );
+      expect(stream.cameraFacing, isNull);
+    });
+  });
+
+  group('カメラ配信音声（camera_audio）とリモート isMuted', () {
+    test('リモートカメラに camera_audio があれば hasAudio・ミュート・音量が連携される', () {
+      final videoPub = _FakeRemoteVideoPublication(
+        source: lk.TrackSource.camera,
+        track: _FakeRemoteVideoTrack('TR_cam'),
+      );
+      final remote = _FakeRemoteParticipant(
+        identity: '$_alice:$_aliceDevice',
+        audioTrackPublications: [
+          _FakeRemoteAudioPublication(
+            source: lk.TrackSource.unknown,
+            name: 'camera_audio',
+            muted: false,
+          ),
+        ],
+        videoTrackPublications: [videoPub],
+      );
+      final lkRoom = _FakeLkRoom(remoteParticipants: {remote.identity: remote});
+      const cameraStreamId = '$_alice|$_aliceDevice|camera';
+      final output = builder.build(
+        _input(
+          memberships: [_membership()],
+          lkRooms: [lkRoom],
+          primaryLkRoom: lkRoom,
+          isStreamAudioMuted: (id) => id == cameraStreamId,
+          streamAudioVolumeOrDefault: (id) =>
+              id == cameraStreamId ? 1.5 : kDefaultParticipantVolume,
+        ),
+      );
+
+      final stream = output.videoStreams.singleWhere(
+        (s) => s.streamId == cameraStreamId,
+      );
+      expect(stream.source, VoiceVideoSource.camera);
+      expect(stream.hasAudio, isTrue);
+      expect(stream.isAudioMuted, isTrue);
+      expect(stream.audioVolume, 1.5);
+    });
+
+    test('camera_audio がミュートなら hasAudio は false で、画面共有には紐付かない', () {
+      final cameraPub = _FakeRemoteVideoPublication(
+        source: lk.TrackSource.camera,
+        track: _FakeRemoteVideoTrack('TR_cam'),
+      );
+      final screenPub = _FakeRemoteVideoPublication(
+        source: lk.TrackSource.screenShareVideo,
+        track: _FakeRemoteVideoTrack('TR_screen'),
+      );
+      final remote = _FakeRemoteParticipant(
+        identity: '$_alice:$_aliceDevice',
+        audioTrackPublications: [
+          _FakeRemoteAudioPublication(
+            source: lk.TrackSource.unknown,
+            name: 'camera_audio',
+            muted: true,
+          ),
+        ],
+        videoTrackPublications: [cameraPub, screenPub],
+      );
+      final lkRoom = _FakeLkRoom(remoteParticipants: {remote.identity: remote});
+      final output = builder.build(
+        _input(
+          memberships: [_membership()],
+          lkRooms: [lkRoom],
+          primaryLkRoom: lkRoom,
+        ),
+      );
+
+      final camera = output.videoStreams.singleWhere(
+        (s) => s.streamId == '$_alice|$_aliceDevice|camera',
+      );
+      final screen = output.videoStreams.singleWhere(
+        (s) => s.streamId == '$_alice|$_aliceDevice|screenShare',
+      );
+      expect(camera.hasAudio, isFalse);
+      expect(screen.hasAudio, isFalse);
+    });
+
+    test('リモート参加者の isMuted は camera_audio に汚染されずマイク publication で判定される', () {
+      // livekit の isMuted は先頭 publication を見るため、camera_audio が先頭で
+      // ミュートでなくても、マイクがミュートなら true になる。
+      final cameraFirst = _FakeRemoteParticipant(
+        identity: '$_alice:$_aliceDevice',
+        isMuted: false,
+        audioTrackPublications: [
+          _FakeRemoteAudioPublication(
+            source: lk.TrackSource.unknown,
+            name: 'camera_audio',
+            muted: false,
+          ),
+          _FakeRemoteAudioPublication(
+            source: lk.TrackSource.microphone,
+            name: 'microphone',
+            muted: true,
+          ),
+        ],
+      );
+      final lkRoom = _FakeLkRoom(
+        remoteParticipants: {cameraFirst.identity: cameraFirst},
+      );
+      final output = builder.build(
+        _input(
+          memberships: [_membership()],
+          lkRooms: [lkRoom],
+          primaryLkRoom: lkRoom,
+        ),
+      );
+      expect(_participant(output, _alice, _aliceDevice).isMuted, isTrue);
+
+      // camera_audio がミュートでも、マイクがミュートでなければ false。
+      final micUnmuted = _FakeRemoteParticipant(
+        identity: '$_alice:$_aliceDevice',
+        isMuted: true,
+        audioTrackPublications: [
+          _FakeRemoteAudioPublication(
+            source: lk.TrackSource.unknown,
+            name: 'camera_audio',
+            muted: true,
+          ),
+          _FakeRemoteAudioPublication(
+            source: lk.TrackSource.microphone,
+            name: 'microphone',
+            muted: false,
+          ),
+        ],
+      );
+      final lkRoom2 = _FakeLkRoom(
+        remoteParticipants: {micUnmuted.identity: micUnmuted},
+      );
+      final output2 = builder.build(
+        _input(
+          memberships: [_membership()],
+          lkRooms: [lkRoom2],
+          primaryLkRoom: lkRoom2,
+        ),
+      );
+      expect(_participant(output2, _alice, _aliceDevice).isMuted, isFalse);
+
+      // マイク publication が無く camera_audio だけならミュート扱い。
+      final cameraOnly = _FakeRemoteParticipant(
+        identity: '$_alice:$_aliceDevice',
+        isMuted: false,
+        audioTrackPublications: [
+          _FakeRemoteAudioPublication(
+            source: lk.TrackSource.unknown,
+            name: 'camera_audio',
+            muted: false,
+          ),
+        ],
+      );
+      final lkRoom3 = _FakeLkRoom(
+        remoteParticipants: {cameraOnly.identity: cameraOnly},
+      );
+      final output3 = builder.build(
+        _input(
+          memberships: [_membership()],
+          lkRooms: [lkRoom3],
+          primaryLkRoom: lkRoom3,
+        ),
+      );
+      expect(_participant(output3, _alice, _aliceDevice).isMuted, isTrue);
     });
   });
 }

@@ -60,6 +60,8 @@ void main() {
         voiceControllerProvider.overrideWithValue(vc),
         isMobilePlatformProvider.overrideWithValue(isMobile),
         isDesktopPlatformProvider.overrideWithValue(isDesktop),
+        voiceCameraUiSupportedProvider.overrideWithValue(false),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );

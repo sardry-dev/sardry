@@ -7,6 +7,7 @@ import '../rtc/call_membership.dart';
 import '../voice_models.dart';
 import 'voice_capture.dart';
 import 'voice_identity.dart';
+import 'voice_track_utils.dart';
 
 /// リスト同士が同じ要素を同じ順序で持つかを返す。
 bool voiceListEquals<T>(List<T> a, List<T> b) {
@@ -47,6 +48,21 @@ VoiceQuality _quality(lk.ConnectionQuality? q) => switch (q) {
   _ => VoiceQuality.unknown,
 };
 
+/// リモート参加者のマイク音声 publication からミュート状態を判定する。
+///
+/// `livekit_client` の `Participant.isMuted` は音声 publication の先頭を見るため、
+/// カメラ配信音声（`camera_audio`）が先に並んでいると誤判定する。配信専用音声を
+/// 除いた最初のマイク publication を見る。マイク publication が無ければ true。
+bool _remoteMicMuted(lk.RemoteParticipant p) {
+  for (final pub in p.audioTrackPublications) {
+    if (streamSourceForAudioPublication(source: pub.source, name: pub.name) ==
+        null) {
+      return pub.muted;
+    }
+  }
+  return true;
+}
+
 /// `_rebuildParticipants` に渡すスナップショット。
 class VoiceParticipantBuildInput {
   const VoiceParticipantBuildInput({
@@ -86,7 +102,7 @@ class VoiceParticipantBuildInput {
   final bool transmitting;
   final double lastLevelDb;
   final double vadThresholdDb;
-  final VoiceCameraFacing cameraFacing;
+  final VoiceCameraFacing? cameraFacing;
   final lk.LocalVideoTrack? localCameraTrack;
   final String? localCameraPublicationSid;
   final String? localCameraStreamId;
@@ -132,7 +148,7 @@ class VoiceParticipantBuilder {
     final nextVideoTracks = <String, lk.VideoTrack>{};
     final videoMetaByStreamId =
         <String, ({String participantKey, VoiceVideoSource source})>{};
-    final screenShareAudioKeys = <String>{};
+    final streamAudioStreamIds = <String>{};
     final livekitStreamingKeys = <String>{};
     for (final r in input.lkRooms) {
       for (final p in r.remoteParticipants.values) {
@@ -142,8 +158,12 @@ class VoiceParticipantBuilder {
           remoteByKey[key] = p;
         }
         for (final pub in p.audioTrackPublications) {
-          if (pub.source == lk.TrackSource.screenShareAudio && !pub.muted) {
-            screenShareAudioKeys.add(key);
+          final streamSource = streamSourceForAudioPublication(
+            source: pub.source,
+            name: pub.name,
+          );
+          if (streamSource != null && !pub.muted) {
+            streamAudioStreamIds.add('$key|${streamSource.name}');
           }
         }
         for (final pub in p.videoTrackPublications) {
@@ -213,7 +233,7 @@ class VoiceParticipantBuilder {
       }
       return base.copyWith(
         isSpeaking: p.isSpeaking,
-        isMuted: p.isMuted,
+        isMuted: _remoteMicMuted(p),
         isDeafened:
             p.attributes[input.deafenedAttributeValue] == 'true' ||
             (m?.isDeafened ?? false),
@@ -299,9 +319,7 @@ class VoiceParticipantBuilder {
         final streamId = '${vp.key}|${source.name}';
         if (!videoMetaByStreamId.containsKey(streamId)) continue;
         final track = nextVideoTracks[streamId];
-        final hasAudio =
-            source == VoiceVideoSource.screenShare &&
-            screenShareAudioKeys.contains(vp.key);
+        final hasAudio = streamAudioStreamIds.contains(streamId);
         streams.add(
           VoiceVideoStream(
             streamId: streamId,
@@ -329,9 +347,7 @@ class VoiceParticipantBuilder {
       final parts = meta.participantKey.split('|');
       final uid = vp?.userId ?? parts.first;
       final did = vp?.deviceId ?? (parts.length > 1 ? parts[1] : '');
-      final hasAudio =
-          meta.source == VoiceVideoSource.screenShare &&
-          screenShareAudioKeys.contains(meta.participantKey);
+      final hasAudio = streamAudioStreamIds.contains(e.key);
       streams.add(
         VoiceVideoStream(
           streamId: e.key,

@@ -43,6 +43,7 @@ class VoiceParticipantSyncController {
       String identity,
       lk.RemoteAudioTrack track, {
       required lk.TrackSource source,
+      required String trackName,
     })
     applyRemoteAudio,
     required Room? Function() room,
@@ -116,6 +117,7 @@ class VoiceParticipantSyncController {
     String identity,
     lk.RemoteAudioTrack track, {
     required lk.TrackSource source,
+    required String trackName,
   })
   _applyRemoteAudio;
   final Room? Function() _room;
@@ -174,7 +176,7 @@ class VoiceParticipantSyncController {
         transmitting: state.transmitting,
         lastLevelDb: _micMeter.lastLevelDb,
         vadThresholdDb: _vadThresholdDb(),
-        cameraFacing: _camera.facing,
+        cameraFacing: _camera.isDesktopSession ? null : _camera.facing,
         localCameraTrack: cameraTrack,
         localCameraPublicationSid: cameraTrack == null
             ? null
@@ -345,6 +347,7 @@ class VoiceParticipantSyncController {
               participant.identity,
               track,
               source: publication.source,
+              trackName: publication.name,
             ),
           );
         } else if (track is lk.RemoteVideoTrack) {

@@ -578,6 +578,8 @@ void main() {
         audioSettingsProvider.overrideWith(_FixedAudioSettingsNotifier.new),
         // このファイルはチャット節のテストなので、ホスト OS によって画面共有の
         // 節が増えないよう明示的に無効にする。
+        voiceCameraUiSupportedProvider.overrideWithValue(false),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );
@@ -630,6 +632,8 @@ void main() {
         clientProvider.overrideWithValue(client),
         audioSettingsProvider.overrideWith(_FixedAudioSettingsNotifier.new),
         // ホスト OS によって画面共有の節が増えないよう明示的に無効にする。
+        voiceCameraUiSupportedProvider.overrideWithValue(false),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );

@@ -1,6 +1,7 @@
 // カメラ・画面共有操作のフィードバック（確認ダイアログ・SnackBar 表示）補助。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/l10n.dart';
@@ -22,6 +23,7 @@ bool canSwitchLocalCamera(
 ) =>
     stream.isLocal &&
     stream.source == VoiceVideoSource.camera &&
+    stream.cameraFacing != null &&
     status == VoiceConnectionStatus.connected &&
     broadcastSettings.canSwitchCamera &&
     !busy;
@@ -114,6 +116,32 @@ Future<void> setCameraEnabledWithFeedback(
   }
   try {
     await ref.read(voiceControllerProvider).setCameraEnabled(enabled);
+  } on Object catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(formatVoiceError(e, context.l10n))));
+  }
+}
+
+/// 事前取得済みのデスクトップカメラプレビューを公開し、失敗時は SnackBar で理由を表示する。
+Future<void> startDesktopCameraWithFeedback(
+  BuildContext context,
+  WidgetRef ref, {
+  required String? deviceId,
+  required String? deviceName,
+  required String? audioDeviceId,
+  required lk.LocalVideoTrack preparedVideoTrack,
+}) async {
+  try {
+    await ref
+        .read(voiceControllerProvider)
+        .startDesktopCamera(
+          deviceId: deviceId,
+          deviceName: deviceName,
+          audioDeviceId: audioDeviceId,
+          preparedVideoTrack: preparedVideoTrack,
+        );
   } on Object catch (e) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(

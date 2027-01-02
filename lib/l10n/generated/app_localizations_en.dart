@@ -1965,6 +1965,95 @@ class AppLocalizationsEn extends AppLocalizations {
       'Camera stops automatically in the background.';
 
   @override
+  String get voiceCameraResolution1440 => '1440p';
+
+  @override
+  String get voiceCameraFpsTitle => 'Frame rate';
+
+  @override
+  String voiceCameraFpsValue(int value) {
+    return '$value fps';
+  }
+
+  @override
+  String get voiceCameraVideoBitrateTitle => 'Video bitrate';
+
+  @override
+  String get voiceCameraBitrateAutoAction => 'Auto';
+
+  @override
+  String voiceCameraBitrateAutoTooltip(int value) {
+    return 'Sets a recommended value ($value kbps) based on resolution, frame rate, and codec';
+  }
+
+  @override
+  String get voiceCameraCodecTitle => 'Video codec';
+
+  @override
+  String get voiceCameraCodecNote =>
+      'CPU encoding (VP9: higher quality / H.264: better compatibility)';
+
+  @override
+  String get voiceCameraAudioBitrateTitle =>
+      'Stream audio bitrate (stereo / kbps)';
+
+  @override
+  String get voiceCameraDefaultAudioBitrateTitle =>
+      'Stream audio bitrate (stereo, default 256 kbps)';
+
+  @override
+  String get voiceCameraAudioBitrateNote =>
+      'Sent as a separate audio track from the call microphone (bitrate changes apply immediately while streaming)';
+
+  @override
+  String get voiceCameraAudioBitratePickerNote =>
+      'Default 256 kbps (disabled when audio is set to none)';
+
+  @override
+  String get voiceCameraDeviceTitle => 'Video device';
+
+  @override
+  String get voiceCameraDefaultDeviceTitle => 'Default video device';
+
+  @override
+  String get voiceCameraAudioDeviceTitle => 'Stream audio device (optional)';
+
+  @override
+  String get voiceCameraDefaultAudioDeviceTitle =>
+      'Default stream audio device';
+
+  @override
+  String get voiceCameraAudioDeviceNone => 'None (video only)';
+
+  @override
+  String get voiceCameraAudioDeviceNote =>
+      'Sent as stereo audio dedicated to the camera stream, separate from the call microphone';
+
+  @override
+  String get voiceCameraDeviceReload => 'Reload devices';
+
+  @override
+  String get voiceCameraPickerTitle => 'Start camera stream';
+
+  @override
+  String get voiceCameraPickerEmpty => 'No video devices available';
+
+  @override
+  String get voiceCameraPickerRetry => 'Retry';
+
+  @override
+  String get voiceCameraPickerStartAction => 'Start streaming';
+
+  @override
+  String get voiceCameraApplyNote =>
+      'Video/audio bitrate and reduced FPS apply immediately while streaming. Device, resolution, audio device, and codec apply the next time streaming starts.';
+
+  @override
+  String voiceCameraStopWithDevice(String device) {
+    return 'Turn off camera ($device)';
+  }
+
+  @override
   String get voiceErrorCameraDisabled => 'Camera is disabled in settings';
 
   @override
@@ -1973,6 +2062,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voiceErrorCameraUnavailable => 'No available camera found';
+
+  @override
+  String get voiceErrorCameraAudioUnavailable =>
+      'Could not open the stream audio device';
 
   @override
   String get voiceErrorCameraPublishFailed => 'Failed to start camera stream';

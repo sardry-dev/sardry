@@ -153,8 +153,9 @@ class ScreenShareResolutionChips extends StatelessWidget {
   }
 }
 
-/// カメラ配信の解像度選択肢（480p / 720p / 1080p）のチップ一覧。
+/// カメラ配信の解像度選択肢（モバイル既定: 480p / 720p / 1080p）のチップ一覧。
 ///
+/// デスクトップでは [resolutions] に [kDesktopCameraResolutions] を渡す。
 /// テスト用キーは `'$keyPrefix.resolution.${r.name}'`。
 class CameraResolutionChips extends StatelessWidget {
   const CameraResolutionChips({
@@ -162,17 +163,20 @@ class CameraResolutionChips extends StatelessWidget {
     required this.keyPrefix,
     required this.value,
     required this.onChanged,
+    this.resolutions = kMobileCameraResolutions,
   });
 
   final String keyPrefix;
   final CameraResolution value;
   final ValueChanged<CameraResolution> onChanged;
+  final List<CameraResolution> resolutions;
 
   static String labelOf(AppLocalizations l10n, CameraResolution resolution) =>
       switch (resolution) {
         CameraResolution.p480 => l10n.voiceCameraResolution480,
         CameraResolution.p720 => l10n.voiceCameraResolution720,
         CameraResolution.p1080 => l10n.voiceCameraResolution1080,
+        CameraResolution.p1440 => l10n.voiceCameraResolution1440,
       };
 
   @override
@@ -180,7 +184,7 @@ class CameraResolutionChips extends StatelessWidget {
     final l10n = context.l10n;
     return VoiceChoiceChips<CameraResolution>(
       keyPrefix: '$keyPrefix.resolution',
-      values: CameraResolution.values,
+      values: resolutions,
       value: value,
       labelOf: (r) => labelOf(l10n, r),
       keyOf: (r) => r.name,

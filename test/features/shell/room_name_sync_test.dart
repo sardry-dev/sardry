@@ -77,6 +77,8 @@ void main() {
             .overrideWith((ref) => Stream.value(const <VoiceParticipant>[])),
         audioSettingsProvider.overrideWith(_FixedAudioSettingsNotifier.new),
         broadcastSettingsProvider.overrideWith(BroadcastSettingsNotifier.new),
+        voiceCameraUiSupportedProvider.overrideWithValue(false),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );
@@ -123,6 +125,9 @@ void main() {
           ),
         ),
         audioSettingsProvider.overrideWith(_FixedAudioSettingsNotifier.new),
+        voiceCameraUiSupportedProvider.overrideWithValue(false),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
+        voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );
     addTearDown(container.dispose);

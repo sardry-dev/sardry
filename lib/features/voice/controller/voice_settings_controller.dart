@@ -9,6 +9,7 @@ import '../../../core/logging.dart';
 import '../audio_backend.dart';
 import '../audio_settings.dart';
 import '../broadcast_settings.dart';
+import '../voice_error_format.dart';
 import '../voice_models.dart';
 import 'voice_audio_input_controller.dart';
 import 'voice_audio_output_controller.dart';
@@ -53,6 +54,7 @@ class VoiceSettingsController {
     Future<List<lk.MediaDevice>> Function()? audioInputs,
     Future<List<lk.MediaDevice>> Function()? audioOutputs,
     Future<List<lk.MediaDevice>> Function()? enumerateAudioDevices,
+    Future<List<lk.MediaDevice>> Function()? enumerateVideoDevices,
     bool Function()? isAudioBackendAvailable,
   }) : _settings = settings,
        _setSettings = setSettings,
@@ -81,6 +83,7 @@ class VoiceSettingsController {
        _audioInputs = audioInputs,
        _audioOutputs = audioOutputs,
        _enumerateAudioDevices = enumerateAudioDevices,
+       _enumerateVideoDevices = enumerateVideoDevices,
        _isAudioBackendAvailable =
            isAudioBackendAvailable ?? (() => audioBackendAvailable) {
     _audioInput =
@@ -119,6 +122,7 @@ class VoiceSettingsController {
   final Future<List<lk.MediaDevice>> Function()? _audioInputs;
   final Future<List<lk.MediaDevice>> Function()? _audioOutputs;
   final Future<List<lk.MediaDevice>> Function()? _enumerateAudioDevices;
+  final Future<List<lk.MediaDevice>> Function()? _enumerateVideoDevices;
   final bool Function() _isAudioBackendAvailable;
 
   MvAudioCaptureOptions captureOptions() =>
@@ -262,13 +266,21 @@ class VoiceSettingsController {
         }),
       );
     }
-    // カメラ配信中にビットレート設定が変わったら、現在の回線に対応する
-    // 送信エンコーディングへ即時反映する（解像度の変更は次回開始時）。
+    // カメラ配信中にビットレート・FPS 設定が変わったら、送信エンコーディングへ
+    // 即時反映する（解像度の変更は次回開始時）。デスクトップ配信中はデスクトップ用の
+    // 映像ビットレート・FPS と配信音声ビットレートを対象にする。
+    final desktopCameraEncodingChanged =
+        prev.desktopCameraBitrateKbps != next.desktopCameraBitrateKbps ||
+        prev.desktopCameraFps != next.desktopCameraFps ||
+        prev.desktopCameraAudioBitrateKbps !=
+            next.desktopCameraAudioBitrateKbps;
+    final mobileCameraEncodingChanged =
+        prev.cameraWifiQuality.bitrateKbps !=
+            next.cameraWifiQuality.bitrateKbps ||
+        prev.cameraMobileQuality.bitrateKbps !=
+            next.cameraMobileQuality.bitrateKbps;
     if (_cameraActive() &&
-        (prev.cameraWifiQuality.bitrateKbps !=
-                next.cameraWifiQuality.bitrateKbps ||
-            prev.cameraMobileQuality.bitrateKbps !=
-                next.cameraMobileQuality.bitrateKbps)) {
+        (desktopCameraEncodingChanged || mobileCameraEncodingChanged)) {
       await _applyCameraEncoding(next);
     }
     // 画面共有中にフレームレート・ビットレートが変わったら、次回の開始を待たずに
@@ -320,6 +332,27 @@ class VoiceSettingsController {
     } on Object catch (e, s) {
       log('voice').warning('音声デバイスの列挙に失敗しました', e, s);
       return const [];
+    }
+  }
+
+  /// 映像入力デバイスの一覧（デスクトップカメラ配信のデバイス選択用）。
+  ///
+  /// 列挙に失敗した場合は空リストで隠さず [VoiceCameraException]（unavailable）を
+  /// 投げ、ピッカーや設定画面がエラー表示・再試行できるようにする。
+  Future<List<VoiceVideoDevice>> listVideoDevices() async {
+    try {
+      final all =
+          await (_enumerateVideoDevices ??
+              lk.Hardware.instance.enumerateDevices)();
+      final seen = <String>{};
+      return [
+        for (final d in all)
+          if (d.kind == 'videoinput' && seen.add(d.deviceId))
+            VoiceVideoDevice(id: d.deviceId, label: d.label),
+      ];
+    } on Object catch (e, s) {
+      log('voice').warning('映像デバイスの列挙に失敗しました', e, s);
+      throw VoiceCameraException(VoiceCameraErrorCode.unavailable, e);
     }
   }
 

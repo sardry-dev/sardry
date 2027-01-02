@@ -25,6 +25,11 @@ class _MockRemoteParticipant extends Mock implements lk.RemoteParticipant {}
 class _MockRemoteVideoPublication extends Mock
     implements lk.RemoteTrackPublication<lk.RemoteVideoTrack> {}
 
+class _MockRemoteAudioPublication extends Mock
+    implements lk.RemoteTrackPublication<lk.RemoteAudioTrack> {}
+
+class _MockRemoteAudioTrack extends Mock implements lk.RemoteAudioTrack {}
+
 class _FakeEventsListener extends Fake
     implements lk.EventsListener<lk.RoomEvent> {
   void Function(lk.RoomEvent)? _handler;
@@ -206,7 +211,7 @@ void main() {
         findDevice: (_, {required input}) => outputDeviceCompleter.future,
         audioOutputs: () async => const [],
       ),
-      applyRemoteAudio: (_, _, {required source}) async {},
+      applyRemoteAudio: (_, _, {required source, required trackName}) async {},
       forgetPendingSid: (_) {},
       clearPendingForRoom: (_) {},
       syncParticipant: (_, _) {},
@@ -297,7 +302,7 @@ void main() {
         findDevice: (_, {required input}) async => null,
         audioOutputs: () async => const [],
       ),
-      applyRemoteAudio: (_, _, {required source}) async {},
+      applyRemoteAudio: (_, _, {required source, required trackName}) async {},
       forgetPendingSid: (_) {},
       clearPendingForRoom: (_) {},
       syncParticipant: (_, _) {},
@@ -363,7 +368,12 @@ void main() {
           findDevice: (_, {required input}) async => null,
           audioOutputs: () async => const [],
         ),
-        applyRemoteAudio: (_, _, {required source}) async {},
+        applyRemoteAudio: (
+          _,
+          _, {
+          required source,
+          required trackName,
+        }) async {},
         forgetPendingSid: (_) {},
         clearPendingForRoom: (_) {},
         syncParticipant: (_, _) {},
@@ -418,6 +428,81 @@ void main() {
       expect(manager.settlingRooms, isEmpty);
       listener.emit(const lk.RoomReconnectingEvent());
       expect(manager.settlingRooms, isEmpty);
+      await manager.disposeHandles(handles);
+    },
+  );
+
+  test(
+    'Multi-SFU で購読した camera_audio は trackName 付きで applyRemoteAudio へ渡る',
+    () async {
+      when(
+        () => lkRoom.connect(
+          any(),
+          any(),
+          connectOptions: any(named: 'connectOptions'),
+        ),
+      ).thenAnswer((_) async {});
+
+      final applied =
+          <({String identity, lk.TrackSource source, String trackName})>[];
+      final manager = VoiceSubscriberSfuManager(
+        generation: () => 1,
+        matrixRoom: () => matrixRoom,
+        tokenProvider: () => tokenProvider,
+        publishTransportKeys: () => const {'https://sfu.local.example/jwt'},
+        ownUserId: () => '@me:example.org',
+        ownDeviceId: () => 'DEV1',
+        encryption: () => null,
+        outputDeviceId: () => null,
+        audioOutput: VoiceAudioOutputController(
+          findDevice: (_, {required input}) async => null,
+          audioOutputs: () async => const [],
+        ),
+        applyRemoteAudio:
+            (identity, track, {required source, required trackName}) async {
+              applied.add((
+                identity: identity,
+                source: source,
+                trackName: trackName,
+              ));
+            },
+        forgetPendingSid: (_) {},
+        clearPendingForRoom: (_) {},
+        syncParticipant: (_, _) {},
+        syncPublication: (_, _, _) {},
+        syncAllSubscriptions: () {},
+        rebuildParticipants: () {},
+        roomFactory: (_) => lkRoom,
+      );
+
+      manager.sync(1, [remoteMembership]);
+      await Future<void>.delayed(Duration.zero);
+
+      final participant = _MockRemoteParticipant();
+      when(() => participant.identity).thenReturn('@bob:remote.example:DEV2');
+      final publication = _MockRemoteAudioPublication();
+      when(() => publication.source).thenReturn(lk.TrackSource.unknown);
+      when(() => publication.name).thenReturn('camera_audio');
+      final track = _MockRemoteAudioTrack();
+
+      listener.emit(
+        lk.TrackSubscribedEvent(
+          participant: participant,
+          publication: publication,
+          track: track,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(applied, [
+        (
+          identity: '@bob:remote.example:DEV2',
+          source: lk.TrackSource.unknown,
+          trackName: 'camera_audio',
+        ),
+      ]);
+
+      final handles = manager.beginTeardown();
       await manager.disposeHandles(handles);
     },
   );

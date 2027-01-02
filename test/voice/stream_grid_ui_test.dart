@@ -195,6 +195,7 @@ void main() {
           () => _FixedBroadcastSettingsNotifier(const BroadcastSettings()),
         ),
         voiceCameraUiSupportedProvider.overrideWithValue(true),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );

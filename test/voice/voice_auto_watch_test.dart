@@ -113,6 +113,7 @@ void main() {
     final pub = _MockRemoteAudioPublication();
     when(() => pub.kind).thenReturn(lk.TrackType.AUDIO);
     when(() => pub.source).thenReturn(source);
+    when(() => pub.name).thenReturn('');
     when(() => pub.muted).thenReturn(false);
     when(() => pub.track).thenReturn(null);
     when(() => pub.sid).thenReturn(sid);

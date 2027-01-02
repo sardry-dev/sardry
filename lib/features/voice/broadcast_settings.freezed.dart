@@ -24,7 +24,7 @@ mixin _$BroadcastSettings {
 @override
 String toString() {
   final _this = this as BroadcastSettings;
-  return 'BroadcastSettings(backCameraEnabled: ${_this.backCameraEnabled}, frontCameraEnabled: ${_this.frontCameraEnabled}, defaultCameraFacing: ${_this.defaultCameraFacing}, cameraWifiQuality: ${_this.cameraWifiQuality}, cameraMobileQuality: ${_this.cameraMobileQuality}, screenShareResolution: ${_this.screenShareResolution}, screenShareFps: ${_this.screenShareFps}, screenShareBitrateKbps: ${_this.screenShareBitrateKbps}, screenShareAudioEnabled: ${_this.screenShareAudioEnabled}, screenShareShowCursor: ${_this.screenShareShowCursor}, screenShareCodec: ${_this.screenShareCodec})';
+  return 'BroadcastSettings(backCameraEnabled: ${_this.backCameraEnabled}, frontCameraEnabled: ${_this.frontCameraEnabled}, defaultCameraFacing: ${_this.defaultCameraFacing}, cameraWifiQuality: ${_this.cameraWifiQuality}, cameraMobileQuality: ${_this.cameraMobileQuality}, screenShareResolution: ${_this.screenShareResolution}, screenShareFps: ${_this.screenShareFps}, screenShareBitrateKbps: ${_this.screenShareBitrateKbps}, screenShareAudioEnabled: ${_this.screenShareAudioEnabled}, screenShareShowCursor: ${_this.screenShareShowCursor}, screenShareCodec: ${_this.screenShareCodec}, desktopCameraDeviceId: ${_this.desktopCameraDeviceId}, desktopCameraAudioDeviceId: ${_this.desktopCameraAudioDeviceId}, desktopCameraResolution: ${_this.desktopCameraResolution}, desktopCameraFps: ${_this.desktopCameraFps}, desktopCameraBitrateKbps: ${_this.desktopCameraBitrateKbps}, desktopCameraCodec: ${_this.desktopCameraCodec}, desktopCameraAudioBitrateKbps: ${_this.desktopCameraAudioBitrateKbps})';
 }
 
 

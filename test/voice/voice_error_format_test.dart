@@ -110,7 +110,7 @@ void main() {
   });
 
   group('formatVoiceError カメラ', () {
-    test('5 種類のカメラエラーを文言へ変換する', () {
+    test('6 種類のカメラエラーを文言へ変換する', () {
       String format(VoiceCameraErrorCode code) => formatVoiceError(
         VoiceCameraException(code, StateError('detail')),
         l10n,
@@ -127,6 +127,10 @@ void main() {
       expect(
         format(VoiceCameraErrorCode.unavailable),
         l10n.voiceErrorCameraUnavailable,
+      );
+      expect(
+        format(VoiceCameraErrorCode.audioUnavailable),
+        l10n.voiceErrorCameraAudioUnavailable,
       );
       expect(
         format(VoiceCameraErrorCode.publishFailed),

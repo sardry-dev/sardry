@@ -92,7 +92,7 @@ dependency_overrides:
   flutter_webrtc:
     git:
       url: https://github.com/sardry-dev/flutter-webrtc.git
-      ref: db581d572bb718a3264fe20cea4450b0e76b403c
+      ref: d8198ed3a31364eef3dc5fa9b01f1e447ea35a61
 
 dev_dependencies:
   flutter_test:

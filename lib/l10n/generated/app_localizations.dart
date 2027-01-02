@@ -3443,6 +3443,156 @@ abstract class AppLocalizations {
   /// **'バックグラウンド時はカメラを自動停止します。'**
   String get voiceCameraBackgroundNote;
 
+  /// No description provided for @voiceCameraResolution1440.
+  ///
+  /// In ja, this message translates to:
+  /// **'1440p'**
+  String get voiceCameraResolution1440;
+
+  /// No description provided for @voiceCameraFpsTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'フレームレート'**
+  String get voiceCameraFpsTitle;
+
+  /// デスクトップカメラのフレームレートの現在値
+  ///
+  /// In ja, this message translates to:
+  /// **'{value} fps'**
+  String voiceCameraFpsValue(int value);
+
+  /// No description provided for @voiceCameraVideoBitrateTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'映像ビットレート'**
+  String get voiceCameraVideoBitrateTitle;
+
+  /// No description provided for @voiceCameraBitrateAutoAction.
+  ///
+  /// In ja, this message translates to:
+  /// **'おまかせ'**
+  String get voiceCameraBitrateAutoAction;
+
+  /// デスクトップカメラのビットレートおまかせボタンのツールチップ
+  ///
+  /// In ja, this message translates to:
+  /// **'解像度・フレームレート・コーデックに合わせた推奨値（{value} kbps）に設定します'**
+  String voiceCameraBitrateAutoTooltip(int value);
+
+  /// No description provided for @voiceCameraCodecTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'映像コーデック'**
+  String get voiceCameraCodecTitle;
+
+  /// No description provided for @voiceCameraCodecNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'CPU エンコード（VP9: 高画質 / H.264: 互換性重視）'**
+  String get voiceCameraCodecNote;
+
+  /// No description provided for @voiceCameraAudioBitrateTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信音声ビットレート（ステレオ / kbps）'**
+  String get voiceCameraAudioBitrateTitle;
+
+  /// No description provided for @voiceCameraDefaultAudioBitrateTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信音声ビットレート（ステレオ・既定 256 kbps）'**
+  String get voiceCameraDefaultAudioBitrateTitle;
+
+  /// No description provided for @voiceCameraAudioBitrateNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'通話マイクとは別の音声トラックとして送信（配信中もビットレート変更を即時反映）'**
+  String get voiceCameraAudioBitrateNote;
+
+  /// No description provided for @voiceCameraAudioBitratePickerNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'既定 256 kbps（音声「なし」選択時は無効化）'**
+  String get voiceCameraAudioBitratePickerNote;
+
+  /// No description provided for @voiceCameraDeviceTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'映像デバイス'**
+  String get voiceCameraDeviceTitle;
+
+  /// No description provided for @voiceCameraDefaultDeviceTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'既定の映像デバイス'**
+  String get voiceCameraDefaultDeviceTitle;
+
+  /// No description provided for @voiceCameraAudioDeviceTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信音声デバイス（任意）'**
+  String get voiceCameraAudioDeviceTitle;
+
+  /// No description provided for @voiceCameraDefaultAudioDeviceTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'既定の配信音声デバイス'**
+  String get voiceCameraDefaultAudioDeviceTitle;
+
+  /// No description provided for @voiceCameraAudioDeviceNone.
+  ///
+  /// In ja, this message translates to:
+  /// **'なし（映像のみ）'**
+  String get voiceCameraAudioDeviceNone;
+
+  /// No description provided for @voiceCameraAudioDeviceNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'通話マイクとは別に、カメラ配信専用のステレオ音声として送信します'**
+  String get voiceCameraAudioDeviceNote;
+
+  /// No description provided for @voiceCameraDeviceReload.
+  ///
+  /// In ja, this message translates to:
+  /// **'デバイスを再読み込み'**
+  String get voiceCameraDeviceReload;
+
+  /// No description provided for @voiceCameraPickerTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'カメラ配信を開始'**
+  String get voiceCameraPickerTitle;
+
+  /// No description provided for @voiceCameraPickerEmpty.
+  ///
+  /// In ja, this message translates to:
+  /// **'利用可能な映像デバイスが見つかりません'**
+  String get voiceCameraPickerEmpty;
+
+  /// No description provided for @voiceCameraPickerRetry.
+  ///
+  /// In ja, this message translates to:
+  /// **'再試行'**
+  String get voiceCameraPickerRetry;
+
+  /// No description provided for @voiceCameraPickerStartAction.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信を開始'**
+  String get voiceCameraPickerStartAction;
+
+  /// No description provided for @voiceCameraApplyNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'映像／音声ビットレート・引き下げ FPS は配信中も即時反映されます。デバイス・解像度・音声デバイス・コーデックは次回の配信開始時に反映されます。'**
+  String get voiceCameraApplyNote;
+
+  /// 配信中のデバイス名を含むカメラ停止ボタンのツールチップ
+  ///
+  /// In ja, this message translates to:
+  /// **'カメラをオフ（{device}）'**
+  String voiceCameraStopWithDevice(String device);
+
   /// No description provided for @voiceErrorCameraDisabled.
   ///
   /// In ja, this message translates to:
@@ -3460,6 +3610,12 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'利用可能なカメラが見つかりません'**
   String get voiceErrorCameraUnavailable;
+
+  /// No description provided for @voiceErrorCameraAudioUnavailable.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信音声デバイスを開けません'**
+  String get voiceErrorCameraAudioUnavailable;
 
   /// No description provided for @voiceErrorCameraPublishFailed.
   ///

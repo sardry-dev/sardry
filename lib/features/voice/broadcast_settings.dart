@@ -8,16 +8,23 @@
 import 'dart:convert';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logging.dart';
 import 'camera_quality.dart';
 import 'voice_models.dart';
 
+export 'broadcast_settings_store.dart';
+export 'camera_options.dart';
 export 'camera_quality.dart';
 
 part 'broadcast_settings.freezed.dart';
+
+const Object _unsetDesktopCameraDeviceId = Object();
+
+String? _normalizeDeviceId(Object? value) {
+  if (value is String && value.isNotEmpty) return value;
+  return null;
+}
 
 /// 画面共有の解像度。
 ///
@@ -184,7 +191,22 @@ class BroadcastSettings with _$BroadcastSettings {
     this.screenShareAudioEnabled = false,
     this.screenShareShowCursor = true,
     this.screenShareCodec = ScreenShareCodec.vp9,
-  });
+    String? desktopCameraDeviceId,
+    String? desktopCameraAudioDeviceId,
+    this.desktopCameraResolution = CameraResolution.p1080,
+    this.desktopCameraFps = kDefaultDesktopCameraFps,
+    this.desktopCameraBitrateKbps = kDefaultDesktopCameraBitrateKbps,
+    this.desktopCameraCodec = ScreenShareCodec.vp9,
+    this.desktopCameraAudioBitrateKbps = kDefaultDesktopCameraAudioBitrateKbps,
+  }) : desktopCameraDeviceId =
+           (desktopCameraDeviceId == null || desktopCameraDeviceId == '')
+           ? null
+           : desktopCameraDeviceId,
+       desktopCameraAudioDeviceId =
+           (desktopCameraAudioDeviceId == null ||
+               desktopCameraAudioDeviceId == '')
+           ? null
+           : desktopCameraAudioDeviceId;
 
   /// リアカメラ（背面カメラ）での配信を許可するか。
   final bool backCameraEnabled;
@@ -218,6 +240,27 @@ class BroadcastSettings with _$BroadcastSettings {
 
   /// 画面共有の映像コーデック。
   final ScreenShareCodec screenShareCodec;
+
+  /// デスクトップカメラ配信で使う映像デバイス ID。null は OS 既定デバイス。
+  final String? desktopCameraDeviceId;
+
+  /// デスクトップカメラ配信で同時に取り込む音声入力デバイス ID。null は音声なし。
+  final String? desktopCameraAudioDeviceId;
+
+  /// デスクトップカメラ配信の解像度。
+  final CameraResolution desktopCameraResolution;
+
+  /// デスクトップカメラ配信のフレームレート（5 / 30 / 60 fps）。
+  final int desktopCameraFps;
+
+  /// デスクトップカメラ配信の映像ビットレート（500〜20000 kbps）。
+  final int desktopCameraBitrateKbps;
+
+  /// デスクトップカメラ配信の映像コーデック。
+  final ScreenShareCodec desktopCameraCodec;
+
+  /// デスクトップカメラ配信音声のビットレート（64 / 128 / 192 / 256 / 320 kbps）。
+  final int desktopCameraAudioBitrateKbps;
 
   /// [facing] のカメラが設定で有効になっているか。
   bool isCameraFacingEnabled(VoiceCameraFacing facing) => switch (facing) {
@@ -267,6 +310,13 @@ class BroadcastSettings with _$BroadcastSettings {
     bool? screenShareAudioEnabled,
     bool? screenShareShowCursor,
     ScreenShareCodec? screenShareCodec,
+    Object? desktopCameraDeviceId = _unsetDesktopCameraDeviceId,
+    Object? desktopCameraAudioDeviceId = _unsetDesktopCameraDeviceId,
+    CameraResolution? desktopCameraResolution,
+    int? desktopCameraFps,
+    int? desktopCameraBitrateKbps,
+    ScreenShareCodec? desktopCameraCodec,
+    int? desktopCameraAudioBitrateKbps,
   }) {
     final back = backCameraEnabled ?? this.backCameraEnabled;
     final front = frontCameraEnabled ?? this.frontCameraEnabled;
@@ -296,6 +346,26 @@ class BroadcastSettings with _$BroadcastSettings {
       screenShareShowCursor:
           screenShareShowCursor ?? this.screenShareShowCursor,
       screenShareCodec: screenShareCodec ?? this.screenShareCodec,
+      desktopCameraDeviceId:
+          identical(desktopCameraDeviceId, _unsetDesktopCameraDeviceId)
+          ? this.desktopCameraDeviceId
+          : _normalizeDeviceId(desktopCameraDeviceId),
+      desktopCameraAudioDeviceId:
+          identical(desktopCameraAudioDeviceId, _unsetDesktopCameraDeviceId)
+          ? this.desktopCameraAudioDeviceId
+          : _normalizeDeviceId(desktopCameraAudioDeviceId),
+      desktopCameraResolution:
+          desktopCameraResolution ?? this.desktopCameraResolution,
+      desktopCameraFps: clampDesktopCameraFps(
+        desktopCameraFps ?? this.desktopCameraFps,
+      ),
+      desktopCameraBitrateKbps: clampDesktopCameraBitrateKbps(
+        desktopCameraBitrateKbps ?? this.desktopCameraBitrateKbps,
+      ),
+      desktopCameraCodec: desktopCameraCodec ?? this.desktopCameraCodec,
+      desktopCameraAudioBitrateKbps: clampDesktopCameraAudioBitrateKbps(
+        desktopCameraAudioBitrateKbps ?? this.desktopCameraAudioBitrateKbps,
+      ),
     );
   }
 
@@ -328,6 +398,13 @@ class BroadcastSettings with _$BroadcastSettings {
     'screenShareAudioEnabled': screenShareAudioEnabled,
     'screenShareShowCursor': screenShareShowCursor,
     'screenShareCodec': screenShareCodec.name,
+    'desktopCameraDeviceId': desktopCameraDeviceId,
+    'desktopCameraAudioDeviceId': desktopCameraAudioDeviceId,
+    'desktopCameraResolution': desktopCameraResolution.name,
+    'desktopCameraFps': desktopCameraFps,
+    'desktopCameraBitrateKbps': desktopCameraBitrateKbps,
+    'desktopCameraCodec': desktopCameraCodec.name,
+    'desktopCameraAudioBitrateKbps': desktopCameraAudioBitrateKbps,
   };
 
   /// 保存済み JSON から復元する。型が合わないフィールドは例外にせず既定値を使う。
@@ -396,6 +473,30 @@ class BroadcastSettings with _$BroadcastSettings {
         (c) => c.name == json['screenShareCodec'],
         orElse: () => d.screenShareCodec,
       ),
+      desktopCameraDeviceId: _normalizeDeviceId(
+        field<String>('desktopCameraDeviceId'),
+      ),
+      desktopCameraAudioDeviceId: _normalizeDeviceId(
+        field<String>('desktopCameraAudioDeviceId'),
+      ),
+      desktopCameraResolution: CameraResolution.values.firstWhere(
+        (r) => r.name == json['desktopCameraResolution'],
+        orElse: () => d.desktopCameraResolution,
+      ),
+      desktopCameraFps: clampDesktopCameraFps(
+        field<int>('desktopCameraFps') ?? d.desktopCameraFps,
+      ),
+      desktopCameraBitrateKbps: clampDesktopCameraBitrateKbps(
+        field<int>('desktopCameraBitrateKbps') ?? d.desktopCameraBitrateKbps,
+      ),
+      desktopCameraCodec: ScreenShareCodec.values.firstWhere(
+        (c) => c.name == json['desktopCameraCodec'],
+        orElse: () => d.desktopCameraCodec,
+      ),
+      desktopCameraAudioBitrateKbps: clampDesktopCameraAudioBitrateKbps(
+        field<int>('desktopCameraAudioBitrateKbps') ??
+            d.desktopCameraAudioBitrateKbps,
+      ),
     );
   }
 
@@ -406,73 +507,4 @@ class BroadcastSettings with _$BroadcastSettings {
 
   @override
   int get hashCode => jsonEncode(toJson()).hashCode;
-}
-
-/// [BroadcastSettings] からカメラのキャプチャオプションを組み立てる。
-///
-/// Android の flutter-webrtc は `frameRate: {'max': ...}`（Map 形式）の解析に
-/// 不具合があるため、[lk.CameraCaptureOptions.maxFrameRate] は指定せず、
-/// [lk.VideoParameters.encoding] の `maxFramerate`（数値）経由で渡す。
-lk.CameraCaptureOptions buildCameraCaptureOptions(
-  BroadcastSettings settings, {
-  required VoiceCameraFacing facing,
-  CameraNetworkType network = CameraNetworkType.wifi,
-}) {
-  final quality = settings.cameraQualityFor(network);
-  final bitrate = clampCameraBitrateKbps(quality.bitrateKbps) * 1000;
-  return lk.CameraCaptureOptions(
-    cameraPosition: facing == VoiceCameraFacing.front
-        ? lk.CameraPosition.front
-        : lk.CameraPosition.back,
-    params: lk.VideoParameters(
-      dimensions: quality.resolution.dimensions,
-      encoding: lk.VideoEncoding(maxBitrate: bitrate, maxFramerate: kCameraFps),
-    ),
-  );
-}
-
-/// [BroadcastSettings] からカメラの配信オプションを組み立てる。
-///
-/// シムキャストを無効にして 1 本のストリームへ指定ビットレートを割り当て、
-/// 帯域低下時は解像度とフレームレートのバランスを取る `balanced` を指定する。
-lk.VideoPublishOptions buildCameraPublishOptions(
-  BroadcastSettings settings, {
-  CameraNetworkType network = CameraNetworkType.wifi,
-}) {
-  final quality = settings.cameraQualityFor(network);
-  return lk.VideoPublishOptions(
-    simulcast: false,
-    videoEncoding: lk.VideoEncoding(
-      maxBitrate: clampCameraBitrateKbps(quality.bitrateKbps) * 1000,
-      maxFramerate: kCameraFps,
-    ),
-    degradationPreference: lk.DegradationPreference.balanced,
-  );
-}
-
-/// [BroadcastSettings] を shared_preferences に保存する。
-class BroadcastSettingsStore {
-  static const _key = 'broadcast_settings.v1';
-
-  Future<BroadcastSettings> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    if (raw == null) return const BroadcastSettings();
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) {
-        log('voice').warning('保存された配信設定が JSON オブジェクトではないため既定値を使います');
-        return const BroadcastSettings();
-      }
-      return BroadcastSettings.fromJson(decoded.cast<String, Object?>());
-    } on FormatException catch (e) {
-      log('voice').warning('保存された配信設定の JSON が壊れているため既定値を使います', e);
-      return const BroadcastSettings();
-    }
-  }
-
-  Future<void> save(BroadcastSettings settings) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(settings.toJson()));
-  }
 }

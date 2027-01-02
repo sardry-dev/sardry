@@ -13,6 +13,7 @@ import '../../settings/settings_page.dart';
 import '../broadcast_settings.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import 'camera_picker_dialog.dart';
 import 'screen_share_picker_dialog.dart';
 import 'voice_stream_feedback.dart';
 
@@ -52,8 +53,46 @@ class ControlsState extends ConsumerState<Controls> {
     }
   }
 
-  Future<void> _toggleCamera(VoiceCallState call) =>
-      setCameraEnabledWithFeedback(context, ref, !call.cameraEnabled);
+  Future<void> _toggleCamera(VoiceCallState call) async {
+    if (call.cameraEnabled) {
+      await setCameraEnabledWithFeedback(context, ref, false);
+      return;
+    }
+    if (!ref.read(voiceDesktopCameraUiProvider)) {
+      await setCameraEnabledWithFeedback(context, ref, true);
+      return;
+    }
+    // ダイアログ表示中にこの State が破棄されても事前取得済みトラックを確実に
+    // 解放できるよう、await より前に controller を取り出しておく。
+    final controller = ref.read(voiceControllerProvider);
+    final result = await showCameraPickerDialog(context);
+    if (result == null) return;
+    if (!mounted) {
+      unawaited(
+        controller.discardPreparedCameraPreview(result.preparedVideoTrack),
+      );
+      return;
+    }
+    final currentCall = controller.state;
+    if (currentCall.status != VoiceConnectionStatus.connected ||
+        currentCall.roomId != widget.room.id) {
+      unawaited(
+        controller.discardPreparedCameraPreview(result.preparedVideoTrack),
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.voiceCameraNotConnected)),
+      );
+      return;
+    }
+    await startDesktopCameraWithFeedback(
+      context,
+      ref,
+      deviceId: result.videoDeviceId,
+      deviceName: result.videoDeviceName,
+      audioDeviceId: result.audioDeviceId,
+      preparedVideoTrack: result.preparedVideoTrack,
+    );
+  }
 
   /// 画面共有ボタン。未共有ならピッカーを開いて開始し、共有中なら停止する。
   Future<void> _toggleScreenShare(VoiceCallState call) async {
@@ -124,16 +163,22 @@ class ControlsState extends ConsumerState<Controls> {
     final broadcastSettings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
     final cameraUiSupported = ref.watch(voiceCameraUiSupportedProvider);
+    final desktopCamera = ref.watch(voiceDesktopCameraUiProvider);
     final cameraUnavailable =
-        !call.cameraEnabled && !broadcastSettings.anyCameraEnabled;
+        !call.cameraEnabled &&
+        !desktopCamera &&
+        !broadcastSettings.anyCameraEnabled;
     final cameraDisabled =
         cameraUnavailable ||
         call.cameraBusy ||
         (!call.cameraEnabled && call.status != VoiceConnectionStatus.connected);
+    final cameraDeviceName = call.cameraDeviceName;
     final cameraTooltip = cameraUnavailable
         ? context.l10n.voiceCameraDisabledTooltip
         : call.cameraEnabled
-        ? context.l10n.voiceCameraStop
+        ? (cameraDeviceName != null && cameraDeviceName.isNotEmpty
+              ? context.l10n.voiceCameraStopWithDevice(cameraDeviceName)
+              : context.l10n.voiceCameraStop)
         : context.l10n.voiceCameraStart;
     final screenShareUiSupported = ref.watch(
       voiceScreenShareUiSupportedProvider,

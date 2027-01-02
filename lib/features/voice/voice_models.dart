@@ -207,7 +207,8 @@ class VoiceVideoStream with _$VoiceVideoStream {
   /// ローカルプレビューのミラー表示判定に使う。
   final VoiceCameraFacing? cameraFacing;
 
-  /// 配信専用の独立音声トラック（`TrackSource.screenShareAudio`）が存在するか。
+  /// 配信専用の独立音声トラック（画面共有の `TrackSource.screenShareAudio` または
+  /// カメラ配信の `TrackSource.unknown` + `name: 'camera_audio'`）が存在するか。
   final bool hasAudio;
 
   /// 配信専用の独立音声をローカルでミュートしているか。
@@ -294,6 +295,7 @@ class VoiceCallState with _$VoiceCallState {
     this.cameraEnabled = false,
     this.cameraBusy = false,
     this.cameraFacing = VoiceCameraFacing.back,
+    this.cameraDeviceName,
     this.screenShareEnabled = false,
     this.screenShareBusy = false,
     this.screenShareSourceName,
@@ -348,6 +350,9 @@ class VoiceCallState with _$VoiceCallState {
   /// 配信していないときは「最後に使った向き」であり、再開始時はこの値ではなく
   /// 設定の初期向き（`BroadcastSettings.effectiveDefaultCameraFacing`）を使う。
   final VoiceCameraFacing cameraFacing;
+
+  /// デスクトップカメラ配信で使用中の映像デバイス名（モバイル・停止中は null）。
+  final String? cameraDeviceName;
 
   /// ローカル画面共有を配信しているか。
   final bool screenShareEnabled;

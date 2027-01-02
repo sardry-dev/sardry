@@ -95,6 +95,7 @@ void main() {
         isDesktopPlatformProvider.overrideWithValue(isDesktop),
         isMobilePlatformProvider.overrideWithValue(isMobile),
         voiceCameraUiSupportedProvider.overrideWithValue(cameraUiSupported),
+        voiceDesktopCameraUiProvider.overrideWithValue(false),
         // ホスト OS によって画面共有の節が増えないよう明示的に無効にする。
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],

@@ -24,6 +24,9 @@ enum VoiceCameraErrorCode {
   /// 利用可能なカメラがない、またはカメラを開けなかった。
   unavailable,
 
+  /// 指定された配信音声デバイスを開けなかった。
+  audioUnavailable,
+
   /// 映像トラックの publish に失敗した。
   publishFailed,
 
@@ -117,6 +120,8 @@ String formatVoiceError(Object error, AppLocalizations l10n) {
       VoiceCameraErrorCode.permissionDenied =>
         l10n.voiceErrorCameraPermissionDenied,
       VoiceCameraErrorCode.unavailable => l10n.voiceErrorCameraUnavailable,
+      VoiceCameraErrorCode.audioUnavailable =>
+        l10n.voiceErrorCameraAudioUnavailable,
       VoiceCameraErrorCode.publishFailed => l10n.voiceErrorCameraPublishFailed,
       VoiceCameraErrorCode.switchFailed => l10n.voiceErrorCameraSwitchFailed,
     };

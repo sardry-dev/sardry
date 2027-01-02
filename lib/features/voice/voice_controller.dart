@@ -102,7 +102,7 @@ import 'voice_models.dart';
 import 'voice_sound_effect_player.dart';
 
 export 'controller/voice_camera_controller.dart'
-    show CameraNetworkMonitor, CameraTrackFactory;
+    show CameraAudioTrackFactory, CameraNetworkMonitor, CameraTrackFactory;
 export 'controller/voice_capture.dart';
 export 'controller/voice_screen_share_controller.dart'
     show
@@ -147,7 +147,9 @@ class VoiceController {
     RemoteAudioVolumeApplier? applyRemoteVolume,
     RemoteAudioNoiseSuppressionApplier? applyRemoteNoiseSuppression,
     CameraTrackFactory? cameraTrackFactory,
+    CameraAudioTrackFactory? cameraAudioTrackFactory,
     CameraNetworkMonitor? cameraNetworkMonitor,
+    Future<List<lk.MediaDevice>> Function()? enumerateVideoDevices,
     ScreenShareTracksFactory? screenShareTracksFactory,
     DesktopSourcesFetcher? desktopSourcesFetcher,
     VoiceSoundEffectPlayer? soundEffects,
@@ -199,6 +201,7 @@ class VoiceController {
     );
     _camera = VoiceCameraController(
       trackFactory: cameraTrackFactory ?? lk.LocalVideoTrack.createCameraTrack,
+      audioTrackFactory: cameraAudioTrackFactory,
       networkMonitor: cameraNetworkMonitor,
       room: () => _lkRoom,
       isConnected: () => _state.status == VoiceConnectionStatus.connected,
@@ -207,19 +210,29 @@ class VoiceController {
       isE2ee: () => _state.e2ee,
       localStreamId: () => _localCameraStreamId,
       applyOwnKeyIndex: () => _applyOwnKeyIndex(),
-      onStateChanged: ({required busy, enabled, facing}) {
-        final current = _state;
-        _emit(
-          current.copyWith(
-            cameraBusy: busy,
-            cameraEnabled: enabled ?? current.cameraEnabled,
-            cameraFacing: facing ?? current.cameraFacing,
-          ),
-        );
-        // トラック状態の再構築が先に _state を更新している場合があるため、
-        // ここでは常に同期する（updateVoiceFlags 側で同一値は無視される）。
-        _syncMembershipVoiceFlags();
-      },
+      onStateChanged:
+          ({
+            required busy,
+            enabled,
+            facing,
+            deviceName,
+            required clearDeviceName,
+          }) {
+            final current = _state;
+            _emit(
+              current.copyWith(
+                cameraBusy: busy,
+                cameraEnabled: enabled ?? current.cameraEnabled,
+                cameraFacing: facing ?? current.cameraFacing,
+                cameraDeviceName: clearDeviceName
+                    ? null
+                    : (deviceName ?? current.cameraDeviceName),
+              ),
+            );
+            // トラック状態の再構築が先に _state を更新している場合があるため、
+            // ここでは常に同期する（updateVoiceFlags 側で同一値は無視される）。
+            _syncMembershipVoiceFlags();
+          },
       onStreamStarted: _subscriptions.addLocalWatch,
       onStreamStopped: _subscriptions.removeLocalWatch,
       onRebuildParticipants: _rebuildParticipants,
@@ -264,8 +277,14 @@ class VoiceController {
       encryption: () => _encryption,
       outputDeviceId: () => _settings.outputDeviceId,
       audioOutput: _audioOutput,
-      applyRemoteAudio: (identity, track, {required source}) =>
-          _audioControl.applyRemoteAudio(identity, track, source: source),
+      applyRemoteAudio:
+          (identity, track, {required source, required trackName}) =>
+              _audioControl.applyRemoteAudio(
+                identity,
+                track,
+                source: source,
+                trackName: trackName,
+              ),
       forgetPendingSid: (pub) => _subscriptions.forgetPendingSid(pub.sid),
       clearPendingForRoom: _subscriptions.clearPendingForRoom,
       syncParticipant: _subscriptions.syncParticipant,
@@ -346,6 +365,7 @@ class VoiceController {
       applyScreenShareEncoding: _screenShare.applyEncoding,
       audioOutput: _audioOutput,
       audioInput: _audioInput,
+      enumerateVideoDevices: enumerateVideoDevices,
       isAudioBackendAvailable: _isAudioBackendAvailable,
     );
     _participants = VoiceParticipantSyncController(
@@ -360,7 +380,14 @@ class VoiceController {
       l10n: _l10n,
       failCall: _failCall,
       publishDeafenedAttribute: _audioControl.publishDeafenedAttribute,
-      applyRemoteAudio: _audioControl.applyRemoteAudio,
+      applyRemoteAudio:
+          (identity, track, {required source, required trackName}) =>
+              _audioControl.applyRemoteAudio(
+                identity,
+                track,
+                source: source,
+                trackName: trackName,
+              ),
       room: () => _room,
       primaryLkRoom: () => _lkRoom,
       lkRooms: () => _allLkRooms,
@@ -715,6 +742,7 @@ class VoiceController {
             p.identity,
             t,
             source: pub.source,
+            trackName: pub.name,
           );
         }
       }
@@ -1000,7 +1028,7 @@ class VoiceController {
   Future<void> _teardown({required bool sendLeave}) async {
     _soundEffects.reset();
     // 最初の await より前にカメラの進行中操作を中断し、新しい配信を防ぐ。
-    final cameraTrack = _camera.beginTeardown();
+    final cameraTracks = _camera.beginTeardown();
     // 画面共有も同じく、最初の await より前に中断フラグとフィールドを落とす。
     final share = _screenShare.beginTeardown();
     // 最初の await より前に全サブスクライブ SFU のタイマーを停止し、新規接続・再試行を防ぐ。
@@ -1046,7 +1074,8 @@ class VoiceController {
     } on Object {
       // 既に止まっている。
     }
-    await disposeLocalTrack(cameraTrack);
+    await disposeLocalTrack(cameraTracks.video);
+    await disposeLocalTrack(cameraTracks.audio);
     await disposeLocalTrack(share.video);
     await disposeLocalTrack(share.audio);
     try {
@@ -1083,7 +1112,13 @@ class VoiceController {
     String identity,
     lk.RemoteAudioTrack track, {
     required lk.TrackSource source,
-  }) => _audioControl.applyRemoteAudio(identity, track, source: source);
+    String trackName = '',
+  }) => _audioControl.applyRemoteAudio(
+    identity,
+    track,
+    source: source,
+    trackName: trackName,
+  );
 
   /// LiveKit の参加者 ID（`<user_id>:<device_id>` または MSC4195 ハッシュ化 ID）を
   /// VoiceParticipant.key に変換する。
@@ -1235,13 +1270,13 @@ class VoiceController {
   void migrateStreamAudioKeys(Map<String, String> identityMap) =>
       _audioControl.migrateStreamAudioKeys(identityMap);
 
-  /// 配信（画面共有）の独立音声トラックのみをローカルミュート／解除する。
+  /// 配信（画面共有・カメラ）の独立音声トラックのみをローカルミュート／解除する。
   ///
   /// 配信者のマイク音声（`TrackSource.microphone`）には影響しない。
   Future<void> setStreamAudioMuted(String streamId, bool muted) =>
       _audioControl.setStreamAudioMuted(streamId, muted);
 
-  /// 配信（画面共有）の独立音声トラックの再生音量（0.0〜2.0、1.0 = 100%）を設定する。
+  /// 配信（画面共有・カメラ）の独立音声トラックの再生音量（0.0〜2.0、1.0 = 100%）を設定する。
   ///
   /// 配信者のマイク音声（`TrackSource.microphone`）には影響しない。
   Future<void> setStreamAudioVolume(String streamId, double volume) =>
@@ -1267,10 +1302,17 @@ class VoiceController {
     lk.Room room, {
     VoiceConnectionStatus status = VoiceConnectionStatus.connected,
     Room? matrixRoom,
+    bool e2ee = false,
   }) {
     _lkRoom = room;
     _room = matrixRoom;
-    _emit(_state.copyWith(status: status, roomId: '!camera-test:example.org'));
+    _emit(
+      _state.copyWith(
+        status: status,
+        roomId: '!camera-test:example.org',
+        e2ee: e2ee,
+      ),
+    );
   }
 
   /// テスト用: 接続状態だけを変更する（再接続中の停止処理の検証用）。
@@ -1319,6 +1361,38 @@ class VoiceController {
   /// 通話は切断せず、[VoiceCameraException] を投げて呼び出し側が通知できるようにする。
   /// 開始・停止は直列に処理し、処理中は [VoiceCallState.cameraBusy] を立てる。
   Future<void> setCameraEnabled(bool enabled) => _camera.setEnabled(enabled);
+
+  /// 映像入力デバイス（Web カメラ・仮想カメラ・キャプチャボードなど）を列挙する。
+  Future<List<VoiceVideoDevice>> listVideoDevices() =>
+      _settingsController.listVideoDevices();
+
+  /// デスクトップカメラ配信のプレビュー用トラックを事前取得する。
+  ///
+  /// まだ LiveKit へ publish せず、呼び出し側（ピッカー）が確認後に
+  /// [startDesktopCamera] へ渡すか [discardPreparedCameraPreview] で破棄する。
+  Future<lk.LocalVideoTrack> prepareDesktopCameraPreview({String? deviceId}) =>
+      _camera.prepareDesktopPreview(deviceId: deviceId);
+
+  /// [prepareDesktopCameraPreview] で取得した未公開トラックを破棄する。
+  Future<void> discardPreparedCameraPreview(lk.LocalVideoTrack track) =>
+      _camera.discardPreparedPreview(track);
+
+  /// デスクトップ向けカメラ配信を開始する。
+  ///
+  /// [preparedVideoTrack] が指定されていればトラックを再オープンせずに publish する。
+  /// [audioDeviceId] が指定されていれば通話マイクとは独立した指定オーディオ入力を
+  /// カメラ配信音声として同時に publish する。
+  Future<void> startDesktopCamera({
+    String? deviceId,
+    String? deviceName,
+    String? audioDeviceId,
+    lk.LocalVideoTrack? preparedVideoTrack,
+  }) => _camera.startDesktopCamera(
+    deviceId: deviceId,
+    deviceName: deviceName,
+    audioDeviceId: audioDeviceId,
+    preparedVideoTrack: preparedVideoTrack,
+  );
 
   /// 配信中カメラを前面／背面へ切り替える。
   ///
