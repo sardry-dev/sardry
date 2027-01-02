@@ -183,6 +183,7 @@ ThemeData buildAppTheme(AppPalette palette) {
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: palette.cardRaised,
+      menuPadding: const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
         borderRadius: MvRadius.brLg,
         side: BorderSide(color: palette.border),

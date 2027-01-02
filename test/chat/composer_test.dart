@@ -628,7 +628,9 @@ void main() {
       expect(pending.map((f) => f.name), ['second.txt']);
     });
 
-    testWidgets('各タイルの key は対応する PendingFile の ObjectKey である', (tester) async {
+    testWidgets('各タイルの key は対応する PendingFile.id の ObjectKey である', (
+      tester,
+    ) async {
       fakePicker.nextFiles = [
         FakePlatformFile(name: 'first.txt', bytes: Uint8List.fromList([1])),
         FakePlatformFile(name: 'second.txt', bytes: Uint8List.fromList([2])),
@@ -654,7 +656,7 @@ void main() {
           .toList();
       expect(tiles, hasLength(3));
       for (var i = 0; i < tiles.length; i++) {
-        expect(tiles[i].key, ObjectKey(pending[i]));
+        expect(tiles[i].key, ObjectKey(pending[i].id));
       }
     });
 

@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/theme.dart';
+import 'package:sardry/app/widgets/sardry_popup_menu.dart';
 import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/chat/chat_settings.dart';
 import 'package:sardry/features/chat/composer.dart';
@@ -91,6 +92,11 @@ void main() {
     await tester.tap(
       find.byKey(Key('detailedComposer.pendingAttachment.menu.$index')),
     );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> dismissMenu(WidgetTester tester) async {
+    await tester.tapAt(const Offset(2, 2));
     await tester.pumpAndSettle();
   }
 
@@ -964,16 +970,23 @@ void main() {
 
     await tester.tap(moreActions);
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<CheckedPopupMenuItem<Object?>>(
-            find.byKey(const Key('detailedComposer.previewToggle')),
-          )
-          .checked,
-      isTrue,
+    final previewToggle = find.byKey(
+      const Key('detailedComposer.previewToggle'),
     );
+    SardryMenuToggleSwitch previewSwitch() =>
+        tester.widget<SardryMenuToggleSwitch>(
+          find.descendant(
+            of: previewToggle,
+            matching: find.byType(SardryMenuToggleSwitch),
+          ),
+        );
+    expect(
+      tester.widget<SardryPopupMenuToggleItem<Object?>>(previewToggle).icon,
+      Icons.visibility_outlined,
+    );
+    expect(previewSwitch().value, isTrue);
 
-    await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
+    await tester.tap(previewToggle);
     await tester.pumpAndSettle();
     expect(preview, findsNothing);
     expect(
@@ -981,6 +994,9 @@ void main() {
           .showDetailedComposerPreview,
       isFalse,
     );
+    // トグル後もメニューは開いたままで、表示が切り替わる。
+    expect(previewToggle, findsOneWidget);
+    expect(previewSwitch().value, isFalse);
 
     // プレビューを隠すと入力枠がプレビューの領域まで広がる。
     final offBoxRect = tester.getRect(box);
@@ -988,7 +1004,9 @@ void main() {
     expect(offBoxRect.bottom, greaterThan(onBoxRect.bottom));
     expect(offBoxRect.bottom, closeTo(onPreviewRect.bottom, 1));
 
+    await dismissMenu(tester);
     final input = find.byKey(const Key('detailedComposer.input'));
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
     await tester.enterText(input, '# プレビューなしでも入力できる');
     await tester.pump();
     expect(
@@ -998,17 +1016,12 @@ void main() {
 
     await tester.tap(moreActions);
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<CheckedPopupMenuItem<Object?>>(
-            find.byKey(const Key('detailedComposer.previewToggle')),
-          )
-          .checked,
-      isFalse,
-    );
-    await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
+    expect(previewSwitch().value, isFalse);
+    await tester.tap(previewToggle);
     await tester.pumpAndSettle();
     expect(preview, findsOneWidget);
+    expect(previewToggle, findsOneWidget);
+    expect(previewSwitch().value, isTrue);
     expect(find.descendant(of: box, matching: preview), findsNothing);
     final restoredBoxRect = tester.getRect(box);
     final restoredPreviewRect = tester.getRect(preview);
@@ -1025,6 +1038,7 @@ void main() {
       findsOneWidget,
     );
 
+    await dismissMenu(tester);
     await tester.enterText(input, '**ライブ更新**');
     await tester.pump();
     expect(
@@ -1036,7 +1050,7 @@ void main() {
     );
   });
 
-  testWidgets('「…」からプレビューを切り替えても入力欄のフォーカスが外れない', (tester) async {
+  testWidgets('「…」からプレビューを開いたまま連続切替でき、閉じると入力欄へフォーカスが戻る', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1060,14 +1074,27 @@ void main() {
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(preview, findsNothing);
-    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+    expect(toggle, findsOneWidget);
 
-    await tester.tap(moreActions);
-    await tester.pumpAndSettle();
+    // メニューを開いたまま再トグルできる。
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(preview, findsOneWidget);
+    expect(toggle, findsOneWidget);
+
+    // メニューを閉じると入力欄へフォーカスが戻る。
+    await dismissMenu(tester);
     expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+    await tester.enterText(input, 'フォーカス復帰テスト');
+    await tester.pump();
+    expect(tester.widget<TextField>(input).controller!.text, 'フォーカス復帰テスト');
+
+    // 入力欄を空にすれば確認なしで詳細画面を閉じられる。
+    await tester.enterText(input, '');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('detailedComposer.close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('detailedComposer.input')), findsNothing);
   });
 
   testWidgets('詳細入力のプレビュー設定は閉じて再度開いても保持される', (tester) async {
@@ -1086,6 +1113,7 @@ void main() {
     await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
     await tester.pumpAndSettle();
     expect(preview, findsNothing);
+    await dismissMenu(tester);
 
     final prefs = await SharedPreferences.getInstance();
     final stored = jsonDecode(
@@ -1105,6 +1133,7 @@ void main() {
     await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
     await tester.pumpAndSettle();
     expect(preview, findsOneWidget);
+    await dismissMenu(tester);
   });
 
   testWidgets('送信中でも詳細入力の「…」からプレビューを切り替えられる', (tester) async {
@@ -1128,6 +1157,7 @@ void main() {
     await tester.tap(find.byKey(const Key('detailedComposer.previewToggle')));
     await tester.pumpAndSettle();
     expect(preview, findsNothing);
+    await dismissMenu(tester);
     expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
 
     container.read(composerUiProvider(roomKey).notifier).finishSend();

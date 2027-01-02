@@ -10,6 +10,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/navigation.dart';
 import 'package:sardry/app/responsive.dart';
 import 'package:sardry/app/theme.dart';
+import 'package:sardry/app/widgets/sardry_popup_menu.dart';
 import 'package:sardry/features/chat/chat_header.dart';
 import 'package:sardry/features/chat/chat_settings.dart';
 import 'package:sardry/features/chat/chat_settings_button.dart';
@@ -250,7 +251,9 @@ void main() {
     expect(container.read(navProvider).showThreadList, isFalse);
   });
 
-  testWidgets('設定メニューにはスレッド返信の切替とルーム退出があり、スレッド返信を ON/OFF できる', (tester) async {
+  testWidgets('設定メニューにはスレッド返信の切替とルーム退出があり、開いたままトグルできメニュー外タップで閉じる', (
+    tester,
+  ) async {
     final container = await _pumpChatHeader(
       tester,
       room: _room(),
@@ -263,18 +266,32 @@ void main() {
 
     await tester.tap(find.byType(ChatSettingsButton));
     await tester.pumpAndSettle();
-    expect(find.byType(CheckedPopupMenuItem<String>), findsOneWidget);
+    final toggleItem = find.byType(SardryPopupMenuToggleItem<String>);
+    expect(toggleItem, findsOneWidget);
+    expect(find.byType(SardryMenuToggleSwitch), findsOneWidget);
+    expect(
+      find.descendant(
+        of: toggleItem,
+        matching: find.byIcon(Icons.forum_outlined),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.logout), findsOneWidget);
     expect(find.text(l10n.chatThreadRepliesShowInTimeline), findsOneWidget);
     expect(find.text(l10n.roomLeave), findsOneWidget);
 
     final repliesMenuFinder = find.ancestor(
       of: find.text(l10n.chatThreadRepliesShowInTimeline),
-      matching: find.byType(CheckedPopupMenuItem<String>),
+      matching: find.byType(SardryPopupMenuToggleItem<String>),
     );
-    final repliesItem = tester.widget<CheckedPopupMenuItem<String>>(
-      repliesMenuFinder,
-    );
-    expect(repliesItem.checked, isTrue);
+    SardryMenuToggleSwitch toggleSwitch() =>
+        tester.widget<SardryMenuToggleSwitch>(
+          find.descendant(
+            of: repliesMenuFinder,
+            matching: find.byType(SardryMenuToggleSwitch),
+          ),
+        );
+    expect(toggleSwitch().value, isTrue);
 
     await tester.tap(repliesMenuFinder);
     await tester.pumpAndSettle();
@@ -282,28 +299,24 @@ void main() {
       container.read(chatSettingsProvider).value?.showThreadRepliesInTimeline,
       isFalse,
     );
+    // メニューは開いたままトグル表示が切り替わる。
+    expect(find.text(l10n.chatThreadRepliesShowInTimeline), findsOneWidget);
+    expect(toggleSwitch().value, isFalse);
 
-    await tester.tap(find.byType(ChatSettingsButton));
-    await tester.pumpAndSettle();
-    final offItem = tester.widget<CheckedPopupMenuItem<String>>(
-      find.ancestor(
-        of: find.text(l10n.chatThreadRepliesShowInTimeline),
-        matching: find.byType(CheckedPopupMenuItem<String>),
-      ),
-    );
-    expect(offItem.checked, isFalse);
-
-    await tester.tap(
-      find.ancestor(
-        of: find.text(l10n.chatThreadRepliesShowInTimeline),
-        matching: find.byType(CheckedPopupMenuItem<String>),
-      ),
-    );
+    // 開いたまま再度トグルして元に戻せる。
+    await tester.tap(repliesMenuFinder);
     await tester.pumpAndSettle();
     expect(
       container.read(chatSettingsProvider).value?.showThreadRepliesInTimeline,
       isTrue,
     );
+    expect(toggleSwitch().value, isTrue);
+
+    // メニュー外タップで閉じる。
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.chatThreadRepliesShowInTimeline), findsNothing);
+    expect(find.byType(SardryPopupMenuToggleItem<String>), findsNothing);
   });
 
   group('ルームから退出', () {

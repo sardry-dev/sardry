@@ -11,7 +11,11 @@ class PendingFile {
     this.originalBytes,
     this.cropRect,
     this.randomizeFileNameOverride,
-  });
+    Object? id,
+  }) : id = id ?? Object();
+
+  /// 添付ファイルの差し替えや切り抜きをまたいで維持する安定識別子。
+  final Object id;
 
   final String name;
   final Uint8List bytes;

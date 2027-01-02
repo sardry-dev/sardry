@@ -7,6 +7,7 @@ import 'package:sardry_image_tools/sardry_image_tools.dart'
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
+import '../../app/widgets/sardry_popup_menu.dart';
 import '../settings/general_settings.dart';
 import 'pending_attachment_strip.dart';
 import 'pending_file.dart';
@@ -34,7 +35,7 @@ String pendingFileExtensionLabel(String name) {
   return extension.isEmpty ? '' : extension.substring(1).toUpperCase();
 }
 
-enum _PendingAttachmentMenuAction { toggleRandomFileName, crop, remove }
+enum _PendingAttachmentMenuAction { crop, remove }
 
 /// 送信待ち添付ファイルを縦リストで表示し、長押しまたはグリップで並び替えられるようにする。
 class PendingAttachmentList extends StatelessWidget {
@@ -70,7 +71,9 @@ class PendingAttachmentList extends StatelessWidget {
   final RandomFileNameMode randomFileNameMode;
 
   /// 添付ごとのランダム名トグルが押されたときに呼ばれる。null なら表示しない。
-  final ValueChanged<PendingFile>? onToggleRandomFileName;
+  ///
+  /// 変更を受理した場合は `true`、拒否した場合は `false` を返す。
+  final bool Function(PendingFile file, bool randomize)? onToggleRandomFileName;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +112,7 @@ class PendingAttachmentList extends StatelessWidget {
             itemBuilder: (context, index) {
               final file = files[index];
               return ReorderableDelayedDragStartListener(
-                key: ObjectKey(file),
+                key: ObjectKey(file.id),
                 index: index,
                 enabled: enabled,
                 child: _buildRow(context, index, file),
@@ -199,6 +202,7 @@ class PendingAttachmentList extends StatelessWidget {
                 enabled: enabled,
                 tooltip: l10n.chatPendingAttachmentMoreActions,
                 padding: EdgeInsets.zero,
+                constraints: SardryPopupMenu.constraints,
                 icon: Icon(
                   Icons.more_horiz,
                   size: 18,
@@ -209,8 +213,6 @@ class PendingAttachmentList extends StatelessWidget {
                 onSelected: (action) {
                   if (!enabled) return;
                   switch (action) {
-                    case _PendingAttachmentMenuAction.toggleRandomFileName:
-                      onToggleRandomFileName?.call(file);
                     case _PendingAttachmentMenuAction.crop:
                       onCrop?.call(file);
                     case _PendingAttachmentMenuAction.remove:
@@ -219,40 +221,43 @@ class PendingAttachmentList extends StatelessWidget {
                 },
                 itemBuilder: (context) => [
                   if (onToggleRandomFileName != null)
-                    CheckedPopupMenuItem<_PendingAttachmentMenuAction>(
+                    SardryPopupMenuToggleItem<_PendingAttachmentMenuAction>(
                       key: Key(
                         'detailedComposer.pendingAttachment.menu.randomName.$index',
                       ),
-                      value: _PendingAttachmentMenuAction.toggleRandomFileName,
-                      checked: randomizeActive,
+                      icon: Icons.shuffle,
+                      label: l10n.chatPendingAttachmentRandomFileName,
+                      value: randomizeActive,
                       enabled: enabled,
-                      child: Text(l10n.chatPendingAttachmentRandomFileName),
+                      onChanged: (randomize) =>
+                          onToggleRandomFileName(file, randomize),
                     ),
                   if (showCrop)
-                    PopupMenuItem<_PendingAttachmentMenuAction>(
+                    SardryPopupMenuActionItem<_PendingAttachmentMenuAction>(
                       key: Key(
                         'detailedComposer.pendingAttachment.menu.crop.$index',
                       ),
                       value: _PendingAttachmentMenuAction.crop,
+                      icon: Icons.crop,
+                      label: file.isCropped
+                          ? l10n.chatCropEdit
+                          : l10n.chatCropAction,
+                      active: file.isCropped,
                       enabled: enabled,
-                      child: Text(
-                        file.isCropped
-                            ? l10n.chatCropEdit
-                            : l10n.chatCropAction,
-                      ),
                     ),
                   if (onToggleRandomFileName != null || showCrop)
-                    const PopupMenuDivider(),
-                  PopupMenuItem<_PendingAttachmentMenuAction>(
+                    const PopupMenuDivider(
+                      height: SardryPopupMenu.dividerHeight,
+                    ),
+                  SardryPopupMenuActionItem<_PendingAttachmentMenuAction>(
                     key: Key(
                       'detailedComposer.pendingAttachment.menu.remove.$index',
                     ),
                     value: _PendingAttachmentMenuAction.remove,
+                    icon: Icons.delete_outline,
+                    label: l10n.chatPendingAttachmentRemove,
+                    danger: true,
                     enabled: enabled,
-                    child: Text(
-                      l10n.chatPendingAttachmentRemove,
-                      style: TextStyle(color: colors.danger),
-                    ),
                   ),
                 ],
               ),

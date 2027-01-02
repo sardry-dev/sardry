@@ -164,7 +164,7 @@ void main() {
       expect(names(), ['a.txt', 'b.txt', 'c.txt']);
     });
 
-    test('replacePending は同一インスタンスを同じ位置で置き換え、見つからなければ no-op', () async {
+    test('replacePending は同一 ID の添付を同じ位置で置き換え、見つからなければ no-op', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       final sub = container.listen(composerUiProvider(key), (_, _) {});
@@ -179,6 +179,7 @@ void main() {
         b.name,
         Uint8List.fromList([9]),
         originalBytes: b.bytes,
+        id: b.id,
       );
       expect(notifier.replacePending(b, replacement), isTrue);
       final pending = container.read(composerUiProvider(key)).pending;
@@ -187,7 +188,7 @@ void main() {
       expect(identical(pending[1], replacement), isTrue);
       expect(identical(pending[2], c), isTrue);
 
-      // 同じ内容でも別インスタンスは対象にならない。
+      // 同じ内容でも別 ID のインスタンスは対象にならない。
       final clone = PendingFile('a.png', Uint8List.fromList([1]));
       expect(
         notifier.replacePending(
@@ -203,7 +204,7 @@ void main() {
     });
 
     test(
-      'setPendingRandomizeFileNameOverride は同一インスタンスだけ更新し、見つからなければ no-op',
+      'setPendingRandomizeFileNameOverride は同一 ID だけ更新し、見つからなければ no-op',
       () async {
         final container = ProviderContainer();
         addTearDown(container.dispose);
@@ -238,7 +239,7 @@ void main() {
           isTrue,
         );
 
-        // 同じ内容でも別インスタンスは対象にならない。
+        // 同じ内容でも別 ID のインスタンスは対象にならない。
         final clone = PendingFile('a.png', Uint8List.fromList([1]));
         expect(
           notifier.setPendingRandomizeFileNameOverride(clone, false),
@@ -253,6 +254,69 @@ void main() {
         );
       },
     );
+
+    test('id 引き継ぎにより置換・上書き後も古い参照から続けて操作でき、別 ID には反応しない', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      var notifications = 0;
+      final sub = container.listen(
+        composerUiProvider(key),
+        (_, _) => notifications++,
+      );
+      addTearDown(sub.close);
+      final notifier = container.read(composerUiProvider(key).notifier);
+      final a = PendingFile('a.png', Uint8List.fromList([1]));
+      final b = PendingFile('b.png', Uint8List.fromList([2]));
+      notifier.addPendingFiles([a, b]);
+
+      // id 未指定の replacement でも target.id を引き継ぐ。
+      final replacement = PendingFile(
+        b.name,
+        Uint8List.fromList([9]),
+        originalBytes: b.bytes,
+        randomizeFileNameOverride: true,
+      );
+      expect(identical(replacement.id, b.id), isFalse);
+      expect(notifier.replacePending(b, replacement), isTrue);
+      final replaced = container.read(composerUiProvider(key)).pending[1];
+      expect(identical(replaced.id, b.id), isTrue);
+      expect(replaced.bytes, orderedEquals([9]));
+      expect(replaced.originalBytes, orderedEquals(b.bytes));
+      expect(replaced.randomizeFileNameOverride, isTrue);
+
+      // 置換前の古い参照から連続して上書き・再置換・削除できる。
+      expect(notifier.setPendingRandomizeFileNameOverride(b, false), isTrue);
+      final updated = container.read(composerUiProvider(key)).pending[1];
+      expect(identical(updated.id, b.id), isTrue);
+      expect(updated.randomizeFileNameOverride, isFalse);
+
+      final restored = PendingFile(
+        b.name,
+        b.bytes,
+        randomizeFileNameOverride: updated.randomizeFileNameOverride,
+        id: b.id,
+      );
+      expect(notifier.replacePending(b, restored), isTrue);
+      expect(
+        identical(container.read(composerUiProvider(key)).pending[1], restored),
+        isTrue,
+      );
+
+      notifier.removePending(b);
+      expect(
+        container.read(composerUiProvider(key)).pending.map((f) => f.name),
+        ['a.png'],
+      );
+
+      // 別 ID の削除は no-op かつ不要な通知を起こさない。
+      final before = notifications;
+      notifier.removePending(PendingFile('a.png', Uint8List.fromList([1])));
+      expect(notifications, before);
+      expect(
+        container.read(composerUiProvider(key)).pending.map((f) => f.name),
+        ['a.png'],
+      );
+    });
 
     test('clearPending は添付だけを空にし、他の状態を保持する', () async {
       final container = ProviderContainer();

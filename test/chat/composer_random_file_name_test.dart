@@ -1,6 +1,7 @@
 // 送信時の添付ファイル名ランダム化（設定・添付ごとの上書き・送信処理）の Widget テスト。
 
 import 'dart:typed_data';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/app/widgets/sardry_popup_menu.dart';
 import 'package:sardry/features/chat/attachment_preprocessor.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
 import 'package:sardry/features/chat/emoji_packs.dart';
@@ -187,6 +189,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await dismissMenu(tester);
   }
 
   Future<void> selectAttachmentMenuAction(
@@ -208,14 +211,28 @@ void main() {
     }
   }
 
-  CheckedPopupMenuItem<dynamic> randomNameMenuItem(
+  SardryPopupMenuToggleItem<dynamic> randomNameMenuItem(
     WidgetTester tester,
     int index,
-  ) => tester.widget<CheckedPopupMenuItem<dynamic>>(
+  ) => tester.widget<SardryPopupMenuToggleItem<dynamic>>(
     find.byKey(
       Key('detailedComposer.pendingAttachment.menu.randomName.$index'),
     ),
   );
+
+  bool randomNameMenuValue(WidgetTester tester, int index) {
+    final itemFinder = find.byKey(
+      Key('detailedComposer.pendingAttachment.menu.randomName.$index'),
+    );
+    return tester
+        .widget<SardryMenuToggleSwitch>(
+          find.descendant(
+            of: itemFinder,
+            matching: find.byType(SardryMenuToggleSwitch),
+          ),
+        )
+        .value;
+  }
 
   void expectRandomFileName(
     String name, {
@@ -397,12 +414,12 @@ void main() {
     );
 
     await openAttachmentMenu(tester, 0);
-    expect(randomNameMenuItem(tester, 0).checked, isFalse);
-    await tester.tap(
-      find.byKey(
-        const Key('detailedComposer.pendingAttachment.menu.randomName.0'),
-      ),
+    expect(randomNameMenuItem(tester, 0).icon, Icons.shuffle);
+    expect(randomNameMenuValue(tester, 0), isFalse);
+    final randomNameToggle = find.byKey(
+      const Key('detailedComposer.pendingAttachment.menu.randomName.0'),
     );
+    await tester.tap(randomNameToggle);
     await tester.pumpAndSettle();
     expect(
       container
@@ -415,14 +432,10 @@ void main() {
       find.textContaining(l10n.chatPendingAttachmentRandomNameIndicator),
       findsOneWidget,
     );
+    expect(randomNameToggle, findsOneWidget);
+    expect(randomNameMenuValue(tester, 0), isTrue);
 
-    await openAttachmentMenu(tester, 0);
-    expect(randomNameMenuItem(tester, 0).checked, isTrue);
-    await tester.tap(
-      find.byKey(
-        const Key('detailedComposer.pendingAttachment.menu.randomName.0'),
-      ),
-    );
+    await tester.tap(randomNameToggle);
     await tester.pumpAndSettle();
     // もう一度押すとグローバル設定（none）と同じ false になるため上書きを解除する。
     expect(
@@ -436,8 +449,22 @@ void main() {
       find.textContaining(l10n.chatPendingAttachmentRandomNameIndicator),
       findsNothing,
     );
+    expect(randomNameMenuValue(tester, 0), isFalse);
+    expect(randomNameToggle, findsOneWidget);
 
-    await toggleRandomNameViaMenu(tester, 0);
+    // 開いたまま 3 回目をタップして再び ON にできる。
+    await tester.tap(randomNameToggle);
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(composerUiProvider(roomKey))
+          .pending[0]
+          .randomizeFileNameOverride,
+      isTrue,
+    );
+    expect(randomNameMenuValue(tester, 0), isTrue);
+    await dismissMenu(tester);
+
     final sentFiles = mockSendFileEvents();
     await sendAndWait(
       tester,
@@ -499,7 +526,7 @@ void main() {
     await openDetailed(tester);
 
     await openAttachmentMenu(tester, 0);
-    expect(randomNameMenuItem(tester, 0).checked, isFalse);
+    expect(randomNameMenuValue(tester, 0), isFalse);
     expect(find.text(l10n.chatPendingAttachmentRandomFileName), findsOneWidget);
     await dismissMenu(tester);
 
@@ -512,7 +539,7 @@ void main() {
       isTrue,
     );
     await openAttachmentMenu(tester, 0);
-    expect(randomNameMenuItem(tester, 0).checked, isTrue);
+    expect(randomNameMenuValue(tester, 0), isTrue);
     await dismissMenu(tester);
     expect(
       find.textContaining(l10n.chatPendingAttachmentRandomNameIndicator),
@@ -520,7 +547,7 @@ void main() {
     );
 
     await openAttachmentMenu(tester, 1);
-    expect(randomNameMenuItem(tester, 1).checked, isFalse);
+    expect(randomNameMenuValue(tester, 1), isFalse);
     await dismissMenu(tester);
 
     final sentFiles = mockSendFileEvents();
@@ -821,10 +848,10 @@ void main() {
     );
 
     await openAttachmentMenu(tester, 0);
-    expect(randomNameMenuItem(tester, 0).checked, isTrue);
+    expect(randomNameMenuValue(tester, 0), isTrue);
     await dismissMenu(tester);
     await openAttachmentMenu(tester, 1);
-    expect(randomNameMenuItem(tester, 1).checked, isFalse);
+    expect(randomNameMenuValue(tester, 1), isFalse);
     await dismissMenu(tester);
 
     final sentFiles = mockSendFileEvents();
@@ -871,12 +898,20 @@ void main() {
     menuNode.owner!.performAction(menuNode.id, SemanticsAction.tap);
     await tester.pumpAndSettle();
 
-    expect(randomNameMenuItem(tester, 0).checked, isFalse);
+    expect(
+      randomNameMenuItem(tester, 0).label,
+      l10n.chatPendingAttachmentRandomFileName,
+    );
+    expect(randomNameMenuValue(tester, 0), isFalse);
     final itemNode = find.semantics
         .byLabel(l10n.chatPendingAttachmentRandomFileName)
         .evaluate()
         .single;
-    expect(itemNode.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    final itemData = itemNode.getSemanticsData();
+    expect(itemData.hasAction(SemanticsAction.tap), isTrue);
+    expect(itemData.role, SemanticsRole.menuItem);
+    expect(itemData.flagsCollection.isButton, isTrue);
+    expect(itemData.flagsCollection.isToggled, Tristate.isFalse);
     itemNode.owner!.performAction(itemNode.id, SemanticsAction.tap);
     await tester.pumpAndSettle();
     expect(
@@ -887,10 +922,155 @@ void main() {
           .randomizeFileNameOverride,
       isTrue,
     );
-
-    await openAttachmentMenu(tester, 0);
-    expect(randomNameMenuItem(tester, 0).checked, isTrue);
+    expect(randomNameMenuValue(tester, 0), isTrue);
+    final toggledNode = find.semantics
+        .byLabel(l10n.chatPendingAttachmentRandomFileName)
+        .evaluate()
+        .single;
+    expect(
+      toggledNode.getSemanticsData().flagsCollection.isToggled,
+      Tristate.isTrue,
+    );
     await dismissMenu(tester);
     handle.dispose();
+  });
+
+  testWidgets('メニューを開いた後にグローバル設定が all へ変わっても最新モードで上書きを計算する', (tester) async {
+    final container = createContainer(
+      settings: const GeneralSettings(autoResizeUploadImages: false),
+    );
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'photo.jpg', bytes: fixtureBytes('sample_exif_gps_orient6.jpg')),
+    ]);
+    await openDetailed(tester);
+    await openAttachmentMenu(tester, 0);
+
+    await container
+        .read(generalSettingsProvider.notifier)
+        .change(
+          (_) => const GeneralSettings(
+            autoResizeUploadImages: false,
+            randomFileNameMode: RandomFileNameMode.all,
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(
+      const Key('detailedComposer.pendingAttachment.menu.randomName.0'),
+    );
+    expect(randomNameMenuValue(tester, 0), isFalse);
+
+    // 1 回目 ON: 最新モード all の既定値 true と一致するため上書きは null。
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(composerUiProvider(roomKey))
+          .pending
+          .single
+          .randomizeFileNameOverride,
+      isNull,
+    );
+    expect(randomNameMenuValue(tester, 0), isTrue);
+
+    // 2 回目 OFF: 明示的な false 上書きになり、表示も OFF のまま。
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(composerUiProvider(roomKey))
+          .pending
+          .single
+          .randomizeFileNameOverride,
+      isFalse,
+    );
+    expect(randomNameMenuValue(tester, 0), isFalse);
+    await dismissMenu(tester);
+
+    final sentFiles = mockSendFileEvents();
+    await sendAndWait(
+      tester,
+      () => sentFiles.length == 1,
+      sendButton: find.byKey(const Key('detailedComposer.send')),
+    );
+    expect(sentFiles.single.name, 'photo.jpg');
+  });
+
+  testWidgets('メニューを開いたままランダム名を ON にした直後に切り抜きでき、適用後も上書きが維持される', (tester) async {
+    final container = createContainer(
+      settings: const GeneralSettings(autoResizeUploadImages: false),
+    );
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [
+      (name: 'photo.png', bytes: fixtureBytes('sample_exif_orient3.png')),
+    ]);
+    await openDetailed(tester);
+    final originalId = container
+        .read(composerUiProvider(roomKey))
+        .pending
+        .single
+        .id;
+    await openAttachmentMenu(tester, 0);
+
+    await tester.tap(
+      find.byKey(
+        const Key('detailedComposer.pendingAttachment.menu.randomName.0'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(composerUiProvider(roomKey))
+          .pending
+          .single
+          .randomizeFileNameOverride,
+      isTrue,
+    );
+
+    // メニューを閉じずに切り抜きを実行する。
+    await tester.tap(
+      find.byKey(const Key('detailedComposer.pendingAttachment.menu.crop.0')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await applyCropRatio(tester, 'square');
+
+    final cropped = container.read(composerUiProvider(roomKey)).pending.single;
+    expect(cropped.isCropped, isTrue);
+    expect(cropped.randomizeFileNameOverride, isTrue);
+    expect(identical(cropped.id, originalId), isTrue);
+  });
+
+  testWidgets('メニューを開いたままランダム名を ON にした直後に削除できる', (tester) async {
+    final container = createContainer(
+      settings: const GeneralSettings(autoResizeUploadImages: false),
+    );
+    await tester.pumpWidget(buildApp(container));
+    await attachFiles(tester, [(name: 'doc.pdf', bytes: pdfBytes)]);
+    await openDetailed(tester);
+    await openAttachmentMenu(tester, 0);
+
+    await tester.tap(
+      find.byKey(
+        const Key('detailedComposer.pendingAttachment.menu.randomName.0'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(composerUiProvider(roomKey))
+          .pending
+          .single
+          .randomizeFileNameOverride,
+      isTrue,
+    );
+
+    await tester.tap(
+      find.byKey(const Key('detailedComposer.pendingAttachment.menu.remove.0')),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(composerUiProvider(roomKey)).pending, isEmpty);
+    expect(find.text('doc.pdf'), findsNothing);
   });
 }

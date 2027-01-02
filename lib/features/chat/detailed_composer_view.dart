@@ -271,15 +271,21 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
 
   Future<void> _cropPending(PendingFile file) async {
     if (_cropping) return;
+    final pending = ref.read(composerUiProvider(_key)).pending;
+    final index = pending.indexWhere(
+      (candidate) => identical(candidate.id, file.id),
+    );
+    if (index < 0) return;
+    final current = pending[index];
     _cropping = true;
     final cropKey = _key;
     try {
-      final updated = await cropPendingFile(context, file);
+      final updated = await cropPendingFile(context, current);
       if (!mounted || _key != cropKey || updated == null) return;
       if (ref.read(composerUiProvider(cropKey)).sending) return;
       ref
           .read(composerUiProvider(cropKey).notifier)
-          .replacePending(file, updated);
+          .replacePending(current, updated);
     } finally {
       _cropping = false;
     }
@@ -503,19 +509,20 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                         onInsertMention: _insertMentionTrigger,
                         previewVisible:
                             chatSettings.showDetailedComposerPreview,
-                        onTogglePreview: () {
+                        onTogglePreview: (visible) {
+                          if (!mounted) return false;
                           unawaited(
                             ref
                                 .read(chatSettingsProvider.notifier)
                                 .change(
                                   (s) => s.copyWith(
-                                    showDetailedComposerPreview:
-                                        !s.showDetailedComposerPreview,
+                                    showDetailedComposerPreview: visible,
                                   ),
                                 ),
                           );
-                          _focus.requestFocus();
+                          return true;
                         },
+                        onMenuClosed: _focus.requestFocus,
                       ),
                     ],
                   ),
@@ -527,17 +534,26 @@ class _DetailedComposerViewState extends ConsumerState<DetailedComposerView> {
                       files: ui.pending,
                       enabled: canEdit,
                       randomFileNameMode: randomFileNameMode,
-                      onToggleRandomFileName: (file) {
-                        if (!mounted) return;
+                      onToggleRandomFileName: (file, randomize) {
+                        if (!mounted) return false;
                         final latest = ref.read(composerUiProvider(_key));
-                        if (latest.sending) return;
-                        _ui.setPendingRandomizeFileNameOverride(
-                          file,
-                          toggledRandomizeFileNameOverride(
-                            mode: randomFileNameMode,
-                            name: file.name,
-                            bytes: file.bytes,
-                            currentOverride: file.randomizeFileNameOverride,
+                        if (latest.sending) return false;
+                        final index = latest.pending.indexWhere(
+                          (candidate) => identical(candidate.id, file.id),
+                        );
+                        if (index < 0) return false;
+                        final current = latest.pending[index];
+                        final mode =
+                            (ref.read(generalSettingsProvider).value ??
+                                    const GeneralSettings())
+                                .randomFileNameMode;
+                        return _ui.setPendingRandomizeFileNameOverride(
+                          current,
+                          randomizeFileNameOverrideFor(
+                            mode: mode,
+                            name: current.name,
+                            bytes: current.bytes,
+                            randomize: randomize,
                           ),
                         );
                       },

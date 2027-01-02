@@ -140,28 +140,46 @@ class ComposerUiController extends Notifier<ComposerUiState> {
   }
 
   void removePending(PendingFile file) {
-    final next = List<PendingFile>.of(state.pending)..remove(file);
+    final index = state.pending.indexWhere(
+      (pending) => identical(pending.id, file.id),
+    );
+    if (index < 0) return;
+    final next = List<PendingFile>.of(state.pending)..removeAt(index);
     _update(state.copyWith(pending: next));
   }
 
-  /// [target] と同じインスタンスの添付を [replacement] に置き換える。
+  /// [target] と同じ ID の添付を [replacement] に置き換える。
   ///
+  /// [replacement] の ID が [target] と異なる場合は [target] の ID を引き継ぐ。
   /// 対象が見つかって置き換えた場合は `true`、見つからなかった場合は `false` を返す。
   bool replacePending(PendingFile target, PendingFile replacement) {
-    final index = state.pending.indexWhere((file) => identical(file, target));
+    final index = state.pending.indexWhere(
+      (file) => identical(file.id, target.id),
+    );
     if (index < 0) return false;
     final next = List<PendingFile>.of(state.pending);
-    next[index] = replacement;
+    next[index] = identical(replacement.id, target.id)
+        ? replacement
+        : PendingFile(
+            replacement.name,
+            replacement.bytes,
+            originalBytes: replacement.originalBytes,
+            cropRect: replacement.cropRect,
+            randomizeFileNameOverride: replacement.randomizeFileNameOverride,
+            id: target.id,
+          );
     _update(state.copyWith(pending: next));
     return true;
   }
 
-  /// [target] と同じインスタンスの添付ファイルのファイル名ランダム化上書きを
+  /// [target] と同じ ID の添付ファイルのファイル名ランダム化上書きを
   /// [override] に更新する。
   ///
   /// 対象が見つかって更新した場合は `true`、見つからなかった場合は `false` を返す。
   bool setPendingRandomizeFileNameOverride(PendingFile target, bool? override) {
-    final index = state.pending.indexWhere((file) => identical(file, target));
+    final index = state.pending.indexWhere(
+      (file) => identical(file.id, target.id),
+    );
     if (index < 0) return false;
     final file = state.pending[index];
     if (file.randomizeFileNameOverride == override) return true;
@@ -172,6 +190,7 @@ class ComposerUiController extends Notifier<ComposerUiState> {
       originalBytes: file.originalBytes,
       cropRect: file.cropRect,
       randomizeFileNameOverride: override,
+      id: file.id,
     );
     _update(state.copyWith(pending: next));
     return true;

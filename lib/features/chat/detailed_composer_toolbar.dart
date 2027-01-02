@@ -3,8 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n.dart';
-
-enum _DetailedComposerMenuAction { togglePreview }
+import '../../app/widgets/sardry_popup_menu.dart';
 
 /// 添付・絵文字・メンション挿入と表示切り替えのツールバー。
 class DetailedComposerToolbar extends StatelessWidget {
@@ -16,6 +15,7 @@ class DetailedComposerToolbar extends StatelessWidget {
     required this.onInsertMention,
     required this.previewVisible,
     required this.onTogglePreview,
+    this.onMenuClosed,
   });
 
   final bool canEdit;
@@ -23,7 +23,10 @@ class DetailedComposerToolbar extends StatelessWidget {
   final VoidCallback onPickEmoji;
   final VoidCallback onInsertMention;
   final bool previewVisible;
-  final VoidCallback onTogglePreview;
+  final bool Function(bool visible) onTogglePreview;
+
+  /// メニューを閉じたときに呼ばれる。
+  final VoidCallback? onMenuClosed;
 
   @override
   Widget build(BuildContext context) {
@@ -48,22 +51,19 @@ class DetailedComposerToolbar extends StatelessWidget {
             icon: const Icon(Icons.alternate_email, size: 20),
           ),
           const Spacer(),
-          PopupMenuButton<_DetailedComposerMenuAction>(
+          PopupMenuButton<Object?>(
             key: const Key('detailedComposer.moreActions'),
             tooltip: l10n.chatDetailedComposerMoreActions,
             icon: const Icon(Icons.more_horiz, size: 20),
-            onSelected: (action) {
-              switch (action) {
-                case _DetailedComposerMenuAction.togglePreview:
-                  onTogglePreview();
-              }
-            },
+            constraints: SardryPopupMenu.constraints,
+            onCanceled: onMenuClosed,
             itemBuilder: (context) => [
-              CheckedPopupMenuItem<_DetailedComposerMenuAction>(
+              SardryPopupMenuToggleItem<Object?>(
                 key: const Key('detailedComposer.previewToggle'),
-                value: _DetailedComposerMenuAction.togglePreview,
-                checked: previewVisible,
-                child: Text(l10n.chatDetailedComposerPreviewToggle),
+                icon: Icons.visibility_outlined,
+                label: l10n.chatDetailedComposerPreviewToggle,
+                value: previewVisible,
+                onChanged: onTogglePreview,
               ),
             ],
           ),
