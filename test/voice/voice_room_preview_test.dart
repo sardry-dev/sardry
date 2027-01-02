@@ -80,6 +80,7 @@ void main() {
     when(() => room.leave()).thenAnswer((_) async {});
 
     when(() => client.getRoomById(const RoomId(roomId))).thenReturn(room);
+    when(() => client.rooms).thenReturn(const []);
     when(() => client.joinRoom(any(), via: any(named: 'via')))
         .thenAnswer((_) async => const RoomId(roomId));
     when(() => voiceController.join(any())).thenAnswer((_) async {});

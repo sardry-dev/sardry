@@ -26,13 +26,16 @@ const _localMute = 'ローカルミュート（自分だけ消音）';
 _MockClient _client() {
   final client = _MockClient();
   final room = _MockRoom();
+  when(() => room.id).thenReturn(const RoomId(_roomId));
   when(() => room.membership).thenReturn(Membership.join);
+  when(() => room.isSpace).thenReturn(false);
   when(() => room.isUnread).thenReturn(false);
   when(() => room.hasNewMessages).thenReturn(false);
   when(() => room.notificationCount).thenReturn(0);
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.isDirectChat).thenReturn(false);
   when(() => client.getRoomById(const RoomId(_roomId))).thenReturn(room);
+  when(() => client.rooms).thenReturn(const []);
   return client;
 }
 

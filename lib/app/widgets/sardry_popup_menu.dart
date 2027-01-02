@@ -1,5 +1,7 @@
 // ポップアップメニュー共通コンポーネント（左アイコン ＋ ラベル ＋ 右トグル）。
 
+import 'dart:async';
+
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 
@@ -183,6 +185,7 @@ class SardryPopupMenuActionItem<T> extends PopupMenuEntry<T> {
     this.active = false,
     this.danger = false,
     this.enabled = true,
+    this.trailingText,
   });
 
   final T value;
@@ -196,6 +199,9 @@ class SardryPopupMenuActionItem<T> extends PopupMenuEntry<T> {
   final bool danger;
 
   final bool enabled;
+
+  /// 右端に控えめに表示する現在状態ラベル（例: メンション / ミュート）。
+  final String? trailingText;
 
   @override
   double get height => _itemHeight;
@@ -223,6 +229,7 @@ class _SardryPopupMenuActionItemState<T>
         ? colors.accentText
         : colors.textMuted;
     final labelColor = widget.danger ? colors.danger : colors.text;
+    final trailingText = widget.trailingText;
 
     return MergeSemantics(
       child: Semantics(
@@ -237,6 +244,19 @@ class _SardryPopupMenuActionItemState<T>
           height: widget.height,
           enabled: widget.enabled,
           onTap: _handleTap,
+          trailing: trailingText == null
+              ? null
+              : Text(
+                  trailingText,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: widget.active
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: widget.active ? colors.accentText : colors.textMuted,
+                  ),
+                ),
         ),
       ),
     );
@@ -246,7 +266,8 @@ class _SardryPopupMenuActionItemState<T>
 /// トグル項目の値変更コールバック。
 ///
 /// 変更を受理した場合は `true`、拒否した場合は `false` を返す。
-typedef SardryPopupMenuToggleChanged = bool Function(bool value);
+/// 非同期処理の完了後に受理可否を返すこともできる。
+typedef SardryPopupMenuToggleChanged = FutureOr<bool> Function(bool value);
 
 /// 左アイコン ＋ ラベル ＋ 右トグルの項目。
 ///
@@ -282,6 +303,7 @@ class SardryPopupMenuToggleItem<T> extends PopupMenuEntry<T> {
 class _SardryPopupMenuToggleItemState<T>
     extends State<SardryPopupMenuToggleItem<T>> {
   late bool _value = widget.value;
+  bool _busy = false;
 
   @override
   void didUpdateWidget(covariant SardryPopupMenuToggleItem<T> oldWidget) {
@@ -292,9 +314,21 @@ class _SardryPopupMenuToggleItemState<T>
   }
 
   void _handleTap() {
-    if (!widget.enabled) return;
+    if (!widget.enabled || _busy) return;
+    unawaited(_toggle());
+  }
+
+  Future<void> _toggle() async {
     final next = !_value;
-    final accepted = widget.onChanged(next);
+    _busy = true;
+    bool accepted;
+    try {
+      accepted = await widget.onChanged(next);
+    } catch (_) {
+      accepted = false;
+    } finally {
+      _busy = false;
+    }
     if (!accepted || !mounted) return;
     setState(() => _value = next);
   }

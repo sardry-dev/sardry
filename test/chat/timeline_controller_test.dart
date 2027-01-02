@@ -173,6 +173,22 @@ void main() {
         ),
       );
     });
+
+    test('hasNewMessages のみ true のルームでも markRead で既読マーカーを送る', () async {
+      when(() => room.isUnread).thenReturn(false);
+      when(() => room.notificationCount).thenReturn(0);
+      when(() => room.hasNewMessages).thenReturn(true);
+      when(() => timeline.setReadMarker()).thenAnswer((_) async {});
+
+      final container = makeContainer();
+      final sub = container.listen(timelineProvider(_roomId), (_, _) {});
+      await container.read(timelineProvider(_roomId).future);
+
+      await container.read(timelineProvider(_roomId).notifier).markRead();
+
+      verify(() => timeline.setReadMarker()).called(1);
+      sub.close();
+    });
   });
 
   group('TimelineData（通話の入退室・Issue #64）', () {
@@ -749,11 +765,14 @@ void main() {
       when(() => client.accountData).thenReturn({});
 
       when(() => room.membership).thenReturn(Membership.join);
+      when(() => room.isSpace).thenReturn(false);
+      when(() => room.roomAccountData).thenReturn(const {});
       when(() => room.isDirectChat).thenReturn(false);
       when(() => room.encrypted).thenReturn(false);
       when(() => room.topic).thenReturn('');
       when(() => room.getLocalizedDisplayname()).thenReturn('general');
       when(() => room.isUnread).thenReturn(false);
+      when(() => room.hasNewMessages).thenReturn(false);
       when(() => room.notificationCount).thenReturn(0);
       when(() => room.canSendDefaultMessages).thenReturn(true);
       when(() => room.getState(any())).thenReturn(null);

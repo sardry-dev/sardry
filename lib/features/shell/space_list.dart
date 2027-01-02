@@ -8,7 +8,11 @@ import '../../app/l10n.dart';
 import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/ui_action.dart';
+import '../../app/widgets/sardry_popup_menu.dart';
 import '../../core/client_manager.dart';
+import '../notifications/room_notification_dialog.dart';
+import '../notifications/room_notification_provider.dart';
+import '../notifications/room_notification_rules.dart';
 import '../spaces/invite_actions.dart';
 import '../spaces/invite_dialog.dart';
 import '../spaces/space_actions.dart';
@@ -114,6 +118,8 @@ class SpaceHeader extends ConsumerWidget {
     final text = context.appText;
 
     final l10n = context.l10n;
+    final overrides = ref.watch(roomNotificationProvider);
+    final muted = readSpaceMuted(space, overrides: overrides.spaceMuted);
     return PopupMenuButton<String>(
       tooltip: l10n.shellSpaceMenu,
       offset: const Offset(0, 52),
@@ -160,7 +166,15 @@ class SpaceHeader extends ConsumerWidget {
             }, errorMessage: l10n.shellLeaveSpaceFailed);
         }
       },
-      itemBuilder: (_) => [
+      itemBuilder: (menuContext) => [
+        buildSpaceMuteMenuEntry<String>(
+          context: menuContext,
+          ref: ref,
+          space: space,
+          muted: muted,
+          label: l10n.spaceMuteToggle,
+        ),
+        const PopupMenuDivider(height: SardryPopupMenu.dividerHeight),
         if (space.canChangeStateEvent(EventTypes.SpaceChild)) ...[
           PopupMenuItem(value: 'text', child: Text(l10n.shellCreateTextRoom)),
           PopupMenuItem(value: 'voice', child: Text(l10n.shellCreateVoiceRoom)),
@@ -190,6 +204,14 @@ class SpaceHeader extends ConsumerWidget {
                   style: text.header.copyWith(fontSize: 15),
                 ),
               ),
+              if (muted) ...[
+                Icon(
+                  Icons.notifications_off_outlined,
+                  size: 14,
+                  color: colors.textMuted,
+                ),
+                const SizedBox(width: 6),
+              ],
               Icon(Icons.expand_more, size: 18, color: colors.textMuted),
             ],
           ),

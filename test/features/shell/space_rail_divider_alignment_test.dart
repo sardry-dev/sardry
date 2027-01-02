@@ -40,6 +40,7 @@ _MockRoom _spaceRoom(String id, String name) {
   when(() => room.getLocalizedDisplayname()).thenReturn(name);
   when(() => room.spaceChildren).thenReturn(const []);
   when(() => room.spaceParents).thenReturn(const []);
+  when(() => room.roomAccountData).thenReturn(const {});
   when(() => room.isUnread).thenReturn(false);
   when(() => room.hasNewMessages).thenReturn(false);
   when(() => room.lastEvent).thenReturn(null);
@@ -57,6 +58,7 @@ _MockRoom _voiceRoom(String id, String name) {
   when(() => room.id).thenReturn(RoomId(id));
   when(() => room.membership).thenReturn(Membership.join);
   when(() => room.isSpace).thenReturn(false);
+  when(() => room.roomAccountData).thenReturn(const {});
   when(() => room.isDirectChat).thenReturn(false);
   when(() => room.avatar).thenReturn(null);
   when(() => room.getLocalizedDisplayname()).thenReturn(name);

@@ -6,10 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 // ignore: implementation_imports
 import 'package:matrix/src/utils/cached_stream_controller.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/utils/space_child.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/navigation.dart';
 import 'package:sardry/app/theme.dart';
+import 'package:sardry/app/widgets/mv_card.dart';
+import 'package:sardry/app/widgets/sardry_popup_menu.dart';
 import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/notifications/room_notification_provider.dart';
 import 'package:sardry/features/shell/space_rail.dart';
 import 'package:sardry/features/spaces/space_order.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
@@ -19,17 +24,58 @@ class _MockClient extends Mock implements Client {}
 
 class _MockRoom extends Mock implements Room {}
 
+class _MockStrippedStateEvent extends Mock implements StrippedStateEvent {}
+
 const _idA = '!space-a:example.org';
 const _idB = '!space-b:example.org';
 const _idC = '!space-c:example.org';
+const _childRoomId = '!room-a:example.org';
 
-_MockRoom _space(String id, String name) {
+SpaceChild _spaceChild(String roomId) {
+  final event = _MockStrippedStateEvent();
+  when(() => event.type).thenReturn(EventTypes.SpaceChild);
+  when(() => event.stateKey).thenReturn(roomId);
+  when(() => event.content).thenReturn(const <String, Object?>{});
+  return SpaceChild.fromState(event);
+}
+
+_MockRoom _childRoom(
+  String id, {
+  int notificationCount = 0,
+  int highlightCount = 0,
+  bool isUnread = false,
+}) {
+  final room = _MockRoom();
+  when(() => room.id).thenReturn(RoomId(id));
+  when(() => room.membership).thenReturn(Membership.join);
+  when(() => room.isSpace).thenReturn(false);
+  when(() => room.isDirectChat).thenReturn(false);
+  when(() => room.getLocalizedDisplayname()).thenReturn('room');
+  when(() => room.spaceChildren).thenReturn(const []);
+  when(() => room.spaceParents).thenReturn(const []);
+  when(() => room.roomAccountData).thenReturn(const {});
+  when(() => room.notificationCount).thenReturn(notificationCount);
+  when(() => room.highlightCount).thenReturn(highlightCount);
+  when(() => room.isUnread).thenReturn(isUnread);
+  when(() => room.hasNewMessages).thenReturn(false);
+  when(() => room.avatar).thenReturn(null);
+  when(() => room.encrypted).thenReturn(false);
+  when(() => room.topic).thenReturn('');
+  when(() => room.canonicalAlias).thenReturn(const RoomAlias(''));
+  return room;
+}
+
+_MockRoom _space(
+  String id,
+  String name, {
+  List<SpaceChild> children = const [],
+}) {
   final room = _MockRoom();
   when(() => room.id).thenReturn(RoomId(id));
   when(() => room.membership).thenReturn(Membership.join);
   when(() => room.isSpace).thenReturn(true);
   when(() => room.isDirectChat).thenReturn(false);
-  when(() => room.spaceChildren).thenReturn(const []);
+  when(() => room.spaceChildren).thenReturn(children);
   when(() => room.spaceParents).thenReturn(const []);
   when(() => room.getLocalizedDisplayname()).thenReturn(name);
   when(() => room.avatar).thenReturn(null);
@@ -122,12 +168,14 @@ Future<({ProviderContainer container, _MockClient client})> _pumpRail(
 double _top(WidgetTester tester, String id) =>
     tester.getTopLeft(find.byKey(ValueKey(id))).dy;
 
-PopupMenuItem<String> _menuItem(WidgetTester tester, String label) {
+SardryPopupMenuActionItem<String> _menuItem(WidgetTester tester, String label) {
   final finder = find.ancestor(
     of: find.text(label),
-    matching: find.byWidgetPredicate((w) => w is PopupMenuItem<String>),
+    matching: find.byWidgetPredicate(
+      (w) => w is SardryPopupMenuActionItem<String>,
+    ),
   );
-  return tester.widget<PopupMenuItem<String>>(finder);
+  return tester.widget<SardryPopupMenuActionItem<String>>(finder);
 }
 
 List<String> _order(ProviderContainer container, Client client) =>
@@ -434,5 +482,85 @@ void main() {
         lessThan(_top(tester, afterSecond[i])),
       );
     }
+  });
+
+  group('スペースのミュート', () {
+    testWidgets('1 件でも右クリックメニューでミュートでき、未読・バッジを抑止してミュートバッジを表示する', (
+      tester,
+    ) async {
+      final child = _childRoom(
+        _childRoomId,
+        notificationCount: 3,
+        highlightCount: 2,
+        isUnread: true,
+      );
+      final space = _space(
+        _idA,
+        'Alpha',
+        children: [_spaceChild(_childRoomId)],
+      );
+      final result = await _pumpRail(tester, rooms: [space, child]);
+      expect(find.byType(MvCountBadge), findsOneWidget);
+
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const ValueKey(_idA))),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.spaceMuteToggle), findsOneWidget);
+      expect(find.text(l10n.shellMoveSpaceUp), findsNothing);
+
+      await tester.tap(find.text(l10n.spaceMuteToggle));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(350, 650));
+      await tester.pumpAndSettle();
+
+      final captured = verify(
+        () => result.client.setAccountDataPerRoom(
+          any(),
+          any(),
+          any(),
+          captureAny(),
+        ),
+      ).captured;
+      expect(captured.last, {'muted': true});
+      expect(find.byType(MvCountBadge), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey(_idA)),
+          matching: find.byIcon(Icons.notifications_off_outlined),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('ミュート保存に失敗したらスナックバーを表示してトグル表示を戻す', (tester) async {
+      final space = _space(_idA, 'Alpha');
+      final result = await _pumpRail(
+        tester,
+        rooms: [space],
+        onWrite: () async => throw Exception('network'),
+      );
+
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const ValueKey(_idA))),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.spaceMuteToggle));
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.spaceMuteUpdateFailed), findsOneWidget);
+      final toggleSwitch = tester.widget<SardryMenuToggleSwitch>(
+        find.byType(SardryMenuToggleSwitch),
+      );
+      expect(toggleSwitch.value, isFalse);
+      expect(
+        result.container.read(roomNotificationProvider).spaceMuted,
+        isEmpty,
+      );
+    });
   });
 }

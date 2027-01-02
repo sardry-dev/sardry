@@ -14,6 +14,8 @@ import '../../../app/theme.dart';
 import '../../../core/client_manager.dart';
 import '../../chat/chat_settings_button.dart';
 import '../../chat/members_toggle.dart';
+import '../../notifications/room_notification_provider.dart';
+import '../../notifications/room_notification_rules.dart';
 import '../audio_settings.dart';
 import '../broadcast_settings.dart';
 import '../voice_models.dart';
@@ -58,6 +60,12 @@ class VoiceRoomView extends ConsumerWidget {
     final ptt = audioSettings.inputMode == VoiceInputMode.pushToTalk;
     final isDesktop = ref.watch(isDesktopPlatformProvider);
     final l10n = context.l10n;
+    final overrides = ref.watch(roomNotificationProvider);
+    final effective = resolveRoomNotification(
+      client,
+      room,
+      overrides: overrides,
+    );
 
     final streams = joined ? call.videoStreams : const <VoiceVideoStream>[];
     final watchedIds = joined ? call.watchedStreamIds : const <String>{};
@@ -139,6 +147,21 @@ class VoiceRoomView extends ConsumerWidget {
                     ],
                   ),
                 ),
+                if (effective.isMuted) ...[
+                  Tooltip(
+                    message: effective.mutedBySpace
+                        ? l10n.roomNotificationMutedBySpaceTooltip(
+                            effective.mutedSpaceName ?? '',
+                          )
+                        : l10n.roomNotificationMutedTooltip,
+                    child: Icon(
+                      Icons.notifications_off_outlined,
+                      size: 15,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 VoiceChatButton(room: room, compact: compact),
                 if (isDesktop) ...[
                   const SizedBox(width: 6),

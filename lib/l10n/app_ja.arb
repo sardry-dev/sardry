@@ -93,9 +93,54 @@
   "settingsLanguageSystem": "システムに従う",
   "settingsNotificationsShow": "通知を表示",
   "settingsNotificationsMentionsOnly": "メンションと DM だけ通知する",
-  "settingsNotificationsMentionsOnlySub": "グループは @メンション時のみ通知",
+  "settingsNotificationsMentionsOnlySub": "グループは @メンション時のみ通知（ルーム個別設定が優先されます）",
+  "@settingsNotificationsMentionsOnlySub": {
+    "description": "設定画面の通知セクションで、メンションと DM だけ通知する設定の補足説明"
+  },
   "settingsNotificationsSound": "通知音を有効にする",
   "settingsNotificationsFocusedNote": "表示中のルームにフォーカスがあるときは通知しません。",
+  "settingsNotificationsPerRoomTitle": "ルーム・スペース別の通知設定",
+  "settingsNotificationsPerRoomEmpty": "ミュートや個別設定をしているルーム・スペースはありません。",
+  "settingsNotificationsResetToDefault": "既定に戻す",
+  "settingsNotificationsSpaceMutedSub": "スペース ・ 配下の全ルームを抑止中",
+  "@settingsNotificationsSpaceMutedSub": {
+    "description": "設定画面の個別通知設定一覧で、ミュート中のスペース行に表示する補足説明"
+  },
+  "settingsNotificationsTypeSpace": "スペース",
+  "settingsNotificationsTypeCategory": "カテゴリ",
+  "settingsNotificationsTypeDm": "ダイレクトメッセージ",
+  "roomNotificationSettings": "通知設定",
+  "roomNotificationAll": "すべて（既定）",
+  "roomNotificationAllShort": "すべて",
+  "roomNotificationMentionsOnly": "メンションのみ",
+  "roomNotificationMentionsShort": "メンション",
+  "roomNotificationMuted": "ミュート",
+  "roomNotificationAllDesc": "すべてのメッセージで未読表示（OS 通知はアプリ設定に従う）",
+  "roomNotificationMentionsOnlyDesc": "通常メッセージの未読・通知を抑止し、@メンション時のみ表示",
+  "roomNotificationMutedDesc": "未読ドット・赤バッジ・OS 通知をすべてオフ",
+  "roomNotificationMutedBySpaceNote": "「{spaceName}」がミュート中のため、通知・未読表示は抑止されています",
+  "@roomNotificationMutedBySpaceNote": {
+    "description": "ルームの通知設定ダイアログで、親スペースまたはカテゴリがミュート中であることを示す注記",
+    "placeholders": {
+      "spaceName": {
+        "type": "String"
+      }
+    }
+  },
+  "roomNotificationUpdateFailed": "通知設定を更新できませんでした",
+  "roomNotificationMutedTooltip": "このルームはミュート中です",
+  "roomNotificationMutedBySpaceTooltip": "「{spaceName}」がミュート中です",
+  "@roomNotificationMutedBySpaceTooltip": {
+    "description": "ヘッダーやボイス画面で、親スペースまたはカテゴリのミュートにより抑止されていることを示すツールチップ",
+    "placeholders": {
+      "spaceName": {
+        "type": "String"
+      }
+    }
+  },
+  "spaceMuteToggle": "スペースをミュート",
+  "categoryMuteToggle": "カテゴリをミュート",
+  "spaceMuteUpdateFailed": "ミュート設定を更新できませんでした",
   "settingsAboutDescription": "Discord 風の Matrix クライアント（チャット・音声通話）。",
   "settingsAboutVersionTitle": "バージョン",
   "settingsAboutLicense": "ライセンス: AGPL-3.0-or-later",

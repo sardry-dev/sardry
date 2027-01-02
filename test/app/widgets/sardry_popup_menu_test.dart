@@ -1,5 +1,6 @@
 // ポップアップメニュー共通コンポーネントのウィジェットテスト。
 
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/rendering.dart';
@@ -424,5 +425,52 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('非同期の onChanged は完了まで表示を反転せず、失敗時は戻し成功時のみ反転する', (tester) async {
+    var completer = Completer<bool>();
+    final changes = <bool>[];
+    await pumpMenu(
+      tester,
+      palette: AppBuiltinThemes.purple.light,
+      items: () => [
+        SardryPopupMenuToggleItem<Object?>(
+          key: const Key('toggle'),
+          icon: Icons.shuffle,
+          label: '非同期トグル',
+          value: false,
+          onChanged: (next) {
+            changes.add(next);
+            return completer.future;
+          },
+        ),
+      ],
+    );
+    final switchFinder = switchOf(const Key('toggle'));
+    bool switchValue() =>
+        tester.widget<SardryMenuToggleSwitch>(switchFinder).value;
+
+    await tester.tap(find.byKey(const Key('toggle')));
+    await tester.pump();
+    expect(changes, [true]);
+    expect(switchValue(), isFalse);
+
+    // await 中の連打は無視される。
+    await tester.tap(find.byKey(const Key('toggle')));
+    await tester.pump();
+    expect(changes, [true]);
+
+    completer.complete(false);
+    await tester.pumpAndSettle();
+    expect(switchValue(), isFalse);
+
+    completer = Completer<bool>();
+    await tester.tap(find.byKey(const Key('toggle')));
+    await tester.pump();
+    expect(changes, [true, true]);
+    expect(switchValue(), isFalse);
+    completer.complete(true);
+    await tester.pumpAndSettle();
+    expect(switchValue(), isTrue);
   });
 }

@@ -6,16 +6,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/utils/space_child.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/navigation.dart';
 import 'package:sardry/app/responsive.dart';
 import 'package:sardry/app/theme.dart';
 import 'package:sardry/app/widgets/sardry_popup_menu.dart';
+import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/chat/chat_header.dart';
 import 'package:sardry/features/chat/chat_settings.dart';
 import 'package:sardry/features/chat/chat_settings_button.dart';
 import 'package:sardry/features/chat/members_toggle.dart';
 import 'package:sardry/features/chat/threads_toggle.dart';
+import 'package:sardry/features/notifications/room_notification_provider.dart';
+import 'package:sardry/features/notifications/room_notification_rules.dart';
 import 'package:sardry/features/spaces/room_leave_action.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
@@ -23,9 +28,68 @@ import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _MockClient extends Mock implements Client {}
+
 class _MockRoom extends Mock implements Room {}
 
+class _MockStrippedStateEvent extends Mock implements StrippedStateEvent {}
+
 class _MockVoiceController extends Mock implements VoiceController {}
+
+SpaceChild _spaceChild(String roomId) {
+  final event = _MockStrippedStateEvent();
+  when(() => event.type).thenReturn(EventTypes.SpaceChild);
+  when(() => event.stateKey).thenReturn(roomId);
+  when(() => event.content).thenReturn(const <String, Object?>{});
+  return SpaceChild.fromState(event);
+}
+
+_MockRoom _spaceRoom(
+  String id,
+  String name,
+  List<SpaceChild> children, {
+  bool muted = false,
+}) {
+  final room = _MockRoom();
+  when(() => room.id).thenReturn(RoomId(id));
+  when(() => room.membership).thenReturn(Membership.join);
+  when(() => room.isSpace).thenReturn(true);
+  when(() => room.getLocalizedDisplayname()).thenReturn(name);
+  when(() => room.spaceChildren).thenReturn(children);
+  when(() => room.roomAccountData).thenReturn(
+    muted
+        ? {
+            kSpaceNotificationAccountDataType: BasicEvent(
+              type: kSpaceNotificationAccountDataType,
+              content: const {'muted': true},
+            ),
+          }
+        : const {},
+  );
+  return room;
+}
+
+_MockClient _clientWithRooms(List<Room> rooms) {
+  final client = _MockClient();
+  when(() => client.rooms).thenReturn(rooms);
+  when(() => client.getRoomById(any())).thenAnswer((inv) {
+    final id = inv.positionalArguments.first as RoomId;
+    for (final room in rooms) {
+      if (room.id == id) return room;
+    }
+    return null;
+  });
+  return client;
+}
+
+class _FixedRoomNotificationNotifier extends RoomNotificationNotifier {
+  _FixedRoomNotificationNotifier(this.initial);
+
+  final RoomNotificationOverrides initial;
+
+  @override
+  RoomNotificationOverrides build() => initial;
+}
 
 class _LeaveHarness extends ConsumerWidget {
   const _LeaveHarness({required this.room, this.doubleCall = false});
@@ -56,6 +120,7 @@ _MockRoom _room() {
   final room = _MockRoom();
   when(() => room.id).thenReturn(const RoomId('!room:example.org'));
   when(() => room.membership).thenReturn(Membership.join);
+  when(() => room.isSpace).thenReturn(false);
   when(() => room.isDirectChat).thenReturn(false);
   when(() => room.getLocalizedDisplayname()).thenReturn('general');
   when(() => room.topic).thenReturn('');
@@ -72,18 +137,33 @@ Future<ProviderContainer> _pumpChatHeader(
   bool showRightPanel = true,
   bool isDesktop = true,
   VoidCallback? onOpenMembers,
+  RoomNotificationOverrides? notificationOverrides,
+  _MockClient? client,
+  String? selectedSpaceId,
 }) async {
+  final resolvedClient = client ?? _MockClient();
+  if (client == null) {
+    when(() => resolvedClient.rooms).thenReturn(const []);
+  }
   final container = ProviderContainer(
     overrides: [
+      clientProvider.overrideWithValue(resolvedClient),
       isDesktopPlatformProvider.overrideWithValue(isDesktop),
       voiceCallStateProvider.overrideWithValue(
         const AsyncData(VoiceCallState()),
       ),
+      if (notificationOverrides != null)
+        roomNotificationProvider.overrideWith(
+          () => _FixedRoomNotificationNotifier(notificationOverrides),
+        ),
     ],
   );
   addTearDown(container.dispose);
   if (!showRightPanel) {
     container.read(navProvider.notifier).toggleRightPanel();
+  }
+  if (selectedSpaceId != null) {
+    container.read(navProvider.notifier).selectSpace(selectedSpaceId);
   }
 
   tester.view.physicalSize = size;
@@ -571,6 +651,158 @@ void main() {
       verify(() => vc.leave()).called(1);
       verify(() => room.leave()).called(1);
       expect(container.read(navProvider).roomId, isNull);
+    });
+  });
+
+  group('ルーム通知設定', () {
+    testWidgets('ミュート中ルームはヘッダーにミュートアイコンとツールチップを表示する', (tester) async {
+      final room = _room();
+      await _pumpChatHeader(
+        tester,
+        room: room,
+        size: const Size(1200, 700),
+        notificationOverrides: const RoomNotificationOverrides(
+          roomLevels: {'!room:example.org': RoomNotificationLevel.muted},
+        ),
+      );
+
+      expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+      expect(find.byTooltip(l10n.roomNotificationMutedTooltip), findsOneWidget);
+    });
+
+    testWidgets('設定メニューに通知設定と右端の状態ラベルを表示し、ダイアログを開く', (tester) async {
+      final room = _room();
+      await _pumpChatHeader(
+        tester,
+        room: room,
+        size: const Size(1200, 700),
+        notificationOverrides: const RoomNotificationOverrides(
+          roomLevels: {'!room:example.org': RoomNotificationLevel.mentionsOnly},
+        ),
+      );
+
+      await tester.tap(find.byType(ChatSettingsButton));
+      await tester.pumpAndSettle();
+      final itemFinder = find.ancestor(
+        of: find.text(l10n.roomNotificationSettings),
+        matching: find.byType(SardryPopupMenuActionItem<String>),
+      );
+      expect(itemFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.text(l10n.roomNotificationMentionsShort),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.byIcon(Icons.alternate_email),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(l10n.roomNotificationSettings));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      for (final level in RoomNotificationLevel.values) {
+        expect(find.text(level.label(l10n)), findsOneWidget);
+      }
+    });
+
+    testWidgets('子スペースのみミュートのルームはメニューがミュート表示になりダイアログにバナーが出る', (tester) async {
+      final room = _room();
+      final child = _spaceRoom('!child:example.org', '雑談カテゴリ', [
+        _spaceChild('!room:example.org'),
+      ], muted: true);
+      final root = _spaceRoom('!space:example.org', 'スペース A', [
+        _spaceChild('!child:example.org'),
+      ]);
+      final client = _clientWithRooms([root, child, room]);
+      await _pumpChatHeader(
+        tester,
+        room: room,
+        size: const Size(1200, 700),
+        client: client,
+      );
+
+      await tester.tap(find.byType(ChatSettingsButton));
+      await tester.pumpAndSettle();
+      final itemFinder = find.ancestor(
+        of: find.text(l10n.roomNotificationSettings),
+        matching: find.byType(SardryPopupMenuActionItem<String>),
+      );
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.byIcon(Icons.notifications_off_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.text(l10n.roomNotificationMuted),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(l10n.roomNotificationSettings));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.text(l10n.roomNotificationMutedBySpaceNote('雑談カテゴリ')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('複数スペース共有ルームは選択中スペースがミュートでも他スペース未ミュートなら未ミュート表示になる', (
+      tester,
+    ) async {
+      final room = _room();
+      final spaceA = _spaceRoom('!space-a:example.org', 'Space A', [
+        _spaceChild('!room:example.org'),
+      ], muted: true);
+      final spaceB = _spaceRoom('!space-b:example.org', 'Space B', [
+        _spaceChild('!room:example.org'),
+      ]);
+      final client = _clientWithRooms([spaceA, spaceB, room]);
+      await _pumpChatHeader(
+        tester,
+        room: room,
+        size: const Size(1200, 700),
+        client: client,
+        selectedSpaceId: '!space-a:example.org',
+      );
+
+      await tester.tap(find.byType(ChatSettingsButton));
+      await tester.pumpAndSettle();
+      final itemFinder = find.ancestor(
+        of: find.text(l10n.roomNotificationSettings),
+        matching: find.byType(SardryPopupMenuActionItem<String>),
+      );
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.byIcon(Icons.notifications_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.text(l10n.roomNotificationMuted),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: itemFinder,
+          matching: find.text(l10n.roomNotificationMentionsShort),
+        ),
+        findsNothing,
+      );
     });
   });
 }

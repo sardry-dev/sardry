@@ -9,6 +9,8 @@ import '../../../app/navigation.dart';
 import '../../../app/theme.dart';
 import '../../../core/client_manager.dart';
 import '../../chat/unread_badges.dart';
+import '../../notifications/room_notification_provider.dart';
+import '../../notifications/room_notification_rules.dart';
 
 class VoiceChatButton extends ConsumerWidget {
   const VoiceChatButton({super.key, required this.room, required this.compact});
@@ -23,7 +25,15 @@ class VoiceChatButton extends ConsumerWidget {
     ref.watch(syncTickProvider);
     final sidePaneOpen =
         !compact && ref.watch(navProvider.select((s) => s.showVoiceChatPane));
-    final hasUnread = !sidePaneOpen && unreadOf(room).unread;
+    final client = ref.watch(clientProvider);
+    final overrides = ref.watch(roomNotificationProvider);
+    final effective = resolveRoomNotification(
+      client,
+      room,
+      overrides: overrides,
+    );
+    final hasUnread =
+        !sidePaneOpen && unreadOf(room, level: effective.effectiveLevel).unread;
     final tooltip = compact
         ? context.l10n.voiceChatTooltip
         : sidePaneOpen

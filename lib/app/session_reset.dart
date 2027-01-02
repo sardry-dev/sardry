@@ -13,6 +13,7 @@ import '../features/chat/composer_ui_state.dart';
 import '../features/chat/custom_emoji_cache.dart';
 import '../features/e2ee/bootstrap_wizard.dart';
 import '../features/e2ee/key_backup.dart';
+import '../features/notifications/room_notification_provider.dart';
 import '../features/spaces/space_hierarchy_cache.dart';
 import '../features/spaces/space_order.dart';
 import '../features/voice/voice_providers.dart';
@@ -72,6 +73,9 @@ Future<void> _resetSessionProviders(ProviderContainer container) async {
   container.read(navProvider.notifier).resetForLogout();
   if (container.read(spaceOrderProvider.exists)) {
     container.read(spaceOrderProvider.notifier).resetForLogout();
+  }
+  if (container.read(roomNotificationProvider.exists)) {
+    container.read(roomNotificationProvider.notifier).resetForLogout();
   }
   await container.read(spaceHierarchyCacheProvider.notifier).resetForLogout();
   unawaited(container.read(navLocationStoreProvider).clear());

@@ -61,6 +61,7 @@ MockRoom spaceRoom(String id, String name, List<SpaceChild> children) {
   when(() => room.isSpace).thenReturn(true);
   when(() => room.getLocalizedDisplayname()).thenReturn(name);
   when(() => room.spaceChildren).thenReturn(children);
+  when(() => room.roomAccountData).thenReturn(const {});
   when(() => room.notificationCount).thenReturn(0);
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.encrypted).thenReturn(false);
@@ -80,6 +81,7 @@ MockRoom joinedRoom(String id, String name, {bool voice = false}) {
   when(() => room.isSpace).thenReturn(false);
   when(() => room.getLocalizedDisplayname()).thenReturn(name);
   when(() => room.spaceChildren).thenReturn(const []);
+  when(() => room.roomAccountData).thenReturn(const {});
   when(() => room.notificationCount).thenReturn(0);
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.isUnread).thenReturn(false);

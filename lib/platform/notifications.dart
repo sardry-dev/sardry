@@ -13,6 +13,7 @@ import 'package:meta/meta.dart';
 
 import '../core/app_config.dart';
 import '../core/logging.dart';
+import '../features/notifications/room_notification_rules.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'notification_settings.dart';
 
@@ -25,8 +26,13 @@ bool shouldNotify({
   required bool isDirect,
   required bool isHighlight,
   required bool roomIsOpenAndFocused,
+  RoomNotificationLevel roomLevel = RoomNotificationLevel.all,
 }) {
   if (!settings.enabled || fromSelf || roomIsOpenAndFocused) return false;
+  if (roomLevel == RoomNotificationLevel.muted) return false;
+  if (roomLevel == RoomNotificationLevel.mentionsOnly && !isHighlight) {
+    return false;
+  }
   if (settings.mentionsAndDmsOnly && !isDirect && !isHighlight) return false;
   return true;
 }
@@ -66,6 +72,7 @@ class NotificationService {
     required this.settings,
     required this.isRoomVisible,
     required this.onOpenRoom,
+    this.resolveRoomLevel,
     AppLocalizations Function()? l10n,
     @visibleForTesting FlutterLocalNotificationsPlugin? plugin,
     @visibleForTesting bool? supportsLaunchDetails,
@@ -85,6 +92,9 @@ class NotificationService {
   /// そのルームを開いていて、かつウィンドウにフォーカスがあるか。
   final bool Function(String roomId) isRoomVisible;
   final void Function(String roomId) onOpenRoom;
+
+  /// ルーム単位の実効通知レベル（未指定なら [RoomNotificationLevel.all]）。
+  final RoomNotificationLevel Function(Room room)? resolveRoomLevel;
   final AppLocalizations Function() _l10n;
   final FlutterLocalNotificationsPlugin _plugin;
   final bool _supportsLaunchDetails;
@@ -195,12 +205,14 @@ class NotificationService {
     if (!_ready) return;
     final room = event.room;
     final eval = client.pushruleEvaluator.match(event);
+    final roomLevel = resolveRoomLevel?.call(room) ?? RoomNotificationLevel.all;
     final notify = shouldNotify(
       settings: settings(),
       fromSelf: event.senderId == client.userID,
       isDirect: room.isDirectChat,
       isHighlight: eval.highlight,
       roomIsOpenAndFocused: isRoomVisible(room.id),
+      roomLevel: roomLevel,
     );
     if (!notify) return;
 
@@ -252,6 +264,12 @@ class NotificationService {
 
   Future<void> cancelRoom(String roomId) async {
     if (_ready) await _plugin.cancel(id: _idFor(roomId));
+  }
+
+  Future<void> cancelRooms(Iterable<String> roomIds) async {
+    for (final roomId in roomIds) {
+      await cancelRoom(roomId);
+    }
   }
 
   Future<void> cancelAll() async {

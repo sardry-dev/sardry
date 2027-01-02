@@ -11,6 +11,8 @@ import '../app/l10n.dart';
 import '../app/navigation.dart';
 import '../core/client_manager.dart';
 import '../core/logging.dart';
+import '../features/notifications/room_notification_provider.dart';
+import '../features/notifications/room_notification_rules.dart';
 import '../features/spaces/space_actions.dart';
 import '../features/voice/ptt_service.dart';
 import '../features/voice/voice_controller.dart';
@@ -20,6 +22,7 @@ import 'android_call_service.dart';
 import 'desktop_connectivity.dart';
 import 'desktop_shell.dart';
 import 'keep_screen_on.dart';
+import 'notification_mute_cancel.dart';
 import 'notification_settings.dart';
 import 'notifications.dart';
 
@@ -128,6 +131,9 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   /// 直近 `_onCallState` に渡した通話中ルーム名。sync tick での不要な再通知を防ぐ。
   String? _lastCallRoomName;
 
+  /// 前回評価時の実効ミュート済みルーム集合（新規ミュート分だけ通知を消すため）。
+  Set<String>? _lastMutedRoomIds;
+
   Client get _client => ref.read(clientProvider);
 
   VoiceController get _voice => ref.read(voiceControllerProvider);
@@ -193,9 +199,19 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
           isRoomVisible: (roomId) =>
               _windowFocused && ref.read(navProvider).roomId == roomId,
           onOpenRoom: _openRoomFromNotification,
+          resolveRoomLevel: (room) => resolveRoomNotification(
+            _client,
+            room,
+            overrides: ref.read(roomNotificationProvider),
+          ).effectiveLevel,
           l10n: () => ref.read(appLocalizationsProvider),
         );
     unawaited(notifications.start());
+    // 初回評価ではキャンセルせず、その後の差分だけを消すための基準を作る。
+    _lastMutedRoomIds = computeMutedJoinedRoomIds(
+      _client,
+      ref.read(roomNotificationProvider),
+    );
 
     _keepScreenOn = widget.keepScreenOn ?? KeepScreenOn();
     // マウント時点ですでに視聴中の場合は初回同期する（ref.listen は初期値を通知しない）。
@@ -348,6 +364,17 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
     // 開いたルームの通知は消す
     ref.listen(navProvider.select((s) => s.roomId), (_, roomId) {
       if (roomId != null) unawaited(_notifications?.cancelRoom(roomId));
+    });
+    // 楽観的変更・/ sync 反映を含め、新たにミュートになった既出 OS 通知を消す。
+    ref.listen(roomNotificationProvider, (_, next) {
+      final current = computeMutedJoinedRoomIds(_client, next);
+      final previous = _lastMutedRoomIds;
+      _lastMutedRoomIds = current;
+      if (previous == null) return;
+      final newlyMuted = newlyMutedRoomIds(previous, current);
+      if (newlyMuted.isNotEmpty) {
+        unawaited(_notifications?.cancelRooms(newlyMuted));
+      }
     });
     // 配信視聴中だけ画面を常時点灯にする。
     ref.listen(navProvider.select((s) => (s.roomId, s.mainView)), (_, _) {
